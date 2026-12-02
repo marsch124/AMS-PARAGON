@@ -7,21 +7,24 @@ import UIKit
 /// Build 348: **Record a Thought** — for the Action Button, Siri and Shortcuts.
 ///
 /// One action, two presses: the first starts recording (the Lock Screen shows the words as they
-/// are said), the second stops it and files the thought (`VoiceRecorder`). PARAGON is not opened
-/// (build 358). iPhone and iPad only, iOS 26 or newer: Apple's on-phone speech-to-text came then.
+/// are said), the second stops it and files the thought (`VoiceRecorder`). Since build 370 the
+/// press opens PARAGON on its large recording page (builds 358–369 kept it closed). iPhone and iPad only, iOS 26 or newer: Apple's on-phone speech-to-text came then.
 struct RecordThoughtIntent: AppIntent {
     static let title: LocalizedStringResource = "Record a Thought"
     static let description = IntentDescription(
-        "Press once to start recording, press again to stop. PARAGON writes down what you said, makes a title, a short summary and the tasks it heard, and puts them in your Inbox. Everything happens on the phone.",
+        "Opens PARAGON's recording page. Press once to start recording, press again to stop. PARAGON writes down what you said, makes a title, a short summary and the tasks it heard, and puts them in your Inbox. Everything happens on the phone.",
         categoryName: "Capture")
-    // Build 358: a press does not open PARAGON (builds 355 to 357 did, which is not the design).
-    // Build 360: the Lock Screen card is allowed from the background because the action is also
-    // a `LiveActivityIntent` (below).
-    static let openAppWhenRun = false
+    // Build 370 (his words, 2 Dec 2026: "No dictation window opens … You fix this"): a press
+    // opens PARAGON on its large recording page, like Record a Thought on Screen. Builds 358 to
+    // 369 kept PARAGON closed and showed only the small Lock Screen card, which he never took
+    // for a recording. The Lock Screen card stays as well (`LiveActivityIntent`, below).
+    static let openAppWhenRun = true
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        try await Self.pressed(into: .inbox)
+        // The action named the place, so the start screen steps aside (build 329).
+        AppModel.shared.arrived(by: .shortcut)
+        return try await Self.pressed(into: .inbox)
     }
 
     /// One press of either action: start when nothing records, else stop. A second press of
@@ -92,14 +95,13 @@ struct RecordThoughtIntoTodayIntent: AppIntent {
     static let description = IntentDescription(
         "Press once to start recording, press again to stop. Like Record a Thought, but the tasks and a line to the note go into today's note instead of the Inbox.",
         categoryName: "Capture")
-    // Build 358: a press does not open PARAGON (builds 355 to 357 did, which is not the design).
-    // Build 360: the Lock Screen card is allowed from the background because the action is also
-    // a `LiveActivityIntent` (below).
-    static let openAppWhenRun = false
+    // Build 370: opens PARAGON on the recording page, like Record a Thought (see there).
+    static let openAppWhenRun = true
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        try await RecordThoughtIntent.pressed(into: .today)
+        AppModel.shared.arrived(by: .shortcut)
+        return try await RecordThoughtIntent.pressed(into: .today)
     }
 }
 

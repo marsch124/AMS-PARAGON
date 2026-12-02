@@ -224,6 +224,37 @@ public enum VoiceWords {
         return out
     }
 
+    // MARK: Which speech language (build 370)
+
+    /// The speech models to ask for, best first, as BCP-47 names ("en-US").
+    ///
+    /// **2 Dec 2026:** his iPhone is in English with the region Sweden ("en_SE"). Apple has no
+    /// English (Sweden) speech model, and its "nearest" answer was English (Singapore): his
+    /// English came out as garbled words. Now the language's main model comes right after the
+    /// exact one — English → en-US, Swedish → sv-SE, German → de-DE — and en-US is the last resort.
+    public static func speechLocaleCandidates(chosen: String, phone: String) -> [String] {
+        let wanted = (chosen.isEmpty ? phone : chosen).replacingOccurrences(of: "_", with: "-")
+        let language = String(wanted.split(separator: "-").first ?? "en").lowercased()
+        var out: [String] = []
+        for id in [wanted, mainSpeechLocale[language] ?? language, "en-US"] where !id.isEmpty {
+            if !out.contains(where: { $0.lowercased() == id.lowercased() }) { out.append(id) }
+        }
+        return out
+    }
+
+    static let mainSpeechLocale = ["en": "en-US", "sv": "sv-SE", "de": "de-DE", "es": "es-ES",
+                                   "fr": "fr-FR", "it": "it-IT", "pt": "pt-BR", "nl": "nl-NL"]
+
+    /// The line that tells Apple's model which language to write the title, summary, tasks and
+    /// key points in. Named, never "the language of the note" (2 Dec 2026: from a few garbled
+    /// English words it guessed Spanish and wrote "¿Qué está ocurriendo?").
+    public static func answerLanguageLine(spokenIn locale: String, english: Bool) -> String {
+        if english { return "Answer in English, whatever language the note is in." }
+        let code = String(locale.replacingOccurrences(of: "_", with: "-").split(separator: "-").first ?? "en").lowercased()
+        let name = Locale(identifier: "en").localizedString(forLanguageCode: code) ?? "English"
+        return "Answer in \(name), the language the note was spoken in."
+    }
+
     // MARK: Summary in English
 
     /// The switch **Summary in English** is offered when he speaks Swedish: the voice language

@@ -695,8 +695,9 @@ final class VoiceRecorder {
         keyPointsRound += 1
         let round = keyPointsRound
         let text = VoiceLiveSummary.textToSumUp(said)
+        let spokenIn = locale.identifier
         keyPointsTask = Task { @MainActor [weak self] in
-            let answer = await Self.askKeyPoints(text, english: english)
+            let answer = await Self.askKeyPoints(text, english: english, spokenIn: spokenIn)
             // An ask that was dropped (too long, or Stop) or overtaken changes nothing.
             guard let self, self.keyPointsRound == round, !Task.isCancelled else { return }
             self.keyPointsTask = nil
@@ -743,8 +744,8 @@ final class VoiceRecorder {
         case failed(String)
     }
 
-    private static func askKeyPoints(_ text: String, english: Bool) async -> KeyPointsAnswer {
-        let language = english ? "Answer in English, whatever language the note is in." : "Answer in the language of the note."
+    private static func askKeyPoints(_ text: String, english: Bool, spokenIn: String) async -> KeyPointsAnswer {
+        let language = VoiceWords.answerLanguageLine(spokenIn: spokenIn, english: english)
         let session = LanguageModelSession(instructions: """
             You list the main points of a spoken note that is still being recorded. \
             Write each point as a short headline in your own few words; do not copy whole sentences. \
@@ -831,9 +832,20 @@ final class VoiceRecorder {
 
     private func chosenTranscriberAndLocale() async -> (transcriber: SpeechTranscriber, locale: Locale)? {
         let chosen = UserDefaults.standard.string(forKey: Self.languageKey) ?? ""
-        let wanted = chosen.isEmpty ? Locale.current : Locale(identifier: chosen)
-        var match = await SpeechTranscriber.supportedLocale(equivalentTo: wanted)
-        if match == nil { match = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: "en-US")) }
+        // Build 370: the exact language, then its main model, then en-US — never Apple's
+        // "nearest" (English, Sweden came back as English, Singapore). `VoiceWords`, tested.
+        let supported = await SpeechTranscriber.supportedLocales
+        var match: Locale?
+        for id in VoiceWords.speechLocaleCandidates(chosen: chosen, phone: Locale.current.identifier) {
+            if let hit = supported.first(where: { $0.identifier(.bcp47).lowercased() == id.lowercased() }) {
+                match = hit
+                break
+            }
+        }
+        if match == nil {
+            let wanted = chosen.isEmpty ? Locale.current : Locale(identifier: chosen)
+            match = await SpeechTranscriber.supportedLocale(equivalentTo: wanted)
+        }
         guard let found = match else { return nil }
         let transcriber = SpeechTranscriber(locale: found, transcriptionOptions: [],
                                             reportingOptions: [.volatileResults], attributeOptions: [])
@@ -1003,14 +1015,15 @@ final class VoiceRecorder {
         // "still writing up the last thought". The race now returns at the limit and lets the
         // model's answer fall away.
         return await VoiceRace.first(within: seconds, otherwise: WriteUp.late) { @MainActor () async -> WriteUp in
-            guard let r = await ask(transcript, english: english) else { return WriteUp.none }
+            guard let r = await ask(transcript, english: english, spokenIn: locale.identifier) else { return WriteUp.none }
             return WriteUp.done(title: r.title, summary: r.summary, tasks: r.tasks)
         }
     }
 
-    private static func ask(_ transcript: String, english: Bool = false) async -> (title: String, summary: String, tasks: [String])? {
+    private static func ask(_ transcript: String, english: Bool = false, spokenIn: String) async -> (title: String, summary: String, tasks: [String])? {
         // Round 350 (voice-words): Summary in English writes the three in English.
-        let language = english ? "Answer in English, whatever language the note is in." : "Answer in the language of the note."
+        // Build 370: otherwise the spoken language by name, never "the language of the note".
+        let language = VoiceWords.answerLanguageLine(spokenIn: spokenIn, english: english)
         let session = LanguageModelSession(instructions: """
             You turn a spoken note into a title, a short summary and a list of tasks. \
             Use only what was said. Never add tasks that were not said. \(language)

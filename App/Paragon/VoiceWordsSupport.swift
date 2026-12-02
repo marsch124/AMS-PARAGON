@@ -45,20 +45,17 @@ extension VoiceRecorder {
         return await VoiceRace.first(within: seconds, otherwise: [VoiceChapter]()) { @MainActor () async -> [VoiceChapter] in
             var headings: [String?] = []
             for chunk in chunks {
-                let heading: String? = await chapterHeading(for: chunk, english: english)
+                let heading: String? = await chapterHeading(for: chunk, english: english, spokenIn: locale.identifier)
                 headings.append(heading)
             }
             return VoiceChapters.chapters(chunks: chunks, headings: headings)
         }
     }
 
-    private static func chapterHeading(for text: String, english: Bool) async -> String? {
-        var instructions = "You give a short heading to a part of a spoken note. Use only what was said."
-        if english {
-            instructions += " Write the heading in English."
-        } else {
-            instructions += " Write the heading in the language of the note."
-        }
+    private static func chapterHeading(for text: String, english: Bool, spokenIn: String) async -> String? {
+        // Build 370: the language by name (`VoiceWords.answerLanguageLine`).
+        let instructions = "You give a short heading to a part of a spoken note. Use only what was said. "
+            + VoiceWords.answerLanguageLine(spokenIn: spokenIn, english: english)
         let session = LanguageModelSession(instructions: instructions)
         do {
             let answer = try await session.respond(to: "The part of the note:\n\(String(text.prefix(3000)))",

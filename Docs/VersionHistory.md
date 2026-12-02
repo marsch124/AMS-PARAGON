@@ -1,6 +1,30 @@
 # Version history
 
-The version is shown as 1.0 (369) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (370) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 370 · 2 December 2026
+
+**Record a Thought now opens PARAGON on its recording page. The speech language is fixed.** (iPhone and iPad only.)
+
+### Changed
+
+- **Record a Thought and Record into Today's Note open PARAGON.** This is for the Action Button, Siri and Shortcuts. PARAGON comes to the front on its large recording page.
+  - You see your words while you speak.
+  - After you press Stop, you see the title, the summary and the tasks. The page stays until you press **Done**.
+  - Before (builds 358 to 369): PARAGON stayed closed. Only a small card on the Lock Screen and the red dot at the top showed that it recorded.
+  - Now: the page opens. The Lock Screen card is still there.
+  - When the iPhone is locked, it asks for Face ID first.
+- **Record a Thought on Screen** does the same as before. It is now the same as Record a Thought.
+
+### Fixed
+
+- **Wrong words in English.** An iPhone set to English with the region Sweden gave your English to Apple's English (Singapore) speech model. The words came out wrong. Now PARAGON uses the main model of the language: English (US) for English, Swedish (Sweden) for Swedish, German (Germany) for German.
+  - Tip: when you speak Swedish, choose **Svenska** in Settings › Voice › Language. The phone's language is English.
+- **Title, summary and tasks in the language you spoke.** The title, the summary, the tasks, the key points and the part headings are now written in the language you spoke, named exactly. Before, the model was only told "the language of the note". Once it wrote a Spanish title ("¿Qué está ocurriendo?") for English words.
+
+### What is not there
+
+- PARAGON cannot tell by itself if you speak English or Swedish. One recording uses one language: the one in Settings › Voice.
 
 ## Build 369 · 26 November 2026
 

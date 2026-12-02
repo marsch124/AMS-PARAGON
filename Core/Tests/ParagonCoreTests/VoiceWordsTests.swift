@@ -141,4 +141,17 @@ final class VoiceWordsTests: XCTestCase {
         XCTAssertTrue(VoiceChapters.isLong(duration: 241, transcript: "short"))
         XCTAssertFalse(VoiceChapters.isLong(duration: 100, transcript: "short"))
     }
+
+    /// Build 370: English with the region Sweden asks for en-US, not Apple's "nearest" (en-SG),
+    /// and the write-up is told the language by name.
+    func testEnglishInSwedenAsksForTheMainEnglishModelAndNamesTheLanguage() {
+        XCTAssertEqual(VoiceWords.speechLocaleCandidates(chosen: "", phone: "en_SE"), ["en-SE", "en-US"])
+        XCTAssertEqual(VoiceWords.speechLocaleCandidates(chosen: "sv-SE", phone: "en_SE"), ["sv-SE", "en-US"])
+        XCTAssertEqual(VoiceWords.speechLocaleCandidates(chosen: "", phone: "sv_FI"), ["sv-FI", "sv-SE", "en-US"])
+        XCTAssertEqual(VoiceWords.answerLanguageLine(spokenIn: "en_US", english: false),
+                       "Answer in English, the language the note was spoken in.")
+        XCTAssertEqual(VoiceWords.answerLanguageLine(spokenIn: "sv-SE", english: false),
+                       "Answer in Swedish, the language the note was spoken in.")
+        XCTAssertTrue(VoiceWords.answerLanguageLine(spokenIn: "sv-SE", english: true).hasPrefix("Answer in English"))
+    }
 }

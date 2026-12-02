@@ -5884,3 +5884,18 @@ What he was told, and what holds until he says otherwise:
 ## Build 368 (24 November 2026) — the bridge to Finance Steward
 
 Build 368: the bridge to Finance Steward — contract `EventBridge.swift` (identical file in Steward's Core), keychain side `BridgeBox.swift`, facts in Steward's `Docs/drafts/0.16-bridge.md`.
+
+## Build 370 (2 December 2026) — Record a Thought opens its page; the speech language
+
+His words after build 369: "No dictation window opens … We have talked about this 100 times … You fix this."
+
+The press log from his iPhone at 15:03 showed: the Lock Screen card shown, the microphone listening, "Speech model: ready (en_SG)", and a saved note titled "¿Qué está ocurriendo?" with a Spanish summary. So build 369's card DID work with PARAGON in the background. He simply expected the window. Two real faults too: the speech model and the answer language.
+
+Changes (iPhone and iPad only):
+- `RecordThoughtIntent` and `RecordThoughtIntoTodayIntent` (App/Paragon/Intents/RecordThoughtIntent.swift) now have `openAppWhenRun = true` and call `AppModel.shared.arrived(by: .shortcut)`. The press opens PARAGON on the live page; the Lock Screen card stays. Record a Thought on Screen is now the same as Record a Thought.
+- `chosenTranscriberAndLocale` (App/Paragon/VoiceRecorder.swift) picks from `SpeechTranscriber.supportedLocales` by the Core list `VoiceWords.speechLocaleCandidates(chosen:phone:)`: exact match, then the main model (en-US, sv-SE, de-DE …), then en-US. Only if none matches does it fall back to `supportedLocale(equivalentTo:)` (which had given en_SG for English with region Sweden).
+- `VoiceWords.answerLanguageLine(spokenIn:english:)` names the spoken language exactly in the write-up, the key points and the chapter headings (`askKeyPoints`, `ask`, `chapterHeading` in VoiceWordsSupport.swift). Before: "the language of the note".
+- Test: `VoiceWordsTests.testEnglishInSwedenAsksForTheMainEnglishModelAndNamesTheLanguage`.
+- Docs: Docs/VersionHistory.md (build 370 section), Docs/HowItWorks.md (Record a thought lines, language line).
+
+NOT seen on a real device yet.
