@@ -64,6 +64,10 @@ A row in a list is a coloured dot (or the note's own icon), one title, and at mo
 
 ## Signs in this app
 
+- **Green Action label (since build 371)** — goes to the Inbox.
+- **Blue Meeting label (since build 371)** — goes to your calendar.
+- **Orange Note label (since build 371)** — a new note in Resources.
+- **Created with a tick (since build 371)** — this item is made.
 - **Orange (since build 365, only this)** — needs a look: a warning word, a late date, a line that says something is still coming from iCloud. It no longer means plan blocks, the focus timer or the morning.
 - **Copper brown (since build 365; before, orange)** — a plan block in **Plan** and the focus timer (its bar, pause button, mark in the menu bar, Lock Screen card and Dynamic Island).
 - **Morning coral (since build 365; before, orange)** — the morning: the **Start** button on **Today** and the Start the day colours.
@@ -2195,7 +2199,14 @@ Since build 348, on the iPhone and the iPad with iOS 26 or newer. You speak, and
 **On the Mac (since build 365).** Before, **Record a Thought** worked on the iPhone and the iPad only, and the Mac only showed the notes. Now the Mac records too, with macOS 26 or newer. What it makes is exactly what the iPhone makes. Only the way you start it and the card you watch are different.
 - **Three ways to start.** **File** menu › **Record a Thought** (keys Option-Command-R; while it records, the same item reads **Stop Recording**). **File** menu › **Record into Today's Note**. And the button **Record a thought** in PARAGON's menu bar window (the quick capture window behind the mark in the menu bar).
 - **The card while it records.** A small dark card floats at the top right of the screen, above every window. It shows a red dot, "Listening · Inbox" (or "Listening · Today's note"), the running time, the last words heard, up to 3 key points (when **Key points while you speak** is on), "1 task heard · 1 marked" when there are any, and four buttons with words: **Mark**, **Pause** (then **Go on**), **Stop to Today** (it reads **Stop to Inbox** when the recording was started for today's note) and the red **Stop**. You can drag the card to another place.
-- **After Stop.** The card says "Writing it up…", then "Saved to Inbox" (or "Saved to today's note") with the title, how many tasks were found and the summary, and two buttons: **Open** (opens the new note in PARAGON) and **Close**. The saved card stays 5 minutes, then goes by itself. When nothing was heard it says "Nothing saved" and goes after 30 seconds.
+- **After Stop.** "Writing it up…" with the time and the words, then "Saved to Inbox" (or "Saved to today's note"): the line "Recorded 1:12 · saved to the Inbox", the title in a field you can change, **Summary** (whole) and **Key points while you spoke**.
+- **What I heard (since build 371).** Under them PARAGON sorts what you said into **Action**, **Meeting** and **Note**. Each item is a small card with its kind, where it goes or when, and the words.
+- **Change the kind.** Three buttons, **Action**, **Meeting** and **Note**, change what the item is. **Create** makes it; then the card says **Created**.
+- **Create all.** **Create all N** makes every item that is left, at once.
+- **Where each one goes.** An action goes to the Inbox (or today's note). A meeting goes to your calendar, one hour long. A note goes to Resources.
+- **Actions are already saved.** They were put in the Inbox at Stop. **Create** on an action only confirms it. An action you change to a meeting or a note leaves the Inbox when you close the page.
+- **Day and time.** PARAGON reads them from your words ("Friday at 10"). With no time the meeting is all day. With no day it goes on today, all day, and the card says so.
+- **If the summary comes late.** The page shows only the tasks, not meetings and notes. Meetings and notes are not made on the Mac.
 - **What is made.** A note in **Resources** with the tag voice (**Summary**, **Tasks**, **Full text**), the tasks, and one line in the Inbox, or in today's note. Saying "task", "idea", "title", "tag …" and "stop recording" works the same. **Check after filing** and **Read the summary aloud** work the same. A recording stops by itself after the same longest time as on the iPhone (30 minutes).
 - **Settings › Voice on the Mac.** **Voice language** (Mac's language, English, Deutsch, Svenska), **Key points while you speak**, **Check after filing**, **Read the summary aloud**, the lines **Microphone** and **Speech model** (a green tick when ready, the "!" badge when something is missing), the button **Get ready** (asks for the microphone once and fetches Apple's speech model) and **Copy what the last recordings did**.
 - **Who does the work.** The words are written on the Mac itself by Apple's speech-to-text. The title, summary, tasks and key points need Apple Intelligence. Without it the words are still filed, with the first words as the title.
@@ -2281,7 +2292,7 @@ Since build 348, on the iPhone and the iPad with iOS 26 or newer. You speak, and
 - **Hide** (top right, only while it records) takes the page away; the recording goes on. The page comes back the next time PARAGON comes to the front while it records.
 - **After Stop.** "Writing it up…" with the time and the words, then "Saved to Inbox" (or "Saved to today's note"): the line "Recorded 1:12 · saved to the Inbox", the title in a field you can change, **Summary** (whole), **Key points while you spoke**, and the tasks under "3 tasks found" ("1 task found", "No tasks found"), each with a switch. Under them: "Switch off a task you do not want. It is taken out of the Inbox." (or "…of today's note.").
 - **If there is no summary.** "The summary is still being written. PARAGON adds it to the note when it is ready." when it came late (the page then asks for it again after 30 seconds and shows it when it arrives), or "No summary. It needs Apple Intelligence."
-- **Three buttons.** **Done** keeps the thought with your changes (a new title renames the note, switched-off tasks are taken out) and closes the page. **Open the note** does the same and opens the note. **Throw it away** moves the note to **Deleted** (30 days) and takes its tasks and its line out.
+- **Two buttons.** **Done** keeps the thought with your changes (a new title renames the note) and closes the page. **Open the note** does the same and opens the note. **Throw it away** moves the note to **Deleted** (30 days) and takes its tasks and its line out.
 - **It stays until one of them is pressed.** The line "This page stays until you press Done." says so. A new recording replaces what the page shows; a thought you had not looked at is still filed.
 - **Check the thought** does not open while the page is up; the page does that job. Without the page (after **Hide**, or when iOS closed PARAGON meanwhile) the card comes as before.
 - **Nothing heard:** "Nothing heard — nothing saved" and **Done**. If PARAGON was not in front then, no page is shown for it.

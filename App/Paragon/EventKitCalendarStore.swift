@@ -217,6 +217,22 @@ final class EventKitCalendarStore {
         return timeBlock(from: event)
     }
 
+    /// Build 371: a meeting heard in a recorded thought — a plain event, not a time block.
+    func saveMeeting(title: String, start: Date, end: Date, allDay: Bool, calendarID: String?) throws {
+        let event = EKEvent(eventStore: eventStore)
+        if let calendarID, let calendar = eventStore.calendar(withIdentifier: calendarID), calendar.allowsContentModifications {
+            event.calendar = calendar
+        } else {
+            guard let fallback = eventStore.defaultCalendarForNewEvents else { throw CalendarError.noWritableCalendar }
+            event.calendar = fallback
+        }
+        event.title = title
+        event.startDate = start
+        event.endDate = end
+        event.isAllDay = allDay
+        try eventStore.save(event, span: .thisEvent, commit: true)
+    }
+
     func deleteTimeBlock(id: String) throws {
         guard let event = eventStore.event(withIdentifier: id) else { return }
         try eventStore.remove(event, span: .thisEvent, commit: true)

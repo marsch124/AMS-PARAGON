@@ -2608,14 +2608,40 @@ final class ScreenTests: XCTestCase {
                       "The live page never showed the filed thought with Done. On screen: \(visibleTexts())")
         XCTAssertTrue(element("voiceLive.title").waitForExistence(timeout: 20),
                       "The filed thought has no title field (voiceLive.title). On screen: \(visibleTexts())")
-        XCTAssertTrue(element("voiceLive.tasks").exists,
-                      "The filed thought does not say how many tasks were found (voiceLive.tasks).")
+        // Build 371: the sorted list (voiceLive.items) took the place of the task switches.
+        XCTAssertTrue(element("voiceLive.items").exists || element("voiceLive.tasks").exists,
+                      "The filed thought does not say what was heard (voiceLive.items).")
         // It stays: still there six seconds on, nobody having touched it.
         Thread.sleep(forTimeInterval: 6)
         XCTAssertTrue(page.exists, "The live page went away by itself; it must stay until Done.")
         done.press()
         expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: page)
         waitForExpectations(timeout: 15)
+    }
+
+    /// **Build 371: what was said, sorted.** After the stop the page lists each thing heard as
+    /// Action, Meeting or Note; the demo brings the meeting "Dentist, Dr Lind" and the note
+    /// "Idea: a green roof on the shed". **Create** on the note makes it and marks it Created.
+    /// The meeting is not created here: that would ask for the calendar.
+    func testThePageAfterStopSortsWhatWasSaid() {
+        app.terminate()
+        app.launchArguments += ["-paragon-voice-demo"]
+        app.launch()
+        let list = element("voiceLive.items")
+        XCTAssertTrue(list.waitForExistence(timeout: 180),
+                      "The page after Stop shows no sorted list (voiceLive.items). On screen: \(visibleTexts())")
+        XCTAssertTrue(app.staticTexts["Dentist, Dr Lind"].exists,
+                      "The heard meeting is not in the list. On screen: \(visibleTexts())")
+        let note = app.staticTexts["Idea: a green roof on the shed"]
+        XCTAssertTrue(note.exists, "The heard note is not in the list. On screen: \(visibleTexts())")
+        let creates = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'voiceLive.item.' AND identifier ENDSWITH '.create'"))
+        XCTAssertGreaterThanOrEqual(creates.count, 2, "The items have no Create buttons. On screen: \(visibleTexts())")
+        XCTAssertTrue(element("voiceLive.createAll").exists, "There is no Create all button.")
+        let last = reveal(creates.element(boundBy: creates.count - 1))
+        last.press()
+        XCTAssertTrue(becomes(within: 10) { self.app.staticTexts["Created"].exists || self.app.buttons["Created"].exists
+                                             || self.visibleTexts().contains("Created") },
+                      "Create was pressed and the note is not marked Created. On screen: \(visibleTexts())")
     }
 
     /// Build 324: a list opened from Browse has Apple's own search field, "Search in Projects".

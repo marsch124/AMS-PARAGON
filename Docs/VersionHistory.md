@@ -1,6 +1,32 @@
 # Version history
 
-The version is shown as 1.0 (370) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (371) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 371 · 2 December 2026
+
+**After Stop, PARAGON sorts what you said into actions, meetings and notes.** (iPhone and iPad only.)
+
+### New
+
+- **What I heard.** After you press Stop on the recording page, PARAGON sorts your words into **Action**, **Meeting** and **Note**. Each item is a small card:
+  - its kind: **Action** in green (goes to the Inbox, or to today's note for Record into Today's Note), **Meeting** in blue (goes to your calendar), **Note** in orange (a note in Resources);
+  - where it goes or when, for example "Fri 4 Dec · 10:00" or "No day heard · today, all day";
+  - the words;
+  - three buttons, **Action**, **Meeting** and **Note**, to change the kind;
+  - **Create**. A made item shows **Created**.
+  - **Create all N** makes all the items that are left at once.
+  - **Open the note** and **Done** stay.
+- **Actions** are put in the Inbox at Stop, as before. Nothing is lost if you never look. **Create** on such an action only confirms it. If you change an action to a meeting or a note and press **Create**, it leaves the Inbox when you close the page.
+- **Meetings.** PARAGON reads the day and time from your words ("Friday at 10", "tomorrow 14:00"). A meeting is one hour long. With no time it is all day. With no day it goes on today, all day, and the card says so first. It goes to the calendar chosen in Settings › Apple Calendar › Time blocks go to. The first time, PARAGON asks to use your calendar.
+- **Notes** are made in Resources. The first words are the title. The note is linked to the voice note.
+- Before: the page showed only the tasks found, each with a switch.
+- Now: tasks, meetings and notes, each as a card.
+
+### What is not there
+
+- When the summary comes late (the phone was locked for a long time), the page shows the tasks only, not meetings and notes.
+- Meetings and notes are not made on the Mac.
+- PARAGON does not invite other people to a meeting.
 
 ## Build 370 · 2 December 2026
 

@@ -47,6 +47,10 @@ final class VoiceLiveCenter: ObservableObject {
     /// The result's title field and the tasks he switched off.
     @Published var title = ""
     @Published var removed: Set<String> = []
+    /// Build 371: what was said, sorted into actions, meetings and notes (`VoiceItems`).
+    @Published var items: [VoiceItem] = []
+    /// The meetings and notes of the write-up, handed over by the recorder before filing.
+    var spokenExtras: (meetings: [(what: String, when: String)], notes: [String]) = ([], [])
 
     /// He pressed **Hide** for this recording.
     private var hidden = false
@@ -112,6 +116,8 @@ final class VoiceLiveCenter: ObservableObject {
         summaryLate = late
         title = filed.title
         removed = []
+        items = VoiceItems.make(tasks: filed.tasks, meetings: spokenExtras.meetings, notes: spokenExtras.notes)
+        spokenExtras = ([], [])
         return true
     }
 
@@ -133,6 +139,7 @@ final class VoiceLiveCenter: ObservableObject {
         isUp = false
         state = nil
         result = nil
+        items = []
         summaryLate = false
         heard = ""
         stopping = false
@@ -439,22 +446,27 @@ struct VoiceLivePageView: View {
                         part("Key points while you spoke")
                         pointList(Array(state.points.prefix(3)))
                     }
-                    part(VoiceLivePage.tasksHeading(filed.tasks.count))
-                        .accessibilityIdentifier("voiceLive.tasks")
-                    ForEach(filed.tasks, id: \.self) { task in
-                        Toggle(isOn: keeping(task)) {
-                            Text(task)
-                                .font(Txt.value)
-                                .fixedSize(horizontal: false, vertical: true)
+                    // Build 371: what was said, sorted — his approved picture of 2 Dec 2026.
+                    if !center.items.isEmpty {
+                        part(VoiceItems.heading(center.items))
+                            .accessibilityIdentifier("voiceLive.items")
+                        ForEach(center.items) { item in
+                            itemCard(item, intoToday: filed.toToday)
                         }
-                        .tint(Self.inbox)
-                        .accessibilityIdentifier("voiceLive.task.\(task)")
-                    }
-                    if !filed.tasks.isEmpty {
-                        Text(VoiceLivePage.tasksHint(intoToday: filed.toToday))
-                            .font(Txt.label)
-                            .foregroundStyle(Self.quiet)
-                            .fixedSize(horizontal: false, vertical: true)
+                    } else if !filed.tasks.isEmpty {
+                        part(VoiceLivePage.tasksHeading(filed.tasks.count))
+                            .accessibilityIdentifier("voiceLive.tasks")
+                        ForEach(filed.tasks, id: \.self) { task in
+                            Toggle(isOn: keeping(task)) {
+                                Text(task)
+                                    .font(Txt.value)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            .tint(Self.inbox)
+                            .accessibilityIdentifier("voiceLive.task.\(task)")
+                        }
+                    } else {
+                        part("Nothing to create was heard")
                     }
                 } else {
                     // No notes folder was open: the words wait and are filed later.
@@ -477,6 +489,9 @@ struct VoiceLivePageView: View {
         Text(VoiceLivePage.staysNote)
             .font(Txt.label)
             .foregroundStyle(Self.quiet)
+        if center.result != nil, let all = VoiceItems.createAllTitle(center.items) {
+            LivePageButton(title: all, mark: "plus", fill: Self.inbox.opacity(0.55), id: "voiceLive.createAll") { createAll() }
+        }
         if center.result != nil {
             HStack(spacing: 10) {
                 LivePageButton(title: "Open the note", mark: "doc.text", id: "voiceLive.open") { openNote() }
@@ -541,6 +556,156 @@ struct VoiceLivePageView: View {
         if let words = VoiceNoteText.summary(of: text) { return words }
         if !state.summary.isEmpty { return state.summary }
         return VoiceLivePage.summaryStandIn(late: false)
+    }
+
+    // MARK: Build 371 — the sorted items
+
+    /// The colour of each kind on the dark page: Action = the Inbox green (where it goes),
+    /// Meeting = the calendar blue, Note = the Resources colour.
+    static func tint(_ kind: VoiceItem.Kind) -> Color {
+        switch kind {
+        case .action: return inbox
+        case .meeting: return Color(red: 0.522, green: 0.718, blue: 0.922)
+        case .note: return Color(red: 0.937, green: 0.624, blue: 0.153)
+        }
+    }
+
+    static func mark(_ kind: VoiceItem.Kind) -> String {
+        switch kind {
+        case .action: return "checkmark.circle"
+        case .meeting: return "calendar"
+        case .note: return "doc.text"
+        }
+    }
+
+    @ViewBuilder
+    private func itemCard(_ item: VoiceItem, intoToday: Bool) -> some View {
+        let tint = Self.tint(item.kind)
+        let today = DateOnly.today()
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Label(item.created ? "Created" : item.kind.title,
+                      systemImage: item.created ? "checkmark" : Self.mark(item.kind))
+                    .font(Txt.label)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Capsule().fill(tint.opacity(0.22)))
+                    .foregroundStyle(tint)
+                if !item.created {
+                    Text(VoiceItems.whereLine(item, today: today, intoToday: intoToday))
+                        .font(Txt.label)
+                        .foregroundStyle(Self.quiet)
+                }
+            }
+            Text(item.text)
+                .font(Txt.value)
+                .fixedSize(horizontal: false, vertical: true)
+            if !item.created {
+                HStack(spacing: 6) {
+                    ForEach(VoiceItem.Kind.allCases, id: \.self) { kind in
+                        Button {
+                            setKind(kind, of: item)
+                        } label: {
+                            Text(kind.title)
+                                .font(Txt.label)
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 5)
+                                .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .fill(kind == item.kind ? Self.tint(kind).opacity(0.28) : Color.white.opacity(0.06)))
+                                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .stroke(kind == item.kind ? Self.tint(kind) : Color.white.opacity(0.18), lineWidth: 0.5))
+                                .foregroundStyle(kind == item.kind ? Self.tint(kind) : Color.white)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("voiceLive.item.\(item.id).\(kind.rawValue)")
+                    }
+                    Spacer(minLength: 4)
+                    Button {
+                        create(item)
+                    } label: {
+                        Label("Create", systemImage: "plus")
+                            .font(Txt.label.weight(.semibold))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(tint))
+                            .foregroundStyle(Self.page)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("voiceLive.item.\(item.id).create")
+                }
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.06)))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.white.opacity(0.14), lineWidth: 0.5))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("voiceLive.item.\(item.id)")
+    }
+
+    private func setKind(_ kind: VoiceItem.Kind, of item: VoiceItem) {
+        guard let i = center.items.firstIndex(where: { $0.id == item.id }) else { return }
+        center.items[i].kind = kind
+    }
+
+    private func createAll() {
+        for item in center.items where !item.created { create(item, quietly: true) }
+        let made = center.items.filter(\.created).count
+        model.flash(made == 1 ? "1 created." : "\(made) created.", seconds: 3)
+    }
+
+    /// **Create**: an action into the Inbox (one already filed there is only confirmed), a
+    /// meeting into the calendar, a note into Resources. A task that is made into a meeting or
+    /// a note leaves the Inbox when the page is closed (`keep()`, the same way as a switched-off
+    /// task before build 371).
+    private func create(_ item: VoiceItem, quietly: Bool = false) {
+        guard let i = center.items.firstIndex(where: { $0.id == item.id }), !center.items[i].created,
+              let filed = center.result else { return }
+        let target: CaptureTarget = filed.toToday ? .today : .inbox
+        switch item.kind {
+        case .action:
+            if !item.filedAsTask { model.capture(text: item.text, target: target, asTask: true) }
+            center.removed.remove(item.text)
+        case .meeting:
+            if item.filedAsTask { center.removed.insert(item.text) }
+            Task { await makeMeeting(item) }
+        case .note:
+            if item.filedAsTask { center.removed.insert(item.text) }
+            let title = VoiceItems.noteTitle(item.text)
+            guard model.makeNoteQuietly(kind: .resource, title: title.isEmpty ? "Voice note idea" : title,
+                                        extraFrontmatter: [("source", "[[\(filed.title)]]")]) != nil else { return }
+        }
+        center.items[i].created = true
+        if !quietly { model.flash("\(item.kind.title) created.", seconds: 2.5) }
+    }
+
+    private func makeMeeting(_ item: VoiceItem) async {
+        let store = model.calendarStore
+        guard await store.requestAccess() else {
+            model.flash("PARAGON may not write to your calendar. Allow it in the Settings app › Apps › PARAGON › Calendars.", seconds: 6)
+            if let i = center.items.firstIndex(where: { $0.id == item.id }) { center.items[i].created = false }
+            return
+        }
+        let today = DateOnly.today()
+        let read = VoiceItems.meetingStart(item, today: today)
+        let day = read?.date ?? today
+        let calendar = Calendar.current
+        guard let dayStart = day.date(calendar: calendar) else { return }
+        var start = dayStart
+        var allDay = true
+        if let time = read?.time,
+           let timed = calendar.date(bySettingHour: time.hour, minute: time.minute, second: 0, of: dayStart) {
+            start = timed
+            allDay = false
+        }
+        let end = allDay ? (calendar.date(byAdding: .day, value: 1, to: start) ?? start) : start.addingTimeInterval(3600)
+        do {
+            try store.saveMeeting(title: item.text, start: start, end: end, allDay: allDay, calendarID: model.timeBlockCalendarID)
+            await model.refreshEvents()
+        } catch {
+            model.flash(error.localizedDescription, seconds: 6)
+            if let i = center.items.firstIndex(where: { $0.id == item.id }) { center.items[i].created = false }
+        }
     }
 
     // MARK: The result's buttons

@@ -503,8 +503,12 @@ final class VoiceRecorder {
         // Test runs only: `-paragon-voice-late` makes the summary always come late.
         if ProcessInfo.processInfo.arguments.contains("-paragon-voice-late") { within = 0.01 }
         #endif
+        Self.lastHeard = ([], [])
         switch await Self.writeUp(thought.transcript, locale: locale, within: within, english: english) {
         case .done(let title, let summary, let tasks):
+            #if os(iOS)
+            VoiceLiveCenter.shared.spokenExtras = Self.lastHeard
+            #endif
             thought.title = title
             thought.summary = summary
             // Build 357: only the tasks that come from what was said (the model once gave back a
@@ -519,6 +523,15 @@ final class VoiceRecorder {
         case .none:
             break
         }
+        #if DEBUG && os(iOS)
+        // Build 371, test runs only: the simulator has no model, so the demo brings a meeting
+        // and a note of its own for the sorted list.
+        if ProcessInfo.processInfo.arguments.contains("-paragon-voice-demo"),
+           VoiceLiveCenter.shared.spokenExtras.meetings.isEmpty, VoiceLiveCenter.shared.spokenExtras.notes.isEmpty {
+            VoiceLiveCenter.shared.spokenExtras = ([(what: "Dentist, Dr Lind", when: "Thursday at 10")],
+                                                   ["Idea: a green roof on the shed"])
+        }
+        #endif
 
         let model = AppModel.shared
         await model.vaultOnceOpen()
@@ -994,7 +1007,26 @@ final class VoiceRecorder {
         @Guide(description: "The things the speaker said they need to do, each a short task that starts with a verb, in the language of the note. Empty when nothing needs doing.",
                .maximumCount(10))
         var tasks: [String]
+        // Build 371: the page after Stop sorts what was said into actions, meetings and notes.
+        @Guide(description: "Only real appointments the speaker mentioned: a meeting, a visit or a call with other people or at a place, usually with a day or time (a dentist, a meeting with Anna on Friday). Never a chore or a task, and never something already in tasks. Empty when none.",
+               .maximumCount(5))
+        var meetings: [HeardMeeting]
+        @Guide(description: "Ideas, facts or thoughts worth keeping as their own note, which are neither tasks nor meetings. Each one short line. Empty when none.",
+               .maximumCount(5))
+        var notes: [String]
     }
+
+    @Generable
+    struct HeardMeeting {
+        @Guide(description: "What the meeting is, in a few words, for example 'Dentist, Dr Lind'.")
+        var what: String
+        @Guide(description: "When it is, in the exact words said, for example 'Thursday at 10' or 'tomorrow 14:00'. Empty when no day or time was said.")
+        var when: String
+    }
+
+    /// Build 371: the meetings and notes of the last write-up, for the page after Stop. Set on
+    /// the main actor by `ask`; read once by `stopAndFile`.
+    @MainActor static var lastHeard: (meetings: [(what: String, when: String)], notes: [String]) = ([], [])
 
     enum WriteUp {
         case done(title: String, summary: String, tasks: [String])
@@ -1025,13 +1057,17 @@ final class VoiceRecorder {
         // Build 370: otherwise the spoken language by name, never "the language of the note".
         let language = VoiceWords.answerLanguageLine(spokenIn: spokenIn, english: english)
         let session = LanguageModelSession(instructions: """
-            You turn a spoken note into a title, a short summary and a list of tasks. \
-            Use only what was said. Never add tasks that were not said. \(language)
+            You turn a spoken note into a title, a short summary, a list of tasks, the meetings \
+            mentioned and ideas worth keeping as notes. Each thing said goes in one list only. \
+            Use only what was said. Never add anything that was not said. \(language)
             """)
         // The model reads about 4,000 tokens: a very long recording is written up from its start.
         let text = String(transcript.prefix(6000))
         do {
             let answer = try await session.respond(to: "The spoken note:\n\(text)", generating: WrittenUp.self)
+            let heard = (meetings: answer.content.meetings.map { (what: $0.what, when: $0.when) },
+                         notes: answer.content.notes)
+            await MainActor.run { lastHeard = heard }
             return (answer.content.title, answer.content.summary, answer.content.tasks)
         } catch {
             return nil

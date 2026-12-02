@@ -5899,3 +5899,17 @@ Changes (iPhone and iPad only):
 - Docs: Docs/VersionHistory.md (build 370 section), Docs/HowItWorks.md (Record a thought lines, language line).
 
 NOT seen on a real device yet.
+
+## Build 371 (2 December 2026) — what was said, sorted
+
+His words: "The text gets analysed and divided into notes, actions, meetings … For each of these items, I get the choice to create actions, meetings or notes". After seeing the picture: "Yes, build it and remember this picture … this is how it's going to work and I want it to work immediately in this release".
+
+- Reference picture: `~/Obsidian/Claude Code/Pictures/PARAGON Record a Thought – after Stop.html`.
+- Core `Vault/VoiceItems.swift`: `VoiceItem` (kind action/meeting/note), `VoiceItems.make`, `meetingStart` via PlainDate, `whereLine`, `createAllTitle`, `noteTitle`. Tests: `VoiceItemsTests`.
+- `VoiceRecorder.WrittenUp` now also asks for `meetings: [HeardMeeting]` (what, when) and `notes`. They are stashed in `VoiceRecorder.lastHeard` and handed to `VoiceLiveCenter.spokenExtras` before filing. `VoiceLiveCenter.items` is built in `took()`.
+- Page (VoiceLivePageView.swift): `itemCard`, `setKind`, `create`, `createAll`, `makeMeeting`. `EventKitCalendarStore.saveMeeting` makes the event.
+- An action filed as a task that is created as meeting or note is put in `center.removed`, so `keep()` takes it out of the Inbox.
+- Colours: Action = the page's Inbox green, Meeting = blue (0.522, 0.718, 0.922), Note = orange (0.937, 0.624, 0.153).
+- Demo `-paragon-voice-demo` adds the meeting "Dentist, Dr Lind" (Thursday at 10) and the note "Idea: a green roof on the shed".
+- Screen test: `testThePageAfterStopSortsWhatWasSaid`.
+- NOT seen on a real device; the real model's sorting is untried.
