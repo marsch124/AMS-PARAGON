@@ -1,6 +1,23 @@
 # Version history
 
-The version is shown as 1.0 (373) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (374) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 374 · 2 December 2026
+
+**What you say is never lost.** (iPhone, iPad and Mac.)
+
+### New
+- While you record, PARAGON also keeps the sound itself, in its own folder on the device.
+- If Apple's speech-to-text cannot start (a missing speech model, a busy iPhone), the recording goes on. The page says "Recording. Your words are written after Stop."
+- After **Stop**, PARAGON writes your words from the kept sound and files them as usual.
+- If that cannot be done right then, the sound waits. The next time PARAGON opens, it writes the words and files the thought, with its own time, and says "A recording from earlier is now in the Inbox".
+- When everything works as normal, the kept sound is thrown away at once.
+
+### Checked before this build
+- On a test iPhone without a speech model: the recording went on, the sound was kept (about 1 MB for 5 seconds), and it waits to be written up. Before, the same press showed "Nothing saved".
+
+### Not checked yet
+- Writing the words from a kept sound, on a real iPhone.
 
 ## Build 373 · 2 December 2026
 

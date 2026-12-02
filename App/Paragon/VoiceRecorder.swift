@@ -165,6 +165,10 @@ final class VoiceRecorder {
     /// Build 357: the two watchers set up by `watchTheSound`.
     private var soundWatch: [NSObjectProtocol] = []
     private var locale = Locale(identifier: "en-US")
+    /// Build 374, **never lose what was said**: the sound of this recording, kept beside the
+    /// speech-to-text, and whether the speech-to-text failed to start.
+    var sound: SoundKeeper?
+    var speechFailed = false
     // Round 350 (voice-words): "stop recording" said out loud stops once.
     private var stopHeardAlready = false
     // Round 350 (voice-controls): Pause / Go on and Mark on the Lock Screen.
@@ -268,8 +272,14 @@ final class VoiceRecorder {
                 VoiceLog.note("Microphone: no sound format (\(heard.sampleRate) Hz, \(heard.channelCount) channels).")
                 throw Problem.noMicrophone
             }
+            // Build 374: the sound is also kept in a file, so a speech-to-text that fails costs
+            // nothing: the words are written from the sound afterwards.
+            let keeper = SoundKeeper(format: heard)
+            self.sound = keeper
+            speechFailed = false
             node.installTap(onBus: 0, bufferSize: 4096, format: heard) { buffer, _ in
                 rawBuilder.yield(buffer)
+                keeper.write(buffer)
             }
             engine.prepare()
             try Self.step("Microphone: start") { try engine.start() }
@@ -299,6 +309,14 @@ final class VoiceRecorder {
                     VoiceLog.note("Speech-to-text could not start: \(error.localizedDescription)")
                     self.preparing = nil
                     guard self.isRecording else { return }
+                    // Build 374: the microphone goes on and the sound is kept; the words are
+                    // written from it after Stop, or later when PARAGON can.
+                    if self.sound != nil {
+                        self.speechFailed = true
+                        VoiceLog.note("Recording goes on: the sound is kept and written up after Stop.")
+                        await self.showActivity(self.listeningState("Recording. Your words are written after Stop."))
+                        return
+                    }
                     self.isRecording = false
                     self.keepAwake(false)
                     await self.tearDown()
@@ -332,6 +350,10 @@ final class VoiceRecorder {
     /// hears. The converter is made from the first sound that arrives, so this needs nothing
     /// from the microphone and can run before it starts.
     private func prepareSpeech(raw: AsyncStream<AVAudioPCMBuffer>) async throws {
+        #if DEBUG
+        // Build 374 test hook: a speech-to-text that fails, to prove the kept sound.
+        if ProcessInfo.processInfo.arguments.contains("-paragon-voice-fail-speech") { throw Problem.noSpeechModel }
+        #endif
         guard let chosen = await chosenTranscriberAndLocale() else {
             VoiceLog.note("Speech model: none for the chosen language.")
             throw Problem.noSpeechModel
@@ -480,7 +502,28 @@ final class VoiceRecorder {
         Self.tap(.light)
         await tearDown()
 
-        var thought = VoiceThought(transcript: transcript, recordedAt: startedAt, duration: duration)
+        // Build 374: no words, but the sound was kept: the words are written from the sound now;
+        // when that cannot be done here, the sound waits and is filed the next time it can.
+        var said = transcript
+        let keptSound = sound?.finish()
+        sound = nil
+        if said.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, let file = keptSound, duration >= 2 {
+            await showActivity(.init(stage: .writing, words: "Writing your words from the sound…", title: "", tasksFound: 0, length: length, intoToday: intoToday))
+            if let words = await Self.words(fromSound: file, wanted: locale, within: 40), !words.isEmpty {
+                VoiceLog.note("Words written from the kept sound.")
+                said = words
+            } else {
+                Self.keepSound(file, recordedAt: startedAt, duration: duration, locale: locale.identifier,
+                               day: intoToday ? day.description : nil)
+                VoiceLog.note("The sound is kept; its words are written the next time PARAGON can.")
+                await showActivity(.init(stage: .nothing, words: "The sound is kept. Your words are written and filed the next time PARAGON opens.", title: "", tasksFound: 0, length: length, intoToday: intoToday),
+                                   endAfter: 60)
+                return .kept
+            }
+        } else if let file = keptSound {
+            try? FileManager.default.removeItem(at: file)
+        }
+        var thought = VoiceThought(transcript: said, recordedAt: startedAt, duration: duration)
         // Build 364: the key points stand in the note until the summary is there.
         thought.keyPoints = points
         // Round 352: the language it was spoken in, so a German "am 25." is read as the 25th.
@@ -1198,6 +1241,8 @@ extension VoiceRecorder {
     /// When PARAGON comes to the front: writes the summaries that did not finish while the
     /// phone was locked into their notes, and their tasks into the Inbox.
     func finishLateSummaries() async {
+        // Build 374: recordings whose words could not be written at Stop come first.
+        await fileKeptSounds()
         // Build 353: this has its own flag. It used `isWriting`, so a catch-up of several late
         // summaries kept a new recording out with "still writing up the last thought".
         guard !Self.waiting.isEmpty, !isRecording, !isWriting, !catchingUp else { return }
