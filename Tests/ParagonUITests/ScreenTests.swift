@@ -165,6 +165,7 @@ final class ScreenTests: XCTestCase {
         let editor = element("note.editor")
         XCTAssertTrue(editor.waitForExistence(timeout: 20),
                       "The note opened without its editor. Either the row did not open the note, or the editor is not in Edit mode.")
+        clearOfTheBars(editor)
         editor.press()
         editor.typeText("Typed by the screen test. ")
 
@@ -210,6 +211,7 @@ final class ScreenTests: XCTestCase {
         row.press()
         let editor = element("note.editor")
         XCTAssertTrue(editor.waitForExistence(timeout: 20), "The note opened without its editor.")
+        clearOfTheBars(editor)
         editor.press()
         editor.typeText("Tick me from the bar")
         let task = app.buttons["format.task"]
@@ -228,6 +230,7 @@ final class ScreenTests: XCTestCase {
         row.press()
         let editor = element("note.editor")
         XCTAssertTrue(editor.waitForExistence(timeout: 20), "The note opened without its editor.")
+        clearOfTheBars(editor)
         editor.press()
         editor.typeText("Strong")
         let bold = app.buttons["format.bold"]
@@ -252,6 +255,7 @@ final class ScreenTests: XCTestCase {
         row.press()
         let editor = element("note.editor")
         XCTAssertTrue(editor.waitForExistence(timeout: 20), "The note opened without its editor.")
+        clearOfTheBars(editor)
         editor.press()
         for piece in ["\n", "1", ".", " ", "Gone"] { editor.typeText(piece) }
         let strike = app.buttons["format.strike"]
@@ -381,6 +385,7 @@ final class ScreenTests: XCTestCase {
                       "There is no fold button above the text.")
         // A click on the button itself when the Mac will take one, the centre point only
         // otherwise: the app's log showed the centre point landing in the note list.
+        clearOfTheBars(fold)
         if fold.isHittable { fold.press() } else { fold.pressCentre() }
         // The editor has to still be there: a wait on "the text no longer contains" is also
         // true of an editor that has gone, and on the Mac the second run ended with
@@ -403,6 +408,7 @@ final class ScreenTests: XCTestCase {
         // later. Waiting says whether the row is really gone or was only being redrawn.
         XCTAssertTrue(fold.waitForExistence(timeout: 10),
                       "The fold button is gone after folding. On screen: \(visibleTexts())")
+        clearOfTheBars(fold)
         if fold.isHittable { fold.press() } else { fold.pressCentre() }
         XCTAssertTrue(editorHolds(editor, "type:", within: 10),
                       "The settings block did not come back after the second press.")
@@ -1667,6 +1673,36 @@ final class ScreenTests: XCTestCase {
         #endif
     }
 
+    /// **On the iPhone's note page: its middle above the bars at the foot** (2 Dec 2026). Since
+    /// build 361 a project's panel has one more chip (**Share…**) and is a row taller, so the
+    /// fold line and the middle of the text came to rest under the add-a-task bar and the tabs.
+    /// A press there landed on the **Browse** tab, which closed the note ("note.editor" not
+    /// found), or on the add-a-task bar (the fold never folded): five tests red from 361 to 369
+    /// with nothing wrong in the app. A slow drag by the distance that is missing, so the page
+    /// does not coast on. The Mac's note page does not scroll as a whole; nothing to do there.
+    @discardableResult
+    private func clearOfTheBars(_ target: XCUIElement, tries: Int = 8) -> XCUIElement {
+        #if os(iOS)
+        let window = app.windows.firstMatch
+        for _ in 0..<tries {
+            guard target.exists, !target.frame.isEmpty else { break }
+            var floor = window.frame.maxY
+            let tabs = app.tabBars.firstMatch
+            if tabs.exists, !tabs.frame.isEmpty { floor = min(floor, tabs.frame.minY) }
+            let send = element("note.addTask.send")
+            if send.exists, !send.frame.isEmpty { floor = min(floor, send.frame.minY - 12) }
+            let middle = target.frame.midY
+            if middle < floor - 24 && middle > 120 { return target }
+            // Positive: the page has to move up.
+            let missing = min(max(middle - (floor - 120), -280), 280)
+            let from = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -missing)),
+                       withVelocity: .slow, thenHoldForDuration: 0.3)
+        }
+        #endif
+        return target
+    }
+
     /// Scrolls the screen until the element is there and on screen, and returns it. On the
     /// phone a list draws only the rows in view; on the Mac the list is scrolled where it is,
     /// down first and then, in case the first half went the wrong way, up.
@@ -2904,6 +2940,8 @@ final class ScreenTests: XCTestCase {
         app = XCUIApplication()
         app.launchArguments += ["-paragon-test-vault", "-paragon-training-sample"]
         app.launch()
+        // 2 Dec 2026: the Mac run of build 369 opened on the Inbox, where there is no such line.
+        go(to: .today)
 
         let line = app.descendants(matching: .any).matching(identifier: "today.training").firstMatch
         XCTAssertTrue(line.waitForExistence(timeout: appears),
