@@ -78,6 +78,14 @@ place. Xcode is no longer part of his routine.
   the two drift apart (first at build 123, CI run 124). `BuildStamp.number` in the app and in
   TestFlight is the truth; match on that, not on the run number.
 - Adding a source file needs a `project.yml` change so CI regenerates the committed project.
+- **Red runs (2 Dec 2026, his yes):** GitHub's iPhone screen tests were red from build 361 to 369
+  and nine builds shipped over them, twice noted as "not looked into". Now: at the end of every
+  PARAGON conversation that pushed, read the newest finished CI run (`gh run list --workflow CI`)
+  and say in one line to Martin whether it is green or red, naming the red tests. A red run gets a
+  repair in the same conversation, or one line in memory saying it is still open. `Tools/ship.sh`
+  prints "!!! RED" when the last finished run failed; never ship past that without telling him.
+  A single test that failed once and passed in the runs before is a slow-machine miss: say so,
+  watch it next run, do not chase it.
 
 ## Conventions
 

@@ -41,6 +41,25 @@ if ! swift test --package-path Core > "$OUT/rule-tests.log" 2>&1; then
 fi
 grep -E "Executed [0-9]+ tests" "$OUT/rule-tests.log" | tail -1
 
+# 2 Dec 2026 (his yes): GitHub's screen tests were red from build 361 to 369 and nine builds went
+# out over them unseen. Not a stop (a fix must still be able to ship), but it cannot be missed:
+# the newest finished CI run is read here, and a red one is named with its red jobs.
+echo "== GitHub's last test run"
+if command -v gh >/dev/null 2>&1; then
+  LAST=$(gh run list -R marsch124/AMS-PARAGON --workflow CI -L 10 --json databaseId,conclusion,headSha,createdAt \
+    -q '[.[] | select(.conclusion=="success" or .conclusion=="failure")][0] | "\(.databaseId) \(.conclusion) \(.headSha[0:7]) \(.createdAt[0:16])"' 2>/dev/null || true)
+  if [ -z "$LAST" ]; then
+    echo "(could not read GitHub's runs)"
+  elif [[ "$LAST" == *" failure "* ]]; then
+    ID=${LAST%% *}
+    echo "!!! RED: GitHub's last test run ($LAST) failed in:"
+    gh run view "$ID" -R marsch124/AMS-PARAGON --json jobs -q '.jobs[] | select(.conclusion=="failure") | "    - \(.name)"' 2>/dev/null || true
+    echo "!!! Tell Martin in the release message, and repair it (CLAUDE.md, \"Red runs\")."
+  else
+    echo "green ($LAST)"
+  fi
+fi
+
 echo "== Launch check"
 LAUNCH_CHECK_DD="$OUT/check" Tools/launch-check.sh || { echo "NOT UPLOADED: the launch check failed."; exit 1; }
 
