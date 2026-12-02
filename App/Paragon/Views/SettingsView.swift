@@ -1320,7 +1320,11 @@ struct VoiceReadyRows: View {
             .accessibilityIdentifier("settings.voiceLiveActivities")
         VoiceReadyLine(title: "Speech model", value: found.model, ok: found.modelOK, looked: looked)
             .accessibilityIdentifier("settings.voiceModel")
-        // Build 354: when all three are fine there is nothing to press, so no grey button —
+        VoiceReadyLine(title: "Languages", value: found.languages, ok: found.languagesOK, looked: looked)
+            .accessibilityIdentifier("settings.voiceLanguages")
+        VoiceReadyLine(title: "Calendar", value: found.calendar, ok: found.calendarOK, looked: looked)
+            .accessibilityIdentifier("settings.voiceCalendar")
+        // Build 354 (five lines since 373): when all are fine there is nothing to press, so no grey button —
         // a green tick and words, the way the Safety summary says "Everything is safe".
         if found.ready && !working {
             HStack(alignment: .firstTextBaseline, spacing: 6) {

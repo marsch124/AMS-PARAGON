@@ -490,6 +490,8 @@ struct MacVoiceSection: View {
                 .task(id: language) { await look() }
             VoiceReadyLine(title: "Speech model", value: found.model, ok: found.modelOK, looked: looked)
                 .accessibilityIdentifier("settings.voiceModel")
+            VoiceReadyLine(title: "Languages", value: found.languages, ok: found.languagesOK, looked: looked)
+                .accessibilityIdentifier("settings.voiceLanguages")
             if found.ready && !working {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     MarkImage("checkmark", text: .footnote)

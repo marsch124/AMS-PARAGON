@@ -148,7 +148,7 @@ enum AppSheet: String, Identifiable {
 
 /// Bumped on every push so the running build can be told apart from an older one.
 enum BuildStamp {
-    static let number = 372
+    static let number = 373
 }
 
 @MainActor
@@ -480,6 +480,25 @@ final class AppModel: ObservableObject {
                 #if DEBUG
                 if ProcessInfo.processInfo.arguments.contains("-paragon-voice-demo"), #available(iOS 26.0, macOS 26.0, *) {
                     Task { @MainActor in await VoiceRecorder.shared.demo() }
+                }
+                // Build 373 (hardening before his test): a REAL recording through the microphone
+                // for `paragonVoiceRealSeconds` seconds, started and stopped the way a press does,
+                // so a spoken test (the Mac's `say`) runs the whole path: speech model, live
+                // words, write-up, sorting and filing.
+                let real = UserDefaults.standard.double(forKey: "paragonVoiceRealSeconds")
+                if real > 0, #available(iOS 26.0, macOS 26.0, *) {
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .seconds(2))
+                        do {
+                            try await VoiceRecorder.shared.start(into: .inbox)
+                        } catch {
+                            VoiceLog.note("Test run: the start failed: \(error.localizedDescription)")
+                            return
+                        }
+                        try? await Task.sleep(for: .seconds(real))
+                        let outcome = await VoiceRecorder.shared.stopAndFile()
+                        VoiceLog.note("Test run: \(VoiceLog.words(for: outcome)). Heard: \(VoiceRecorder.lastHeard.meetings.count) meetings, \(VoiceRecorder.lastHeard.notes.count) notes.")
+                    }
                 }
                 #if os(macOS)
                 // Build 365: the Mac's recording card drawn into pictures (`-paragonVoiceCardPictures <folder>`).

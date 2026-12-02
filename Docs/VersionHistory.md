@@ -1,6 +1,18 @@
 # Version history
 
-The version is shown as 1.0 (372) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (373) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 373 · 2 December 2026
+
+**A ready check before you record, and both your languages fetched.** (iPhone and iPad; the Languages line also on the Mac.)
+
+### New
+- Settings › Voice has two more lines under **Get ready**: **Languages** ("English ready · Swedish ready") and **Calendar** ("Allowed"). Each shows a green tick when it is fine. **Ready to record** shows only when all five lines are green.
+- **Get ready** now fetches Apple's English and Swedish speech models both, and asks once for the calendar (meetings you say go there). So changing the language never waits for a download, and the first meeting never stops at a question.
+
+### Checked before this build
+- On a test iPhone: the recording page, live words, **Stop**, the sorted list, a change to **Note**, **Create all**. Afterwards the action was in the Inbox, the note in Resources (linked to the voice note), and the meeting "Call Anna" in the calendar on Saturday 5 December, all day.
+- On a Mac: a real recording through the microphone with Apple's US English model: words heard, written up and filed.
 
 ## Build 372 · 2 December 2026
 

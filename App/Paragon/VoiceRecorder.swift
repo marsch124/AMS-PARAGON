@@ -3,6 +3,7 @@ import ParagonCore
 import AVFoundation
 import FoundationModels
 import Speech
+import EventKit
 #if os(iOS)
 import ActivityKit
 import UIKit
@@ -952,6 +953,22 @@ final class VoiceRecorder {
         } catch {
             found.model = "Could not be checked: \(error.localizedDescription)"
         }
+        // Build 373: both languages he speaks, and the calendar for meetings.
+        let installed = await SpeechTranscriber.installedLocales.map { $0.language.languageCode?.identifier ?? "" }
+        let english = installed.contains("en"), swedish = installed.contains("sv")
+        found.languages = "English \(english ? "ready" : "missing") · Swedish \(swedish ? "ready" : "missing")"
+        found.languagesOK = english && swedish
+        #if os(iOS)
+        switch EKEventStore.authorizationStatus(for: .event) {
+        case .fullAccess: found.calendar = "Allowed"; found.calendarOK = true
+        case .denied, .restricted, .writeOnly:
+            found.calendar = "Not allowed. Turn it on in the Settings app › Apps › PARAGON › Calendars."
+        default: found.calendar = "Not asked yet"
+        }
+        #else
+        found.calendar = "Not needed on the Mac"
+        found.calendarOK = true
+        #endif
         return found
     }
 
@@ -967,9 +984,24 @@ final class VoiceRecorder {
         guard let chosen = await chosenTranscriberAndLocale() else { return Problem.noSpeechModel.localizedDescription }
         let transcriber = chosen.transcriber
         await Self.reserve(chosen.locale)
+        #if os(iOS)
+        // Build 373: meetings heard go to the calendar; the question can show here.
+        _ = await AppModel.shared.calendarStore.requestAccess()
+        #endif
         do {
             if let install = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
                 try await install.downloadAndInstall()
+            }
+            // Build 373: he speaks English or Swedish — both main models are fetched, so a
+            // change of language in Settings › Voice never waits for a download.
+            for id in ["en-US", "sv-SE"] {
+                let wanted = Locale(identifier: id)
+                guard let supported = await SpeechTranscriber.supportedLocale(equivalentTo: wanted) else { continue }
+                await Self.reserve(supported)
+                let other = SpeechTranscriber(locale: supported, transcriptionOptions: [], reportingOptions: [], attributeOptions: [])
+                if let install = try await AssetInventory.assetInstallationRequest(supporting: [other]) {
+                    try await install.downloadAndInstall()
+                }
             }
             #if os(iOS)
             return "Ready. Press the Action Button to record a thought."
@@ -1257,7 +1289,13 @@ struct VoiceReadiness {
     var liveActivitiesOK = false
     var model = "…"
     var modelOK = false
-    var ready: Bool { microphoneOK && liveActivitiesOK && modelOK }
+    /// Build 373: the English and the Swedish speech model he speaks in ("English ready · Swedish ready").
+    var languages = "…"
+    var languagesOK = false
+    /// Build 373: meetings heard in a recording go to the calendar.
+    var calendar = "…"
+    var calendarOK = false
+    var ready: Bool { microphoneOK && liveActivitiesOK && modelOK && languagesOK && calendarOK }
 }
 
 /// Build 354: what the last presses of **Record a Thought** did, step by step, shown in
