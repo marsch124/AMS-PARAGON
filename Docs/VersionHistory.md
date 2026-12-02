@@ -1,6 +1,15 @@
 # Version history
 
-The version is shown as 1.0 (371) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (372) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 372 · 2 December 2026
+
+**Record a Thought starts listening at once, also right after the language change of build 370.** (iPhone and iPad.)
+
+### Fixed
+- Build 370 moved English to Apple's US English speech model. When that model was not on the iPhone yet, a press showed "Nothing saved" and the words "… is not subscribed to transcription.en". Found on the test iPhone before anyone used it.
+- Now PARAGON asks Apple for the language first (it "reserves" it), and when the best model is not on the iPhone yet, it records with an English model that is already there and fetches the US English one in the background for next time. A press never waits for a download.
+- **What the last presses did** says which model was used, and when one is fetched for next time.
 
 ## Build 371 · 2 December 2026
 

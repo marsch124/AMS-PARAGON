@@ -337,6 +337,7 @@ final class VoiceRecorder {
         }
         let transcriber = chosen.transcriber
         locale = chosen.locale
+        await Self.reserve(chosen.locale)
         if let install = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
             // In the background a download takes too long: it is started, and this recording ends.
             guard Self.onScreen else {
@@ -843,16 +844,59 @@ final class VoiceRecorder {
         await chosenTranscriberAndLocale()?.transcriber
     }
 
+    /// **Build 371, found on the simulator before he tried it:** Apple's speech model must be
+    /// reserved for a language before PARAGON may ask about it or download it ("… is not
+    /// subscribed to transcription.en"). Build 370 moved English from en-SG to en-US, a language
+    /// his phone had never reserved. Reserved here before every use; when the phone's limit of
+    /// reserved languages is reached, one PARAGON no longer uses is let go first.
+    static func reserve(_ locale: Locale) async {
+        let reserved = await AssetInventory.reservedLocales
+        let id = locale.identifier(.bcp47).lowercased()
+        if reserved.contains(where: { $0.identifier(.bcp47).lowercased() == id }) { return }
+        if reserved.count >= AssetInventory.maximumReservedLocales,
+           let spare = reserved.first(where: { $0.identifier(.bcp47).lowercased() != id }) {
+            _ = await AssetInventory.release(reservedLocale: spare)
+            VoiceLog.note("Speech model: let go of \(spare.identifier) to make room.")
+        }
+        do {
+            let ok = try await AssetInventory.reserve(locale: locale)
+            let now = await AssetInventory.reservedLocales.map(\.identifier).joined(separator: ", ")
+            VoiceLog.note("Speech model: reserved \(locale.identifier): \(ok ? "yes" : "no") (now: \(now)).")
+        } catch {
+            VoiceLog.note("Speech model: could not reserve \(locale.identifier): \(error.localizedDescription)")
+        }
+    }
+
     private func chosenTranscriberAndLocale() async -> (transcriber: SpeechTranscriber, locale: Locale)? {
         let chosen = UserDefaults.standard.string(forKey: Self.languageKey) ?? ""
         // Build 370: the exact language, then its main model, then en-US — never Apple's
         // "nearest" (English, Sweden came back as English, Singapore). `VoiceWords`, tested.
         let supported = await SpeechTranscriber.supportedLocales
+        let installed = await SpeechTranscriber.installedLocales
+        let candidates = VoiceWords.speechLocaleCandidates(chosen: chosen, phone: Locale.current.identifier)
+        func find(_ id: String, in list: [Locale]) -> Locale? {
+            list.first { $0.identifier(.bcp47).lowercased() == id.lowercased() }
+        }
         var match: Locale?
-        for id in VoiceWords.speechLocaleCandidates(chosen: chosen, phone: Locale.current.identifier) {
-            if let hit = supported.first(where: { $0.identifier(.bcp47).lowercased() == id.lowercased() }) {
-                match = hit
-                break
+        for id in candidates {
+            if let hit = find(id, in: supported) { match = hit; break }
+        }
+        // Build 371 (checked on the simulator before he tried): a press must never wait for a
+        // download. When the best model is not on the device yet, a model of the same language
+        // that is already there records this time, and the best one is fetched for next time.
+        if let best = match, find(best.identifier(.bcp47), in: installed) == nil {
+            let language = best.language.languageCode
+            if let here = installed.first(where: { $0.language.languageCode == language }) {
+                VoiceLog.note("Speech model: \(best.identifier) is not here yet; recording with \(here.identifier), fetching \(best.identifier) for next time.")
+                let later = best
+                Task { @MainActor in
+                    await Self.reserve(later)
+                    let wanted = SpeechTranscriber(locale: later, transcriptionOptions: [], reportingOptions: [], attributeOptions: [])
+                    if let install = try? await AssetInventory.assetInstallationRequest(supporting: [wanted]) {
+                        try? await install.downloadAndInstall()
+                    }
+                }
+                match = here
             }
         }
         if match == nil {
@@ -892,10 +936,12 @@ final class VoiceRecorder {
         found.liveActivities = "Not needed on the Mac"
         found.liveActivitiesOK = true
         #endif
-        guard let transcriber = await chosenTranscriber() else {
+        guard let chosen = await chosenTranscriberAndLocale() else {
             found.model = "This \(Self.device) cannot turn speech into text in the chosen language."
             return found
         }
+        let transcriber = chosen.transcriber
+        await Self.reserve(chosen.locale)
         do {
             if try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) == nil {
                 found.model = "Ready"
@@ -918,7 +964,9 @@ final class VoiceRecorder {
         } catch {
             return error.localizedDescription
         }
-        guard let transcriber = await chosenTranscriber() else { return Problem.noSpeechModel.localizedDescription }
+        guard let chosen = await chosenTranscriberAndLocale() else { return Problem.noSpeechModel.localizedDescription }
+        let transcriber = chosen.transcriber
+        await Self.reserve(chosen.locale)
         do {
             if let install = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
                 try await install.downloadAndInstall()
