@@ -165,8 +165,7 @@ final class ScreenTests: XCTestCase {
         let editor = element("note.editor")
         XCTAssertTrue(editor.waitForExistence(timeout: 20),
                       "The note opened without its editor. Either the row did not open the note, or the editor is not in Edit mode.")
-        clearOfTheBars(editor)
-        editor.press()
+        pressAtTheEnd(editor)
         editor.typeText("Typed by the screen test. ")
 
         let shown = editor.value as? String ?? ""
@@ -211,8 +210,7 @@ final class ScreenTests: XCTestCase {
         row.press()
         let editor = element("note.editor")
         XCTAssertTrue(editor.waitForExistence(timeout: 20), "The note opened without its editor.")
-        clearOfTheBars(editor)
-        editor.press()
+        pressAtTheEnd(editor)
         editor.typeText("Tick me from the bar")
         let task = app.buttons["format.task"]
         XCTAssertTrue(task.waitForExistence(timeout: 10), "No checkbox button above the keyboard.")
@@ -230,8 +228,7 @@ final class ScreenTests: XCTestCase {
         row.press()
         let editor = element("note.editor")
         XCTAssertTrue(editor.waitForExistence(timeout: 20), "The note opened without its editor.")
-        clearOfTheBars(editor)
-        editor.press()
+        pressAtTheEnd(editor)
         editor.typeText("Strong")
         let bold = app.buttons["format.bold"]
         XCTAssertTrue(bold.waitForExistence(timeout: 10), "No B button above the keyboard.")
@@ -255,8 +252,7 @@ final class ScreenTests: XCTestCase {
         row.press()
         let editor = element("note.editor")
         XCTAssertTrue(editor.waitForExistence(timeout: 20), "The note opened without its editor.")
-        clearOfTheBars(editor)
-        editor.press()
+        pressAtTheEnd(editor)
         for piece in ["\n", "1", ".", " ", "Gone"] { editor.typeText(piece) }
         let strike = app.buttons["format.strike"]
         XCTAssertTrue(strike.waitForExistence(timeout: 10), "No S button above the keyboard.")
@@ -1701,6 +1697,40 @@ final class ScreenTests: XCTestCase {
         }
         #endif
         return target
+    }
+
+    /// **Puts the cursor at the end of the note's text** (2 Dec 2026, third CI run of the repair):
+    /// waiting for the editor's middle to come clear was not enough — a long editor's middle
+    /// can stay under the bars however the page is dragged, and then the press went to the bar.
+    /// The page is dragged until the editor's foot is above the add-a-task bar and the tabs,
+    /// and the press lands just inside that foot: below the last line, so the cursor goes to
+    /// the end, as a person's tap under the text does.
+    private func pressAtTheEnd(_ editor: XCUIElement, tries: Int = 10) {
+        #if os(iOS)
+        let window = app.windows.firstMatch
+        var floor = window.frame.maxY
+        for _ in 0..<tries {
+            guard editor.exists, !editor.frame.isEmpty else { break }
+            floor = window.frame.maxY
+            let tabs = app.tabBars.firstMatch
+            if tabs.exists, !tabs.frame.isEmpty { floor = min(floor, tabs.frame.minY) }
+            let send = element("note.addTask.send")
+            if send.exists, !send.frame.isEmpty { floor = min(floor, send.frame.minY - 12) }
+            let foot = editor.frame.maxY
+            if foot < floor - 8 && foot > 160 { break }
+            let missing = min(max(foot - (floor - 40), -300), 300)
+            let from = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -missing)),
+                       withVelocity: .slow, thenHoldForDuration: 0.3)
+        }
+        let frame = editor.frame
+        let y = min(frame.maxY, floor - 8) - 16
+        editor.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: frame.width / 2, dy: max(y - frame.minY, 8)))
+            .tap()
+        #else
+        editor.press()
+        #endif
     }
 
     /// Scrolls the screen until the element is there and on screen, and returns it. On the
