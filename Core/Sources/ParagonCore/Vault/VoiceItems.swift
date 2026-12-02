@@ -65,7 +65,10 @@ public enum VoiceItems {
                 return words.isSubset(of: other) || other.isSubset(of: words)
             }
         }
-        for task in tasks where !seen(task) {
+        // Build 375 (review): a task is hidden only when it is the same words as one before —
+        // "Call Anna" and "Call Anna about the budget" are two tasks, both in the Inbox, so both
+        // get a card.
+        for task in tasks where !out.contains(where: { squeeze($0.text) == squeeze(task) }) && !squeeze(task).isEmpty {
             out.append(VoiceItem(id: out.count, text: clean(task), kind: .action, filedAsTask: true))
         }
         for meeting in meetings where !seen(meeting.what) {

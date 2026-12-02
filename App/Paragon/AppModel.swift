@@ -148,7 +148,7 @@ enum AppSheet: String, Identifiable {
 
 /// Bumped on every push so the running build can be told apart from an older one.
 enum BuildStamp {
-    static let number = 374
+    static let number = 375
 }
 
 @MainActor
@@ -4281,6 +4281,12 @@ final class AppModel: ObservableObject {
     /// the screen now, because the morning reminder asks for **Start the day** through the same
     /// path (`ContentView.answerReminder(opening:)`).
     private var waitingScreen: AppSheet?
+
+    /// Build 375: a press of Record a Thought puts a waiting check card away; it comes back
+    /// after the recording.
+    func dropWaitingVoiceCheck() {
+        if waitingScreen == .voiceCheck { waitingScreen = nil }
+    }
 
     /// What `ContentView.answerReminder(opening:)` calls when the screen cannot open now.
     func openWhenFree(_ sheet: AppSheet) {

@@ -138,11 +138,17 @@ extension VoiceRecorder {
 
     /// Kept sounds whose words could not be written at Stop: written and filed now, as if just
     /// recorded (their own time stays in the note). Called with the late summaries.
+    @MainActor static var filingKept = false
+
     func fileKeptSounds() async {
-        guard !Self.keptSounds.isEmpty, !isRecording, !isWriting else { return }
+        // Build 375 (review): one run at a time, and never during a recording.
+        guard !Self.keptSounds.isEmpty, !isRecording, !isWriting, !Self.filingKept else { return }
+        Self.filingKept = true
+        defer { Self.filingKept = false }
         let model = AppModel.shared
         await model.vaultOnceOpen()
         for kept in Self.keptSounds {
+            if isRecording { return }
             let url = SoundKeeper.folder.appendingPathComponent(kept.file)
             guard FileManager.default.fileExists(atPath: url.path) else {
                 Self.keptSounds.removeAll { $0 == kept }

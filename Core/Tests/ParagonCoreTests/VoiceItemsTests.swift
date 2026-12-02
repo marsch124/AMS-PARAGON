@@ -23,6 +23,8 @@ final class VoiceItemsTests: XCTestCase {
         XCTAssertEqual(VoiceItems.createAllTitle(done), "Create all 2")
         // A near repeat of a task is not shown again as a meeting (first look, 2 Dec 2026).
         XCTAssertEqual(VoiceItems.make(tasks: ["Water the plants"], meetings: [(what: "water plants", when: "")], notes: []).count, 1)
+        // Two different tasks both get a card (review, build 375).
+        XCTAssertEqual(VoiceItems.make(tasks: ["Call Anna", "Call Anna about the budget"], meetings: [], notes: []).count, 2)
         XCTAssertEqual(VoiceItems.noteTitle("Idea: a green roof / on the shed"), "Idea  a green roof on the shed".replacingOccurrences(of: "  ", with: " "))
     }
 }

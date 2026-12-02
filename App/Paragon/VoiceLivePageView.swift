@@ -667,13 +667,14 @@ struct VoiceLivePageView: View {
             if !item.filedAsTask { model.capture(text: item.text, target: target, asTask: true) }
             center.removed.remove(item.text)
         case .meeting:
-            if item.filedAsTask { center.removed.insert(item.text) }
+            // Build 375 (review): the task leaves the Inbox only once the event really exists
+            // (`makeMeeting` takes it out on success).
             Task { await makeMeeting(item) }
         case .note:
-            if item.filedAsTask { center.removed.insert(item.text) }
             let title = VoiceItems.noteTitle(item.text)
             guard model.makeNoteQuietly(kind: .resource, title: title.isEmpty ? "Voice note idea" : title,
                                         extraFrontmatter: [("source", "[[\(filed.title)]]")]) != nil else { return }
+            if item.filedAsTask { center.removed.insert(item.text) }
         }
         center.items[i].created = true
         if !quietly { model.flash("\(item.kind.title) created.", seconds: 2.5) }
@@ -701,6 +702,7 @@ struct VoiceLivePageView: View {
         let end = allDay ? (calendar.date(byAdding: .day, value: 1, to: start) ?? start) : start.addingTimeInterval(3600)
         do {
             try store.saveMeeting(title: item.text, start: start, end: end, allDay: allDay, calendarID: model.timeBlockCalendarID)
+            if item.filedAsTask { center.removed.insert(item.text) }
             await model.refreshEvents()
         } catch {
             model.flash(error.localizedDescription, seconds: 6)

@@ -104,6 +104,9 @@ extension AppModel {
         // second place asking the same thing.
         if VoiceLiveCenter.shared.isUp { return }
         #endif
+        // Build 375 (review): never while a press is starting or a recording runs — a sheet
+        // over the recording page would hide it.
+        if #available(iOS 26.0, macOS 26.0, *), VoiceRecorder.pressStarting || VoiceRecorder.shared.isRecording { return }
         openWhenFree(.voiceCheck)
     }
 

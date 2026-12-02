@@ -39,6 +39,18 @@ struct RecordThoughtIntent: AppIntent {
     static func pressed(into place: CaptureTarget) async throws -> some IntentResult {
         guard #available(iOS 26.0, *) else { throw VoiceProblem.tooOld }
         let recorder = VoiceRecorder.shared
+        // Build 375 (review): the page must not open under a sheet. A waiting check card is
+        // put away (it comes back later); no new one opens while the press starts.
+        VoiceRecorder.pressStarting = true
+        defer { VoiceRecorder.pressStarting = false }
+        let model = AppModel.shared
+        if model.activeSheet == .voiceCheck { model.activeSheet = nil }
+        model.dropWaitingVoiceCheck()
+        // Build 375 (review): opened by the press, PARAGON may still be coming to the front;
+        // up to 3 seconds for it, so the microphone question can show when it must.
+        for _ in 0..<30 where UIApplication.shared.applicationState != .active {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
         if recorder.isRecording {
             let outcome = await recorder.stopAndFile(into: place == .today ? .today : nil)
             VoiceLog.note("Stop finished: \(VoiceLog.words(for: outcome)).")

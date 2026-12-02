@@ -1,6 +1,20 @@
 # Version history
 
-The version is shown as 1.0 (374) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (375) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 375 · 2 December 2026
+
+**Record a Thought, checked once more before you try it.** (iPhone and iPad.) A second reviewer read every change of today and found eight weak spots. All are fixed:
+
+### Fixed
+- A press puts away a waiting check card first, so no card covers the recording page. No check card opens while a recording starts or runs.
+- Opened by the press, PARAGON waits up to 3 seconds to come to the front before it asks for anything, so the microphone question can show when it must.
+- A task you change to **Meeting** or **Note** leaves the Inbox only once the meeting or the note really exists. If the calendar says no, the task stays.
+- Meetings and notes from one recording can never show up on the page of the next one.
+- The better English speech model is fetched only after **Stop**, never while you speak, and the language in use is never let go to make room.
+- Two different tasks such as "Call Anna" and "Call Anna about the budget" both get a card.
+- Kept sounds are written up one at a time, and never during a recording.
+- A recording that could not start leaves no sound file behind.
 
 ## Build 374 · 2 December 2026
 

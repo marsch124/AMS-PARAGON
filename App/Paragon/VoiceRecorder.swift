@@ -169,6 +169,11 @@ final class VoiceRecorder {
     /// speech-to-text, and whether the speech-to-text failed to start.
     var sound: SoundKeeper?
     var speechFailed = false
+    /// Build 375: a press is starting a recording (no check card may open meanwhile).
+    static var pressStarting = false
+    /// Build 375: the better speech model to fetch once this recording is over (never while
+    /// it runs: a full list of reserved languages could let go of the one in use).
+    var fetchAfterStop: Locale?
     // Round 350 (voice-words): "stop recording" said out loud stops once.
     private var stopHeardAlready = false
     // Round 350 (voice-controls): Pause / Go on and Mark on the Lock Screen.
@@ -326,6 +331,8 @@ final class VoiceRecorder {
             }
         } catch {
             VoiceLog.note("Could not start: \(error.localizedDescription)")
+            if let file = sound?.finish() { try? FileManager.default.removeItem(at: file) }
+            sound = nil
             await tearDown()
             isRecording = false
             keepAwake(false)
@@ -549,6 +556,9 @@ final class VoiceRecorder {
         if ProcessInfo.processInfo.arguments.contains("-paragon-voice-late") { within = 0.01 }
         #endif
         Self.lastHeard = ([], [])
+        #if os(iOS)
+        VoiceLiveCenter.shared.spokenExtras = ([], [])
+        #endif
         switch await Self.writeUp(thought.transcript, locale: locale, within: within, english: english) {
         case .done(let title, let summary, let tasks):
             #if os(iOS)
@@ -588,6 +598,19 @@ final class VoiceRecorder {
             }
             let tasks = thought.finalTasks.count
             afterFiling(path: filed.path, title: title, thought: thought, day: day, locale: locale.identifier)
+            // Build 375: the better speech model, now that nothing records.
+            if let later = fetchAfterStop {
+                fetchAfterStop = nil
+                Task { @MainActor in
+                    guard !VoiceRecorder.shared.isRecording else { return }
+                    await Self.reserve(later)
+                    let wanted = SpeechTranscriber(locale: later, transcriptionOptions: [], reportingOptions: [], attributeOptions: [])
+                    if let install = try? await AssetInventory.assetInstallationRequest(supporting: [wanted]) {
+                        try? await install.downloadAndInstall()
+                        VoiceLog.note("Speech model: \(later.identifier) is now on this device for next time.")
+                    }
+                }
+            }
             // Build 363: the saved card shows the summary (the last key points when it came
             // late) and stays for as long as iOS lets it, not three minutes ("make sure that the
             // live summary doesn't close").
@@ -893,12 +916,22 @@ final class VoiceRecorder {
     /// subscribed to transcription.en"). Build 370 moved English from en-SG to en-US, a language
     /// his phone had never reserved. Reserved here before every use; when the phone's limit of
     /// reserved languages is reached, one PARAGON no longer uses is let go first.
-    static func reserve(_ locale: Locale) async {
+    static func reserve(_ locale: Locale, keeping inUse: Locale? = nil) async {
         let reserved = await AssetInventory.reservedLocales
         let id = locale.identifier(.bcp47).lowercased()
         if reserved.contains(where: { $0.identifier(.bcp47).lowercased() == id }) { return }
+        let keep = inUse?.identifier(.bcp47).lowercased()
+        // Build 375 (review): never the language of a recording that runs, and never English or
+        // Swedish when the other one is wanted (he speaks both).
         if reserved.count >= AssetInventory.maximumReservedLocales,
-           let spare = reserved.first(where: { $0.identifier(.bcp47).lowercased() != id }) {
+           let spare = reserved.first(where: {
+               let other = $0.identifier(.bcp47).lowercased()
+               let code = $0.language.languageCode?.identifier ?? ""
+               return other != id && other != keep && code != "en" && code != "sv"
+           }) ?? reserved.first(where: {
+               let other = $0.identifier(.bcp47).lowercased()
+               return other != id && other != keep
+           }) {
             _ = await AssetInventory.release(reservedLocale: spare)
             VoiceLog.note("Speech model: let go of \(spare.identifier) to make room.")
         }
@@ -931,15 +964,8 @@ final class VoiceRecorder {
         if let best = match, find(best.identifier(.bcp47), in: installed) == nil {
             let language = best.language.languageCode
             if let here = installed.first(where: { $0.language.languageCode == language }) {
-                VoiceLog.note("Speech model: \(best.identifier) is not here yet; recording with \(here.identifier), fetching \(best.identifier) for next time.")
-                let later = best
-                Task { @MainActor in
-                    await Self.reserve(later)
-                    let wanted = SpeechTranscriber(locale: later, transcriptionOptions: [], reportingOptions: [], attributeOptions: [])
-                    if let install = try? await AssetInventory.assetInstallationRequest(supporting: [wanted]) {
-                        try? await install.downloadAndInstall()
-                    }
-                }
+                VoiceLog.note("Speech model: \(best.identifier) is not here yet; recording with \(here.identifier), fetching \(best.identifier) after Stop.")
+                fetchAfterStop = best
                 match = here
             }
         }
