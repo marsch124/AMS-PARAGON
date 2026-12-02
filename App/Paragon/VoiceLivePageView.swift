@@ -584,8 +584,8 @@ struct VoiceLivePageView: View {
         let today = DateOnly.today()
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
-                Label(item.created ? "Created" : item.kind.title,
-                      systemImage: item.created ? "checkmark" : Self.mark(item.kind))
+                MarkLabel(item.created ? "Created" : item.kind.title,
+                          item.created ? "checkmark" : Self.mark(item.kind))
                     .font(Txt.label)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
@@ -623,7 +623,7 @@ struct VoiceLivePageView: View {
                     Button {
                         create(item)
                     } label: {
-                        Label("Create", systemImage: "plus")
+                        MarkLabel("Create", "plus")
                             .font(Txt.label.weight(.semibold))
                             .padding(.horizontal, 10)
                             .padding(.vertical, 5)
