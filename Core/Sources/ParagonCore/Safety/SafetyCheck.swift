@@ -173,7 +173,7 @@ public enum SafetyCheck {
     /// "Name.md". A note that only ends in a number ("Chapter 2", no "Chapter" beside it) is
     /// an ordinary note. Sorted by path.
     public static func strayCopies(among paths: [String]) -> [String] {
-        let known = Set(paths.map { $0.lowercased() })
+        let exact = Set(paths)
         return paths.filter { path in
             if Note(relativePath: path, kind: .resource).isConflictCopy { return true }
             let ns = path as NSString
@@ -183,7 +183,11 @@ public enum SafetyCheck {
             let tail = base[base.index(after: space)...]
             guard tail.count == 1, let number = Int(tail), number >= 2 else { return false }
             let twin = String(base[base.startIndex..<space]) + (ext.isEmpty ? "" : "." + ext)
-            return known.contains(twin.lowercased())
+            // The twin must be spelled exactly the same. "Recording Number One" beside
+            // "Recording number one 2" are two different notes whose names differ only in
+            // capitals: the Mac cannot hold both under one name, so PARAGON numbered the second
+            // (build 379; before, this was called a conflict copy).
+            return exact.contains(twin)
         }.sorted()
     }
 

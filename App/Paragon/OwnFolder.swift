@@ -785,7 +785,7 @@ extension AppModel {
     func showVaultFolder() {
         guard let vault else { return }
         #if os(macOS)
-        NSWorkspace.shared.activateFileViewerSelecting([vault.rootURL])
+        NSWorkspace.shared.open(vault.rootURL)
         #else
         var parts = URLComponents(url: vault.rootURL, resolvingAgainstBaseURL: false)
         parts?.scheme = "shareddocuments"

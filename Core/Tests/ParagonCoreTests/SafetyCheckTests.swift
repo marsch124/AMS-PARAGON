@@ -57,6 +57,13 @@ final class SafetyCheckTests: XCTestCase {
         XCTAssertTrue(fine.fix.isEmpty)
     }
 
+    func testNotesThatDifferOnlyInCapitalsAreNotConflictCopies() {
+        let paths = ["Resources/Recording Number One.md", "Resources/Recording number one 2.md"]
+        XCTAssertTrue(SafetyCheck.strayCopies(among: paths).isEmpty)
+        let real = ["Resources/Plan.md", "Resources/Plan 2.md"]
+        XCTAssertEqual(SafetyCheck.strayCopies(among: real), ["Resources/Plan 2.md"])
+    }
+
     func testAnOldPhoneInADrawerIsNotCounted() {
         let old = VaultDevice(deviceID: "OLD", name: "iPhone 12", build: 300, kind: "iPhone",
                               seenAt: date(16).addingTimeInterval(-61 * 86_400))

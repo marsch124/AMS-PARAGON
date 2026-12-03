@@ -1,6 +1,14 @@
 # Version history
 
-The version is shown as 1.0 (378) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (379) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 379 · 3 December 2026
+
+**Safety no longer calls two different notes a conflict.** (iPhone, iPad and Mac.)
+
+### Fixed
+- Before, "Recording Number One" beside "Recording number one 2" was shown as a conflict copy. They are two different notes whose names differ only in capital letters; the Mac cannot keep both under one name, so PARAGON numbers the second. Now a note counts as a conflict copy only when its twin is spelled exactly the same.
+- **Show the notes folder in Finder** opens the folder itself. Before, it opened iCloud Drive and marked a wrong folder.
 
 ## Build 378 · 3 December 2026
 
