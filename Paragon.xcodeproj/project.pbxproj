@@ -899,7 +899,7 @@
 			repositoryURL = "https://github.com/marsch124/AMS-Keys";
 			requirement = {
 				kind = revision;
-				revision = ace3c78cc18a34cdb3d21c90a95c66c86cd03972;
+				revision = 9bbb982df069d26b6475975205c8dc9305683685;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */

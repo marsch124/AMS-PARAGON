@@ -5934,3 +5934,8 @@ The shared "All keys" window (AMS-Keys package, fixed-keys form `KeysWindow(grou
 - The package's symbol column gets an empty symbol (PARAGON uses no stock icons).
 - Package revision: ace3c78cc18a34cdb3d21c90a95c66c86cd03972 (same as Seedboard), in `project.yml` and the regenerated `Paragon.xcodeproj` (xcodegen).
 - NOT tried: a real ⌘? press, the iPad hardware keyboard, the look of the window with the empty symbol column, Settings row on a device, Help button on iPhone.
+
+## Build 382 — ⇧⌘? for All keys (Mac)
+- Cause of "381: ⌘? does nothing": macOS reserves ⇧⌘? ("open the Help menu"; the Help menu opened on a real press, seen on the Mac test copy). The menu item with `.keyboardShortcut("?", [.command,.shift])` is never asked. Fix: `AllKeysHost` adds an `NSEvent.addLocalMonitorForEvents(.keyDown)` that catches ⇧⌘? (key "?" or "/") ahead of the menus and toggles `KeysDesk.shared.showKeys`. The menu item keeps the shortcut as its label (and for an iPad keyboard). Help ▸ All Keys picked from the menu worked in 381 too.
+- Package AMS-Keys 1.1.0 (9bbb982): Tab order search → Open Settings → Help; buttons focusable on the Mac. Pinned in `project.yml`, `project.pbxproj`, `Package.resolved`.
+- Proven on the Mac test copy (-paragon-test-vault): real ⇧⌘? press opens the window, Tab goes to Help, Escape closes. Recording flow untouched (diff is limited to AllKeysWindow.swift, ParagonApp.swift comment/shortcut, AllKeys.swift label, texts, pin).

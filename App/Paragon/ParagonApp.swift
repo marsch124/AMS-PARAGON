@@ -137,9 +137,9 @@ struct ParagonApp: App {
                 #if os(macOS)
                 HelpMenuButtons()
                 #endif
-                // Build 381: ⌘? opens the All keys window (it was How PARAGON Works's key).
+                // Build 382: ⇧⌘? (caught in AllKeysHost, the system keeps it for its own Help menu otherwise) opens the All keys window (it was How PARAGON Works's key).
                 Button("All Keys") { KeysDesk.shared.showKeys = true }
-                    .keyboardShortcut("?", modifiers: [.command])
+                    .keyboardShortcut("?", modifiers: [.command, .shift])
                 Button("Copy Diagnostics") { model.copyDiagnostics() }
                     // Not ⌥⌘D: that is macOS's own "hide the Dock" and never reaches the app.
                     .keyboardShortcut("d", modifiers: [.command, .control])

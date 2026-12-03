@@ -1,6 +1,18 @@
 # Version history
 
-The version is shown as 1.0 (381) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (382) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 382 · 3 December 2026
+
+**The key for All keys now works on the Mac.**
+
+### Fixed
+- On the Mac, ⇧⌘? did nothing in build 381: macOS keeps that key for its own "open the Help menu", before PARAGON's menu item hears it. Now PARAGON catches the key itself. ⇧⌘? opens the All keys window; pressed again it closes it. **Help › All Keys** and **Settings › Help › All keys** work as before.
+- The list names the key as ⇧⌘? (it said ⌘?).
+
+### Changed
+- The All keys window is the same in every AMS app: the cursor starts in the search field, **Tab** goes to **Help** (here there is no Open Settings), **Return** or **Escape** closes it. On the Mac the buttons can now be reached with Tab even when "Full keyboard access" is off.
+- Shared window package: version 1.1.0.
 
 ## Build 381 · 3 December 2026
 

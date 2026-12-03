@@ -332,6 +332,7 @@ In Safari, Photos, Files, Mail and others, press **Share** and choose PARAGON. I
 
 ## 13. Keys on the Mac
 
+- **Shift-Command-?** opens **All keys**, a window with every key. Type to search. **Tab** goes to **Help**. **Return** or **Escape** closes it.
 - **Command-N** new note; **Shift-Command-N** quick capture.
 - **Shift-Command-F** search everywhere.
 - **Shift-Command-R** sync with Reminders.

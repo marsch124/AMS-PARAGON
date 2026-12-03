@@ -25,7 +25,7 @@ packages:
   # Build 381: the shared All keys window (⌘?), pinned to one commit (the one Seedboard pins).
   AMSKeys:
     url: https://github.com/marsch124/AMS-Keys
-    revision: ace3c78cc18a34cdb3d21c90a95c66c86cd03972
+    revision: 9bbb982df069d26b6475975205c8dc9305683685
 
 targets:
   Paragon:

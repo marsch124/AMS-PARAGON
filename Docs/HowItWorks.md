@@ -3182,7 +3182,7 @@ To see which version you have, look at **Settings › About**: **Version** says,
 
 ## Keyboard shortcuts
 
-- **All keys** (since build 381): ⌘? opens a window with every key in small topic cards, or press Settings › Help › **All keys**. **Help** in that window opens How it works. ⌘? no longer opens How it works.
+- **All keys** (since build 381): ⇧⌘? (Shift-Command-?) opens a window with every key in small topic cards, or press Settings › Help › **All keys** (it did not open with the key in build 381; fixed in build 382). The cursor starts in the search field; **Tab** goes to **Help** (PARAGON's keys are fixed, so there is no Open Settings button); **Return** or **Escape** closes it. **Help** in that window opens How it works. ⇧⌘? no longer opens How it works.
 - **Escape** closes an edit window without saving (Cancel). **⌘S** saves it (in **New** too). **Tab** moves to the next text field.
 - ⌘N new entry, ⇧⌘N quick capture, ⇧⌘F search everywhere, ⇧⌘R sync with Reminders
 - ⌘F Find in Note, ⌘G Find Next, ⇧⌘G Find Previous (since build 315; Mac)

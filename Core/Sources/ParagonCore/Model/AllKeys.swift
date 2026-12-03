@@ -64,7 +64,7 @@ public enum AllKeys {
         Card(title: "Everything else", lines: [
             l("sync", "Sync with Reminders", "\u{21E7}\u{2318}R"),
             l("diagnostics", "Copy Diagnostics", "\u{2303}\u{2318}D"),
-            l("all-keys", "All Keys", "\u{2318}?"),
+            l("all-keys", "All Keys", "\u{21E7}\u{2318}?"),
         ]),
     ]
 }

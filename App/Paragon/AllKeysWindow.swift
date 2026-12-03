@@ -45,9 +45,29 @@ struct AllKeysWindow: View {
 /// On the main window: the All keys sheet (⌘?), and on iPhone and iPad the guide it can open.
 struct AllKeysHost: ViewModifier {
     @ObservedObject private var desk = KeysDesk.shared
+    #if os(macOS)
+    @State private var monitor: Any?
+    #endif
 
     func body(content: Content) -> some View {
         content
+            #if os(macOS)
+            // Build 382: ⌘⇧? is macOS's own key for "open the Help menu"; the system takes it before the
+            // menu item (⌘⇧?) is asked, so the key did nothing in build 381. Caught here, ahead of the menus.
+            .onAppear {
+                guard monitor == nil else { return }
+                monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+                    let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+                    let key = event.charactersIgnoringModifiers
+                    if flags == [.command, .shift], key == "?" || key == "/" {
+                        KeysDesk.shared.showKeys.toggle()
+                        return nil
+                    }
+                    return event
+                }
+            }
+            .onDisappear { if let monitor { NSEvent.removeMonitor(monitor) }; monitor = nil }
+            #endif
             .sheet(isPresented: $desk.showKeys) {
                 AllKeysWindow(done: { desk.showKeys = false }, openGuide: { desk.showGuide = true })
             }
