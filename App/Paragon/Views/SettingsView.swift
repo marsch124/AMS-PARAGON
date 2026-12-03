@@ -1218,14 +1218,7 @@ struct SafetySection: View {
                             }
                         }
                         if line.needsALook && !line.fix.isEmpty {
-                            Text("How to fix it")
-                                .font(Txt.label.weight(.semibold))
-                                .padding(.top, 4)
-                            ForEach(Array(line.fix.enumerated()), id: \.offset) { index, step in
-                                Text("\(index + 1). \(step)")
-                                    .font(Txt.label)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
+                            SafetyFixSteps(steps: line.fix)
                         }
                     }
                 }
@@ -1234,14 +1227,39 @@ struct SafetySection: View {
                 if line.needsALook && line.kind == .conflictCopies {
                     #if os(macOS)
                     Button("Show the notes folder in Finder") { model.showVaultFolder() }
+                        .accessibilityIdentifier("settings.safety.showFolder")
                     #else
                     Button("Show the notes folder in Files") { model.showVaultFolder() }
+                        .accessibilityIdentifier("settings.safety.showFolder")
                     #endif
-                    .accessibilityIdentifier("settings.safety.showFolder")
                 }
             }
         }
         .onAppear { model.refreshSafety() }
+    }
+}
+
+/// "How to fix it": the numbered steps under a Safety line that needs a look (build 378).
+/// Its own view, so the Settings list stays quick for the compiler to read.
+struct SafetyFixSteps: View {
+    let steps: [String]
+
+    private func numbered(_ index: Int) -> String {
+        let number: String = String(index + 1)
+        return number + ". " + steps[index]
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text("How to fix it")
+                .font(Txt.label.weight(.semibold))
+                .padding(.top, 4)
+            ForEach(0..<steps.count, id: \.self) { index in
+                Text(numbered(index))
+                    .font(Txt.label)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 }
 
