@@ -27,4 +27,20 @@ final class VoiceItemsTests: XCTestCase {
         XCTAssertEqual(VoiceItems.make(tasks: ["Call Anna", "Call Anna about the budget"], meetings: [], notes: []).count, 2)
         XCTAssertEqual(VoiceItems.noteTitle("Idea: a green roof / on the shed"), "Idea  a green roof on the shed".replacingOccurrences(of: "  ", with: " "))
     }
+
+    /// Build 381: two things in one sentence are two actions; a small remark goes to today's note;
+    /// Skip leaves an item out of Create all.
+    func testTwoThingsAreTwoActionsAndSmallRemarksGoToToday() {
+        XCTAssertEqual(VoiceItems.splitTasks(["Pick out the garbage and remind me to make the laundry"]),
+                       ["Pick out the garbage", "Make the laundry"])
+        XCTAssertEqual(VoiceItems.splitTasks(["Call Anna and Peter"]), ["Call Anna and Peter"])
+        var items = VoiceItems.make(tasks: ["Buy seeds"], meetings: [], notes: ["Idea: a green roof"],
+                                    diary: ["Slept 2 hours extra"])
+        let today = DateOnly(year: 2026, month: 12, day: 3)
+        XCTAssertEqual(VoiceItems.whereLine(items[2], today: today, intoToday: false), "Today's note")
+        XCTAssertEqual(VoiceItems.whereLine(items[1], today: today, intoToday: false), "Resources")
+        items[0].skipped = true
+        XCTAssertEqual(VoiceItems.createAllTitle(items), "Create all 2")
+        XCTAssertEqual(VoiceItems.whereLine(items[0], today: today, intoToday: false), "Skipped")
+    }
 }

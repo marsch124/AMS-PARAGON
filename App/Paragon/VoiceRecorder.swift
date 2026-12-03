@@ -555,9 +555,9 @@ final class VoiceRecorder {
         // Test runs only: `-paragon-voice-late` makes the summary always come late.
         if ProcessInfo.processInfo.arguments.contains("-paragon-voice-late") { within = 0.01 }
         #endif
-        Self.lastHeard = ([], [])
+        Self.lastHeard = ([], [], [])
         #if os(iOS)
-        VoiceLiveCenter.shared.spokenExtras = ([], [])
+        VoiceLiveCenter.shared.spokenExtras = ([], [], [])
         #endif
         switch await Self.writeUp(thought.transcript, locale: locale, within: within, english: english) {
         case .done(let title, let summary, let tasks):
@@ -568,8 +568,9 @@ final class VoiceRecorder {
             thought.summary = summary
             // Build 357: only the tasks that come from what was said (the model once gave back a
             // line of its own instructions as a task).
-            thought.tasks = VoiceThought.heardTasks(tasks, transcript: thought.transcript,
-                                                    sameLanguage: !english || locale.language.languageCode == .english)
+            // Build 381: two things in one task become two tasks (VoiceItems.splitTasks).
+            thought.tasks = VoiceItems.splitTasks(VoiceThought.heardTasks(tasks, transcript: thought.transcript,
+                                                    sameLanguage: !english || locale.language.languageCode == .english))
             if VoiceChapters.isLong(duration: duration, transcript: thought.transcript) {
                 thought.chapters = await Self.writeChapters(thought.transcript, locale: locale, english: english, within: 12)
             }
@@ -584,7 +585,7 @@ final class VoiceRecorder {
         if ProcessInfo.processInfo.arguments.contains("-paragon-voice-demo"),
            VoiceLiveCenter.shared.spokenExtras.meetings.isEmpty, VoiceLiveCenter.shared.spokenExtras.notes.isEmpty {
             VoiceLiveCenter.shared.spokenExtras = ([(what: "Dentist, Dr Lind", when: "Thursday at 10")],
-                                                   ["Idea: a green roof on the shed"])
+                                                   ["Idea: a green roof on the shed"], ["Slept 2 hours extra this morning"])
         }
         #endif
 
@@ -1063,14 +1064,34 @@ final class VoiceRecorder {
             }
             // Build 373: he speaks English or Swedish — both main models are fetched, so a
             // change of language in Settings › Voice never waits for a download.
-            for id in ["en-US", "sv-SE"] {
-                let wanted = Locale(identifier: id)
-                guard let supported = await SpeechTranscriber.supportedLocale(equivalentTo: wanted) else { continue }
-                await Self.reserve(supported)
-                let other = SpeechTranscriber(locale: supported, transcriptionOptions: [], reportingOptions: [], attributeOptions: [])
-                if let install = try await AssetInventory.assetInstallationRequest(supporting: [other]) {
-                    try await install.downloadAndInstall()
+            // Build 381 (his video: "Swedish missing" stayed after Get ready, beside "Ready"):
+            // each language on its own, every step written to the press log, and the answer
+            // names what is still missing instead of saying "Ready".
+            var missing: [String] = []
+            for (id, name) in [("en-US", "English"), ("sv-SE", "Swedish")] {
+                guard let supported = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: id)) else {
+                    VoiceLog.note("Get ready: \(name) is not offered by Apple on this device.")
+                    missing.append("\(name) (not offered)")
+                    continue
                 }
+                await Self.reserve(supported, keeping: chosen.locale)
+                let other = SpeechTranscriber(locale: supported, transcriptionOptions: [], reportingOptions: [], attributeOptions: [])
+                do {
+                    if let install = try await AssetInventory.assetInstallationRequest(supporting: [other]) {
+                        VoiceLog.note("Get ready: fetching \(supported.identifier).")
+                        try await install.downloadAndInstall()
+                    }
+                } catch {
+                    VoiceLog.note("Get ready: \(supported.identifier) failed: \(error.localizedDescription)")
+                    missing.append("\(name) (\(error.localizedDescription))")
+                    continue
+                }
+                let here = await SpeechTranscriber.installedLocales.contains { $0.language.languageCode == supported.language.languageCode }
+                VoiceLog.note("Get ready: \(name) \(here ? "is on this device" : "is still not on this device").")
+                if !here { missing.append(name) }
+            }
+            if !missing.isEmpty {
+                return "Not ready yet: \(missing.joined(separator: ", ")) is missing. Try Get ready again on Wi-Fi; the press log says why."
             }
             #if os(iOS)
             return "Ready. Press the Action Button to record a thought."
@@ -1153,16 +1174,20 @@ final class VoiceRecorder {
         var title: String
         @Guide(description: "Two or three short, plain sentences that sum up the note, in the language it was spoken in.")
         var summary: String
-        @Guide(description: "The things the speaker said they need to do, each a short task that starts with a verb, in the language of the note. Empty when nothing needs doing.",
+        @Guide(description: "The things the speaker said they need to do, each a short task that starts with a verb, in the language of the note. ONE thing per task: when a sentence names two things to do, write two tasks. Empty when nothing needs doing.",
                .maximumCount(10))
         var tasks: [String]
         // Build 371: the page after Stop sorts what was said into actions, meetings and notes.
         @Guide(description: "Only real appointments the speaker mentioned: a meeting, a visit or a call with other people or at a place, usually with a day or time (a dentist, a meeting with Anna on Friday). Never a chore or a task, and never something already in tasks. Empty when none.",
                .maximumCount(5))
         var meetings: [HeardMeeting]
-        @Guide(description: "Ideas, facts or thoughts worth keeping as their own note, which are neither tasks nor meetings. Each one short line. Empty when none.",
+        @Guide(description: "Ideas or facts worth keeping as a note of their own, for later (an idea for a project, something learned). Not tasks, not meetings, and not small remarks about the day. Each one short line. Empty when none.",
                .maximumCount(5))
         var notes: [String]
+        // Build 381: small remarks about the day go into today's daily note.
+        @Guide(description: "Small personal remarks about today: how the day went, sleep, mood, weather, what just happened. Each one short line. Not tasks, meetings or ideas. Empty when none.",
+               .maximumCount(5))
+        var diary: [String]
     }
 
     @Generable
@@ -1175,7 +1200,7 @@ final class VoiceRecorder {
 
     /// Build 371: the meetings and notes of the last write-up, for the page after Stop. Set on
     /// the main actor by `ask`; read once by `stopAndFile`.
-    @MainActor static var lastHeard: (meetings: [(what: String, when: String)], notes: [String]) = ([], [])
+    @MainActor static var lastHeard: (meetings: [(what: String, when: String)], notes: [String], diary: [String]) = ([], [], [])
 
     enum WriteUp {
         case done(title: String, summary: String, tasks: [String])
@@ -1215,7 +1240,7 @@ final class VoiceRecorder {
         do {
             let answer = try await session.respond(to: "The spoken note:\n\(text)", generating: WrittenUp.self)
             let heard = (meetings: answer.content.meetings.map { (what: $0.what, when: $0.when) },
-                         notes: answer.content.notes)
+                         notes: answer.content.notes, diary: answer.content.diary)
             await MainActor.run { lastHeard = heard }
             return (answer.content.title, answer.content.summary, answer.content.tasks)
         } catch {

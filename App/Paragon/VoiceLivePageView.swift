@@ -50,7 +50,7 @@ final class VoiceLiveCenter: ObservableObject {
     /// Build 371: what was said, sorted into actions, meetings and notes (`VoiceItems`).
     @Published var items: [VoiceItem] = []
     /// The meetings and notes of the write-up, handed over by the recorder before filing.
-    var spokenExtras: (meetings: [(what: String, when: String)], notes: [String]) = ([], [])
+    var spokenExtras: (meetings: [(what: String, when: String)], notes: [String], diary: [String]) = ([], [], [])
 
     /// He pressed **Hide** for this recording.
     private var hidden = false
@@ -116,8 +116,9 @@ final class VoiceLiveCenter: ObservableObject {
         summaryLate = late
         title = filed.title
         removed = []
-        items = VoiceItems.make(tasks: filed.tasks, meetings: spokenExtras.meetings, notes: spokenExtras.notes)
-        spokenExtras = ([], [])
+        items = VoiceItems.make(tasks: filed.tasks, meetings: spokenExtras.meetings, notes: spokenExtras.notes,
+                                diary: spokenExtras.diary)
+        spokenExtras = ([], [], [])
         return true
     }
 
@@ -229,6 +230,11 @@ struct VoiceLivePageLayer: View {
 struct VoiceLivePageView: View {
     @ObservedObject var center: VoiceLiveCenter
     @EnvironmentObject private var model: AppModel
+    @Environment(\.openURL) private var openURL
+    /// Build 381: the summary and key points, folded while there are cards.
+    @State private var showSummary = false
+    /// Build 381 (his "less rounded"): one corner for the page's boxes and buttons.
+    static let corner: CGFloat = 7
 
     /// The recording red, the Inbox green and Today's purple of the Lock Screen card
     /// (`VoiceLook` in the widget extension, which the app cannot see).
@@ -435,16 +441,34 @@ struct VoiceLivePageView: View {
                         .submitLabel(.done)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 10)
-                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.10)))
+                        .background(RoundedRectangle(cornerRadius: Self.corner, style: .continuous).fill(Color.white.opacity(0.10)))
                         .accessibilityIdentifier("voiceLive.title")
-                    part("Summary")
-                    Text(summaryWords(filed, state))
-                        .font(Txt.value)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("voiceLive.summary")
-                    if !state.points.isEmpty {
-                        part("Key points while you spoke")
-                        pointList(Array(state.points.prefix(3)))
+                    // Build 381 (his video): with cards to decide on, the summary and key points
+                    // fold to one line, so the cards get the page.
+                    if center.items.isEmpty || showSummary {
+                        part("Summary")
+                        Text(summaryWords(filed, state))
+                            .font(Txt.value)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("voiceLive.summary")
+                        if !state.points.isEmpty {
+                            part("Key points while you spoke")
+                            pointList(Array(state.points.prefix(3)))
+                        }
+                    }
+                    if !center.items.isEmpty {
+                        Button {
+                            withAnimation(Motion.settle) { showSummary.toggle() }
+                        } label: {
+                            HStack(spacing: 6) {
+                                Text(showSummary ? "Hide the summary" : "Show the summary and key points")
+                                    .font(Txt.label)
+                                MarkImage(showSummary ? "chevron.up" : "chevron.down", size: 11)
+                            }
+                            .foregroundStyle(Self.quiet)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("voiceLive.summaryToggle")
                     }
                     // Build 371: what was said, sorted — his approved picture of 2 Dec 2026.
                     if !center.items.isEmpty {
@@ -582,25 +606,72 @@ struct VoiceLivePageView: View {
     private func itemCard(_ item: VoiceItem, intoToday: Bool) -> some View {
         let tint = Self.tint(item.kind)
         let today = DateOnly.today()
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                MarkLabel(item.created ? "Created" : item.kind.title,
-                          item.created ? "checkmark" : Self.mark(item.kind))
+        if item.skipped {
+            // Build 381 (his idea): a skipped card folds to one line; Undo brings it back.
+            HStack(spacing: 8) {
+                Text("Skipped")
                     .font(Txt.label)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(Capsule().fill(tint.opacity(0.22)))
-                    .foregroundStyle(tint)
-                if !item.created {
+                    .foregroundStyle(Self.quiet)
+                Text(item.text)
+                    .font(Txt.label)
+                    .foregroundStyle(Self.quiet)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                Button("Undo") { setSkipped(false, item) }
+                    .font(Txt.label.weight(.semibold))
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Color.white)
+                    .accessibilityIdentifier("voiceLive.item.\(item.id).undoSkip")
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: Self.corner, style: .continuous).fill(Color.white.opacity(0.03)))
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("voiceLive.item.\(item.id)")
+        } else if item.created {
+            // Build 381: a made card is one line, and a press opens what was made.
+            Button { open(item) } label: {
+                HStack(spacing: 8) {
+                    MarkLabel("Created", "checkmark")
+                        .font(Txt.label)
+                        .foregroundStyle(tint)
+                    Text(item.text)
+                        .font(Txt.value)
+                        .foregroundStyle(Color.white)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                    Spacer(minLength: 4)
+                    Text("Open")
+                        .font(Txt.label)
+                        .foregroundStyle(Self.quiet)
+                    MarkImage("chevron.right", size: 11)
+                        .foregroundStyle(Self.quiet)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 9)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: Self.corner, style: .continuous).fill(Color.white.opacity(0.06)))
+                .contentShape(RoundedRectangle(cornerRadius: Self.corner, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("voiceLive.item.\(item.id).open")
+        } else {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 6) {
+                    MarkLabel(item.kind.title, Self.mark(item.kind))
+                        .font(Txt.label)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(tint.opacity(0.22)))
+                        .foregroundStyle(tint)
                     Text(VoiceItems.whereLine(item, today: today, intoToday: intoToday))
                         .font(Txt.label)
                         .foregroundStyle(Self.quiet)
                 }
-            }
-            Text(item.text)
-                .font(Txt.value)
-                .fixedSize(horizontal: false, vertical: true)
-            if !item.created {
+                Text(item.text)
+                    .font(Txt.value)
+                    .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 6) {
                     ForEach(VoiceItem.Kind.allCases, id: \.self) { kind in
                         Button {
@@ -608,11 +679,11 @@ struct VoiceLivePageView: View {
                         } label: {
                             Text(kind.title)
                                 .font(Txt.label)
-                                .padding(.horizontal, 9)
+                                .padding(.horizontal, 8)
                                 .padding(.vertical, 5)
-                                .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .background(RoundedRectangle(cornerRadius: 5, style: .continuous)
                                     .fill(kind == item.kind ? Self.tint(kind).opacity(0.28) : Color.white.opacity(0.06)))
-                                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous)
                                     .stroke(kind == item.kind ? Self.tint(kind) : Color.white.opacity(0.18), lineWidth: 0.5))
                                 .foregroundStyle(kind == item.kind ? Self.tint(kind) : Color.white)
                         }
@@ -620,27 +691,60 @@ struct VoiceLivePageView: View {
                         .accessibilityIdentifier("voiceLive.item.\(item.id).\(kind.rawValue)")
                     }
                     Spacer(minLength: 4)
+                    Button("Skip") { setSkipped(true, item) }
+                        .font(Txt.label)
+                        .buttonStyle(.plain)
+                        .foregroundStyle(Self.quiet)
+                        .padding(.horizontal, 4)
+                        .accessibilityIdentifier("voiceLive.item.\(item.id).skip")
                     Button {
                         create(item)
                     } label: {
                         MarkLabel("Create", "plus")
                             .font(Txt.label.weight(.semibold))
-                            .padding(.horizontal, 10)
+                            .padding(.horizontal, 9)
                             .padding(.vertical, 5)
-                            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(tint))
+                            .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(tint))
                             .foregroundStyle(Self.page)
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("voiceLive.item.\(item.id).create")
                 }
             }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: Self.corner, style: .continuous).fill(Color.white.opacity(0.06)))
+            .overlay(RoundedRectangle(cornerRadius: Self.corner, style: .continuous).stroke(Color.white.opacity(0.14), lineWidth: 0.5))
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("voiceLive.item.\(item.id)")
         }
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.06)))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.white.opacity(0.14), lineWidth: 0.5))
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("voiceLive.item.\(item.id)")
+    }
+
+    /// Build 381: **Skip** — the card folds; an action already in the Inbox leaves it when the
+    /// page closes (`keep()`), and comes back with Undo.
+    private func setSkipped(_ skipped: Bool, _ item: VoiceItem) {
+        guard let i = center.items.firstIndex(where: { $0.id == item.id }) else { return }
+        center.items[i].skipped = skipped
+        if item.filedAsTask {
+            if skipped { center.removed.insert(item.text) } else { center.removed.remove(item.text) }
+        }
+    }
+
+    /// Build 381: a press on a made card opens it — the task's note (Inbox or today's note), the
+    /// meeting in Calendar, or the new note. The page closes first, keeping what was done.
+    private func open(_ item: VoiceItem) {
+        keep()
+        center.close()
+        if item.kind == .meeting, let start = item.createdStart,
+           let url = URL(string: "calshow:\(Int(start.timeIntervalSinceReferenceDate))") {
+            openURL(url)
+            return
+        }
+        if let path = item.createdPath, let note = model.note(at: path) {
+            model.show(note)
+        } else {
+            model.flash("It is made. Look in \(item.kind == .action ? "the Inbox" : "Resources").", seconds: 3)
+        }
     }
 
     private func setKind(_ kind: VoiceItem.Kind, of item: VoiceItem) {
@@ -649,7 +753,7 @@ struct VoiceLivePageView: View {
     }
 
     private func createAll() {
-        for item in center.items where !item.created { create(item, quietly: true) }
+        for item in center.items where !item.settled { create(item, quietly: true) }
         let made = center.items.filter(\.created).count
         model.flash(made == 1 ? "1 created." : "\(made) created.", seconds: 3)
     }
@@ -659,25 +763,33 @@ struct VoiceLivePageView: View {
     /// a note leaves the Inbox when the page is closed (`keep()`, the same way as a switched-off
     /// task before build 371).
     private func create(_ item: VoiceItem, quietly: Bool = false) {
-        guard let i = center.items.firstIndex(where: { $0.id == item.id }), !center.items[i].created,
+        guard let i = center.items.firstIndex(where: { $0.id == item.id }), !center.items[i].settled,
               let filed = center.result else { return }
         let target: CaptureTarget = filed.toToday ? .today : .inbox
+        let todayPath = model.vault?.dailyNotePath(for: DateOnly.today())
         switch item.kind {
         case .action:
             if !item.filedAsTask { model.capture(text: item.text, target: target, asTask: true) }
             center.removed.remove(item.text)
+            center.items[i].createdPath = filed.toToday ? todayPath : model.notes.first(where: { $0.kind == .inbox })?.relativePath
         case .meeting:
             // Build 375 (review): the task leaves the Inbox only once the event really exists
             // (`makeMeeting` takes it out on success).
             Task { await makeMeeting(item) }
+        case .note where item.diary:
+            // Build 381: a small remark about the day is one line in today's daily note.
+            model.capture(text: item.text, target: .today, asTask: false)
+            if item.filedAsTask { center.removed.insert(item.text) }
+            center.items[i].createdPath = todayPath
         case .note:
             let title = VoiceItems.noteTitle(item.text)
-            guard model.makeNoteQuietly(kind: .resource, title: title.isEmpty ? "Voice note idea" : title,
-                                        extraFrontmatter: [("source", "[[\(filed.title)]]")]) != nil else { return }
+            guard let made = model.makeNoteQuietly(kind: .resource, title: title.isEmpty ? "Voice note idea" : title,
+                                                   extraFrontmatter: [("source", "[[\(filed.title)]]")]) else { return }
             if item.filedAsTask { center.removed.insert(item.text) }
+            center.items[i].createdPath = made.relativePath
         }
         center.items[i].created = true
-        if !quietly { model.flash("\(item.kind.title) created.", seconds: 2.5) }
+        if !quietly { model.flash(item.diary && item.kind == .note ? "Added to today's note." : "\(item.kind.title) created.", seconds: 2) }
     }
 
     private func makeMeeting(_ item: VoiceItem) async {
@@ -703,6 +815,7 @@ struct VoiceLivePageView: View {
         do {
             try store.saveMeeting(title: item.text, start: start, end: end, allDay: allDay, calendarID: model.timeBlockCalendarID)
             if item.filedAsTask { center.removed.insert(item.text) }
+            if let i = center.items.firstIndex(where: { $0.id == item.id }) { center.items[i].createdStart = start }
             await model.refreshEvents()
         } catch {
             model.flash(error.localizedDescription, seconds: 6)
@@ -766,8 +879,8 @@ private struct LivePageButton: View {
                     .minimumScaleFactor(0.75)
             }
             .frame(maxWidth: .infinity, minHeight: 52)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(fill))
-            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background(RoundedRectangle(cornerRadius: VoiceLivePageView.corner + 3, style: .continuous).fill(fill))
+            .contentShape(RoundedRectangle(cornerRadius: VoiceLivePageView.corner + 3, style: .continuous))
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier(id)

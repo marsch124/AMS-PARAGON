@@ -148,7 +148,7 @@ enum AppSheet: String, Identifiable {
 
 /// Bumped on every push so the running build can be told apart from an older one.
 enum BuildStamp {
-    static let number = 380
+    static let number = 381
 }
 
 @MainActor
@@ -293,6 +293,33 @@ final class AppModel: ObservableObject {
                 undoOffer = nil
                 flashLinger = nil
             }
+            scheduleFlashEnd()
+        }
+    }
+    /// Build 381 (his video, 3 Dec 2026: "Note created." stayed over a minute and followed him
+    /// into Settings, Today and Inbox): the message's end no longer depends only on the view
+    /// that draws it. That view's wait is cancelled when it is drawn anew (the recording page
+    /// closing, a tab change) and a cancelled wait never cleared the message. The model now ends
+    /// every message itself, a moment after the view would have.
+    private var flashEnd: Task<Void, Never>?
+    private var flashNumber = 0
+
+    private func scheduleFlashEnd() {
+        flashEnd?.cancel()
+        guard lastCaptureMessage != nil else { return }
+        flashNumber += 1
+        let number = flashNumber
+        flashEnd = Task { @MainActor [weak self] in
+            // The caller sets `flashLinger` or the Undo offer right after the message.
+            try? await Task.sleep(for: .milliseconds(50))
+            guard let self, !Task.isCancelled else { return }
+            var seconds = self.flashLinger ?? UndoWording.secondsOnScreen(offersUndo: self.undoOffer != nil)
+            #if DEBUG
+            if self.undoOffer != nil && TestVault.isWanted { seconds = 60 }
+            #endif
+            try? await Task.sleep(for: .seconds(seconds + 0.5))
+            guard !Task.isCancelled, number == self.flashNumber else { return }
+            self.clearCaptureMessage()
         }
     }
     /// How long the message stays when its caller asked for longer than the usual two and a half

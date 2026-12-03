@@ -34,22 +34,38 @@ public struct VoiceItem: Equatable, Sendable, Identifiable {
     /// It came as a task, so it is in the Inbox (or today's note) already.
     public var filedAsTask: Bool
     public var created: Bool
+    /// Build 381 (his idea): **Skip** — not made, folded to one line, left out of Create all.
+    /// An action that is already in the Inbox leaves it when the page closes.
+    public var skipped: Bool = false
+    /// Build 381: a small remark about the day ("slept 2 hours extra") — as a Note it goes as one
+    /// line into today's daily note, not as a note of its own in Resources.
+    public var diary: Bool = false
+    /// Build 381: where the made thing is, for a press on its card: a note's path, or the day
+    /// and time of a meeting.
+    public var createdPath: String? = nil
+    public var createdStart: Date? = nil
 
-    public init(id: Int, text: String, kind: Kind, when: String = "", filedAsTask: Bool = false, created: Bool = false) {
+    public init(id: Int, text: String, kind: Kind, when: String = "", filedAsTask: Bool = false, created: Bool = false,
+                diary: Bool = false) {
         self.id = id
         self.text = text
         self.kind = kind
         self.when = when
         self.filedAsTask = filedAsTask
         self.created = created
+        self.diary = diary
     }
+
+    /// Done with: made or skipped.
+    public var settled: Bool { created || skipped }
 }
 
 public enum VoiceItems {
     /// The list for the page: the tasks filed first (in their order), then the meetings, then
     /// the notes. An item the model gave twice, or a meeting or note that only repeats a task,
     /// is shown once.
-    public static func make(tasks: [String], meetings: [(what: String, when: String)], notes: [String]) -> [VoiceItem] {
+    public static func make(tasks: [String], meetings: [(what: String, when: String)], notes: [String],
+                            diary: [String] = []) -> [VoiceItem] {
         var out: [VoiceItem] = []
         // A near repeat counts as seen too (2 Dec 2026, the first look: the model gave the task
         // "Water the plants" again as the meeting "water plants"): when the main words of one
@@ -78,6 +94,9 @@ public enum VoiceItems {
         for note in notes where !seen(note) {
             out.append(VoiceItem(id: out.count, text: clean(note), kind: .note))
         }
+        for line in diary where !seen(line) {
+            out.append(VoiceItem(id: out.count, text: clean(line), kind: .note, diary: true))
+        }
         return Array(out.prefix(15))
     }
 
@@ -94,11 +113,12 @@ public enum VoiceItems {
     /// The small grey words beside the kind: where it goes, or when.
     public static func whereLine(_ item: VoiceItem, today: DateOnly, intoToday: Bool) -> String {
         if item.created { return "Created" }
+        if item.skipped { return "Skipped" }
         switch item.kind {
         case .action:
             return intoToday ? "Today's note" : "Inbox"
         case .note:
-            return "Resources"
+            return item.diary ? "Today's note" : "Resources"
         case .meeting:
             guard let start = meetingStart(item, today: today) else { return "No day heard · today, all day" }
             let day = dayWords(start.date, today: today)
@@ -120,8 +140,33 @@ public enum VoiceItems {
 
     /// The big button's words: "Create all 3"; nil when nothing is left to create.
     public static func createAllTitle(_ items: [VoiceItem]) -> String? {
-        let left = items.filter { !$0.created }.count
+        let left = items.filter { !$0.settled }.count
         return left == 0 ? nil : "Create all \(left)"
+    }
+
+    /// Build 381 (his video: "Pick out the garbage and remind me to make the laundry" was ONE
+    /// action): one task that names two things to do becomes two. Only at the plain joins people
+    /// use for that; "Call Anna and Peter" stays one.
+    public static func splitTasks(_ tasks: [String]) -> [String] {
+        let joins = [", and remind me to ", " and remind me to ", ", and also ", " and also ", ", and then ", " and then "]
+        var out: [String] = []
+        for task in tasks {
+            var parts = [task]
+            for join in joins {
+                parts = parts.flatMap { part -> [String] in
+                    guard let r = part.range(of: join, options: .caseInsensitive) else { return [part] }
+                    let first = String(part[..<r.lowerBound])
+                    let second = String(part[r.upperBound...])
+                    guard first.split(separator: " ").count >= 2, second.split(separator: " ").count >= 2 else { return [part] }
+                    return [first, second]
+                }
+            }
+            out += parts.map { part in
+                let p = part.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: ",.")))
+                return p.prefix(1).uppercased() + p.dropFirst()
+            }
+        }
+        return out
     }
 
     /// The heading over the list: "What I heard · 4".

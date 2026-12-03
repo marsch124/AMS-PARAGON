@@ -84,6 +84,9 @@ struct RecordThoughtIntent: AppIntent {
     @MainActor
     private static func sayOnScreen(_ message: String, seconds: Double = 2.5) {
         guard UIApplication.shared.applicationState == .active else { return }
+        // Build 381 (his video): the recording page says it all itself; a message at the foot
+        // covered its Mark and Pause buttons.
+        if VoiceLiveCenter.shared.isUp { return }
         AppModel.shared.flash(message, seconds: seconds)
     }
 }
