@@ -1232,15 +1232,11 @@ struct SafetySection: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("settings.safety.line.\(line.kind.rawValue)")
                 if line.needsALook && line.kind == .conflictCopies {
-                    Button {
-                        model.showVaultFolder()
-                    } label: {
-                        #if os(macOS)
-                        Label("Show the notes folder in Finder", systemImage: "folder")
-                        #else
-                        Label("Show the notes folder in Files", systemImage: "folder")
-                        #endif
-                    }
+                    #if os(macOS)
+                    Button("Show the notes folder in Finder") { model.showVaultFolder() }
+                    #else
+                    Button("Show the notes folder in Files") { model.showVaultFolder() }
+                    #endif
                     .accessibilityIdentifier("settings.safety.showFolder")
                 }
             }
