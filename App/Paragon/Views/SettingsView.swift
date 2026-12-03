@@ -46,7 +46,7 @@ struct SettingsView: View {
             NavigationLink("Every detail") { HelpDocument(fileName: "HowItWorks", showsTitle: false).navigationTitle("Every detail") }
                 .accessibilityIdentifier("settings.everyDetail")
             #endif
-            // Build 381: every key in small cards (also ⌘?).
+            // Build 381: every key in small cards (also ⇧⌘?).
             AllKeysRow()
         }
     }

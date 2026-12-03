@@ -2,7 +2,7 @@ import SwiftUI
 import ParagonCore
 import AMSKeys
 
-// Build 381: the shared "All keys" window (the AMS-Keys package) with PARAGON's keys. ⌘? (Help ▸ All Keys,
+// Build 381: the shared "All keys" window (the AMS-Keys package) with PARAGON's keys. ⇧⌘? (Help ▸ All Keys,
 // also on an iPad with a keyboard) and Settings › Help › All keys open it. The keys are fixed, so the window
 // has no Open Settings button. Its Help opens PARAGON's How it works. Done or Escape closes it.
 
@@ -12,6 +12,25 @@ final class KeysDesk: ObservableObject {
     @Published var showKeys = false
     /// iPhone and iPad: "How it works" over the window, after Help was pressed in the keys.
     @Published var showGuide = false
+
+    #if os(macOS)
+    private static var monitor: Any?
+    /// Build 382: ⇧⌘? is macOS's own key for "open the Help menu"; the system takes it before the menu item is
+    /// asked, so the key did nothing in build 381. Caught here, ahead of the menus. One monitor for the whole app,
+    /// installed once (the main window is the only one that can show the sheet).
+    static func installKeyCatcher() {
+        guard monitor == nil else { return }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            let key = event.charactersIgnoringModifiers
+            if flags == [.command, .shift], key == "?" || key == "/" {
+                Task { @MainActor in KeysDesk.shared.showKeys.toggle() }
+                return nil
+            }
+            return event
+        }
+    }
+    #endif
 }
 
 struct AllKeysWindow: View {
@@ -42,31 +61,13 @@ struct AllKeysWindow: View {
     }
 }
 
-/// On the main window: the All keys sheet (⌘?), and on iPhone and iPad the guide it can open.
+/// On the main window: the All keys sheet (⇧⌘?), and on iPhone and iPad the guide it can open.
 struct AllKeysHost: ViewModifier {
     @ObservedObject private var desk = KeysDesk.shared
-    #if os(macOS)
-    @State private var monitor: Any?
-    #endif
-
     func body(content: Content) -> some View {
         content
             #if os(macOS)
-            // Build 382: ⌘⇧? is macOS's own key for "open the Help menu"; the system takes it before the
-            // menu item (⌘⇧?) is asked, so the key did nothing in build 381. Caught here, ahead of the menus.
-            .onAppear {
-                guard monitor == nil else { return }
-                monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-                    let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-                    let key = event.charactersIgnoringModifiers
-                    if flags == [.command, .shift], key == "?" || key == "/" {
-                        KeysDesk.shared.showKeys.toggle()
-                        return nil
-                    }
-                    return event
-                }
-            }
-            .onDisappear { if let monitor { NSEvent.removeMonitor(monitor) }; monitor = nil }
+            .onAppear { KeysDesk.installKeyCatcher() }
             #endif
             .sheet(isPresented: $desk.showKeys) {
                 AllKeysWindow(done: { desk.showKeys = false }, openGuide: { desk.showGuide = true })
