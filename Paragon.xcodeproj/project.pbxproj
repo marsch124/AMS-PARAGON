@@ -13,6 +13,7 @@
 		257B573BA8DBE27CEC19DF21 /* ParagonCore in Frameworks */ = {isa = PBXBuildFile; productRef = F7C362F03D42E9BC8FBE7A65 /* ParagonCore */; };
 		2DE65A6140F1B8674A911988 /* AMSIcons in Frameworks */ = {isa = PBXBuildFile; productRef = B6C6B82F7E49A3CAFD602C03 /* AMSIcons */; };
 		3752069BA243D43F74CAC588 /* ParagonCore in Frameworks */ = {isa = PBXBuildFile; productRef = B5861B3AD6F50041A1F8A8B9 /* ParagonCore */; };
+		3BA6401900B83781207CA428 /* AMSKeys in Frameworks */ = {isa = PBXBuildFile; productRef = 6A8DC64FA4ACFBC0EAD7D04D /* AMSKeys */; };
 		627482B9308CA63E70129D95 /* VersionHistory.md in Resources */ = {isa = PBXBuildFile; fileRef = E6919AFBC2371667D46DD399 /* VersionHistory.md */; };
 		71CEC18001CF8A02059B9DED /* ParagonCore in Frameworks */ = {isa = PBXBuildFile; productRef = 972619FBA5280A0A9364E4D7 /* ParagonCore */; };
 		7E1A76B853569E06501D44E8 /* AMSIcons in Frameworks */ = {isa = PBXBuildFile; productRef = 02CF9E46CEF81012CA8D1897 /* AMSIcons */; };
@@ -138,6 +139,7 @@
 			files = (
 				3752069BA243D43F74CAC588 /* ParagonCore in Frameworks */,
 				7E1A76B853569E06501D44E8 /* AMSIcons in Frameworks */,
+				3BA6401900B83781207CA428 /* AMSKeys in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -305,6 +307,7 @@
 			packageProductDependencies = (
 				B5861B3AD6F50041A1F8A8B9 /* ParagonCore */,
 				02CF9E46CEF81012CA8D1897 /* AMSIcons */,
+				6A8DC64FA4ACFBC0EAD7D04D /* AMSKeys */,
 			);
 			productName = Paragon;
 			productReference = 1948F57C2B6673ACAA4E203E /* Paragon.app */;
@@ -367,6 +370,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				E694B7E91D997065C1A14207 /* XCRemoteSwiftPackageReference "AMS-Icons" */,
+				EE41952665142287D94065BA /* XCRemoteSwiftPackageReference "AMS-Keys" */,
 				8EE218265CE233628555BBB3 /* XCLocalSwiftPackageReference "Core" */,
 			);
 			preferredProjectObjectVersion = 77;
@@ -890,6 +894,14 @@
 				revision = 2b83636;
 			};
 		};
+		EE41952665142287D94065BA /* XCRemoteSwiftPackageReference "AMS-Keys" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/marsch124/AMS-Keys";
+			requirement = {
+				kind = revision;
+				revision = ace3c78cc18a34cdb3d21c90a95c66c86cd03972;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -897,6 +909,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = E694B7E91D997065C1A14207 /* XCRemoteSwiftPackageReference "AMS-Icons" */;
 			productName = AMSIcons;
+		};
+		6A8DC64FA4ACFBC0EAD7D04D /* AMSKeys */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = EE41952665142287D94065BA /* XCRemoteSwiftPackageReference "AMS-Keys" */;
+			productName = AMSKeys;
 		};
 		972619FBA5280A0A9364E4D7 /* ParagonCore */ = {
 			isa = XCSwiftPackageProductDependency;

@@ -1,0 +1,87 @@
+import SwiftUI
+import ParagonCore
+import AMSKeys
+
+// Build 381: the shared "All keys" window (the AMS-Keys package) with PARAGON's keys. ⌘? (Help ▸ All Keys,
+// also on an iPad with a keyboard) and Settings › Help › All keys open it. The keys are fixed, so the window
+// has no Open Settings button. Its Help opens PARAGON's How it works. Done or Escape closes it.
+
+@MainActor
+final class KeysDesk: ObservableObject {
+    static let shared = KeysDesk()
+    @Published var showKeys = false
+    /// iPhone and iPad: "How it works" over the window, after Help was pressed in the keys.
+    @Published var showGuide = false
+}
+
+struct AllKeysWindow: View {
+    let done: () -> Void
+    let openGuide: () -> Void
+    #if os(macOS)
+    @Environment(\.openWindow) private var openWindow
+    #endif
+
+    private var groups: [KeysGroup] {
+        AllKeys.cards.map { c in
+            // PARAGON draws no stock symbols: the package's symbol column is left empty.
+            KeysGroup(title: c.title, rows: c.lines.map { KeysRow(id: $0.id, symbol: "", title: $0.title, key: $0.key) })
+        }
+    }
+
+    var body: some View {
+        KeysWindow(groups: groups, tint: Theme.fallbackTint,
+                   openHelp: {
+                       done()
+                       #if os(macOS)
+                       openWindow(id: "help", value: HelpView.Page.howItWorks)
+                       #else
+                       DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { openGuide() }
+                       #endif
+                   },
+                   done: done)
+    }
+}
+
+/// On the main window: the All keys sheet (⌘?), and on iPhone and iPad the guide it can open.
+struct AllKeysHost: ViewModifier {
+    @ObservedObject private var desk = KeysDesk.shared
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(isPresented: $desk.showKeys) {
+                AllKeysWindow(done: { desk.showKeys = false }, openGuide: { desk.showGuide = true })
+            }
+            #if !os(macOS)
+            .sheet(isPresented: $desk.showGuide) {
+                NavigationStack {
+                    HelpDocument(fileName: "Guide", showsTitle: false)
+                        .navigationTitle("How it works")
+                        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { desk.showGuide = false } } }
+                }
+            }
+            #endif
+    }
+}
+
+/// Settings › Help › All keys. Its own sheet, since Settings is itself a sheet on the iPhone.
+struct AllKeysRow: View {
+    @State private var showKeys = false
+    @State private var showGuide = false
+
+    var body: some View {
+        Button("All keys") { showKeys = true }
+            .accessibilityIdentifier("settings.allKeys")
+            .sheet(isPresented: $showKeys) {
+                AllKeysWindow(done: { showKeys = false }, openGuide: { showGuide = true })
+            }
+            #if !os(macOS)
+            .sheet(isPresented: $showGuide) {
+                NavigationStack {
+                    HelpDocument(fileName: "Guide", showsTitle: false)
+                        .navigationTitle("How it works")
+                        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showGuide = false } } }
+                }
+            }
+            #endif
+    }
+}

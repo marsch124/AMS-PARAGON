@@ -22,6 +22,10 @@ packages:
   AMSIcons:
     url: https://github.com/marsch124/AMS-Icons
     revision: 2b83636
+  # Build 381: the shared All keys window (⌘?), pinned to one commit (the one Seedboard pins).
+  AMSKeys:
+    url: https://github.com/marsch124/AMS-Keys
+    revision: ace3c78cc18a34cdb3d21c90a95c66c86cd03972
 
 targets:
   Paragon:
@@ -47,6 +51,8 @@ targets:
         product: ParagonCore
       - package: AMSIcons
         product: AMSIcons
+      - package: AMSKeys
+        product: AMSKeys
       # Both platforms since build 318: Share › PARAGON on the Mac as well.
       - target: ParagonShare
       # Both platforms since build 178. It was iPhone only in 174, and he then said he uses

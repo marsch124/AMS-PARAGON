@@ -34,6 +34,8 @@ struct ParagonApp: App {
                 .modifier(TakesLinksInOpenWindow())
                 // Build 317: a press on a note in the system search opens it here.
                 .modifier(SystemSearchLink(model: model))
+                // Build 381: the All keys window (AllKeysWindow.swift).
+                .modifier(AllKeysHost())
         }
         .commands {
             // `replacing:`, not `after:`. A WindowGroup puts its own "New Window" in this
@@ -135,6 +137,9 @@ struct ParagonApp: App {
                 #if os(macOS)
                 HelpMenuButtons()
                 #endif
+                // Build 381: ⌘? opens the All keys window (it was How PARAGON Works's key).
+                Button("All Keys") { KeysDesk.shared.showKeys = true }
+                    .keyboardShortcut("?", modifiers: [.command])
                 Button("Copy Diagnostics") { model.copyDiagnostics() }
                     // Not ⌥⌘D: that is macOS's own "hide the Dock" and never reaches the app.
                     .keyboardShortcut("d", modifiers: [.command, .control])
@@ -239,7 +244,6 @@ struct HelpMenuButtons: View {
 
     var body: some View {
         Button("How PARAGON Works") { openWindow(id: "help", value: HelpView.Page.howItWorks) }
-            .keyboardShortcut("?", modifiers: [.command])
         Button("Words in PARAGON") { openWindow(id: "help", value: HelpView.Page.words) }
         Button("What\u{2019}s New") { openWindow(id: "help", value: HelpView.Page.versionHistory) }
         Button("Every Detail") { openWindow(id: "help", value: HelpView.Page.everyDetail) }

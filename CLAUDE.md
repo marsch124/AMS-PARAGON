@@ -5913,3 +5913,13 @@ His words: "The text gets analysed and divided into notes, actions, meetings …
 - Demo `-paragon-voice-demo` adds the meeting "Dentist, Dr Lind" (Thursday at 10) and the note "Idea: a green roof on the shed".
 - Screen test: `testThePageAfterStopSortsWhatWasSaid`.
 - NOT seen on a real device; the real model's sorting is untried.
+
+## Build 381 — the All keys window
+
+The shared "All keys" window (AMS-Keys package, fixed-keys form `KeysWindow(groups:tint:openHelp:done:)`), copied from AMS Seedboard.
+- Files: `Core/Sources/ParagonCore/Model/AllKeys.swift` (plain data), `Core/Tests/ParagonCoreTests/AllKeysTests.swift` (every card 3-6 rows, no key or id twice), `App/Paragon/AllKeysWindow.swift` (view, `KeysDesk`, `AllKeysHost` on the main window, `AllKeysRow` in Settings › Help).
+- Opens with ⌘? (Help ▸ All Keys; the item is in the shared Help group, so an iPad with a keyboard has it too) and from the "All keys" row in Settings › Help. ⌘? used to be on "How PARAGON Works"; that item now has no key. Window's Help opens How it works (Mac: Help window; iPhone/iPad: Guide sheet). Tint: `Theme.fallbackTint`.
+- Groups: Make something 3, Go to a section 4, More places 5, Move around 3, Find 4, Write in a note 6, Projects view 4, Everything else 3. ⌃⌘W (Work) is left out on purpose.
+- The package's symbol column gets an empty symbol (PARAGON uses no stock icons).
+- Package revision: ace3c78cc18a34cdb3d21c90a95c66c86cd03972 (same as Seedboard), in `project.yml` and the regenerated `Paragon.xcodeproj` (xcodegen).
+- NOT tried: a real ⌘? press, the iPad hardware keyboard, the look of the window with the empty symbol column, Settings row on a device, Help button on iPhone.
