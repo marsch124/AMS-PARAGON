@@ -11,6 +11,18 @@ public enum SafetyCheck {
     /// A copy older than this many days needs a look. The app makes both copies once a day.
     public static let copyDays = 2
 
+    /// What the app read of one note file, so Safety can say whether a copy is really different.
+    public struct NoteLook: Equatable, Sendable {
+        public var size: Int
+        public var modified: Date?
+        public var text: String?
+        public init(size: Int, modified: Date?, text: String?) {
+            self.size = size
+            self.modified = modified
+            self.text = text
+        }
+    }
+
     public enum Kind: String, Sendable, CaseIterable {
         case devices, insideCopy, outsideCopy, conflictCopies, sync
 
@@ -59,10 +71,14 @@ public enum SafetyCheck {
         public var lastSync: Date?
         public var syncConflicts: Int
         public var now: Date
+        /// Build 379: size, time and words of each suspected copy and of its original, read by
+        /// the app. Keyed by path. Missing = not read; the line then says "compare them".
+        public var looks: [String: NoteLook]
 
         public init(devices: [VaultDevice], thisDeviceID: String, thisDeviceName: String, thisBuild: Int,
                     newestInsideCopy: Date?, newestOutsideCopy: Date?, notePaths: [String],
-                    lastSync: Date?, syncConflicts: Int, now: Date = Date()) {
+                    lastSync: Date?, syncConflicts: Int, now: Date = Date(), looks: [String: NoteLook] = [:]) {
+            self.looks = looks
             self.devices = devices
             self.thisDeviceID = thisDeviceID
             self.thisDeviceName = thisDeviceName
@@ -80,7 +96,7 @@ public enum SafetyCheck {
         [devices(facts, calendar: calendar),
          copy(.insideCopy, made: facts.newestInsideCopy, now: facts.now, calendar: calendar),
          copy(.outsideCopy, made: facts.newestOutsideCopy, now: facts.now, calendar: calendar),
-         conflictCopies(facts.notePaths),
+         conflictCopies(facts.notePaths, looks: facts.looks, calendar: calendar),
          sync(facts, calendar: calendar)]
     }
 
@@ -168,6 +184,26 @@ public enum SafetyCheck {
 
     // MARK: Conflict copies
 
+    /// The path of the note a suspected copy was made from, or nil when the path is not a copy.
+    /// "Name (conflict 2026-11-16 0752).md" and "Name 2.md" both point at "Name.md".
+    public static func originalPath(of path: String, among paths: Set<String>) -> String? {
+        let ns = path as NSString
+        let ext = ns.pathExtension
+        let base = ns.deletingPathExtension
+        let dotExt = ext.isEmpty ? "" : "." + ext
+        if let range = base.range(of: #" \(conflict \d{4}-\d{2}-\d{2} \d{4}( \d+)?\)$"#, options: .regularExpression) {
+            return String(base[base.startIndex..<range.lowerBound]) + dotExt
+        }
+        guard let space = base.lastIndex(of: " ") else { return nil }
+        let tail = base[base.index(after: space)...]
+        guard tail.count == 1, let number = Int(tail), number >= 2 else { return nil }
+        let twin = String(base[base.startIndex..<space]) + dotExt
+        // The twin must be spelled exactly the same. "Recording Number One" beside
+        // "Recording number one 2" are two different notes whose names differ only in capitals:
+        // the Mac cannot hold both under one name, so PARAGON numbered the second (build 379).
+        return paths.contains(twin) ? twin : nil
+    }
+
     /// Notes that are a second version of another note: the app's own
     /// "Name (conflict 2026-11-16 0752).md", and iCloud's doubled files, "Name 2.md" beside
     /// "Name.md". A note that only ends in a number ("Chapter 2", no "Chapter" beside it) is
@@ -176,34 +212,61 @@ public enum SafetyCheck {
         let exact = Set(paths)
         return paths.filter { path in
             if Note(relativePath: path, kind: .resource).isConflictCopy { return true }
-            let ns = path as NSString
-            let ext = ns.pathExtension
-            let base = ns.deletingPathExtension
-            guard let space = base.lastIndex(of: " ") else { return false }
-            let tail = base[base.index(after: space)...]
-            guard tail.count == 1, let number = Int(tail), number >= 2 else { return false }
-            let twin = String(base[base.startIndex..<space]) + (ext.isEmpty ? "" : "." + ext)
-            // The twin must be spelled exactly the same. "Recording Number One" beside
-            // "Recording number one 2" are two different notes whose names differ only in
-            // capitals: the Mac cannot hold both under one name, so PARAGON numbered the second
-            // (build 379; before, this was called a conflict copy).
-            return exact.contains(twin)
+            return originalPath(of: path, among: exact) != nil
         }.sorted()
     }
 
-    static func conflictCopies(_ paths: [String]) -> Line {
+    private static func squeezed(_ text: String?) -> String? {
+        text?.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// One short sentence about one suspected copy: is it really different from its original?
+    static func verdict(copy: String, paths: Set<String>, looks: [String: NoteLook]) -> (words: String, same: Bool?) {
+        guard let original = originalPath(of: copy, among: paths), paths.contains(original) else {
+            return ("The original is not there any more, so this one is the only version. Nothing to do.", nil)
+        }
+        guard let mine = looks[copy], let theirs = looks[original] else {
+            return ("Not compared. Open it beside the original.", nil)
+        }
+        if let a = squeezed(mine.text), let b = squeezed(theirs.text) {
+            if a == b { return ("Exactly the same words as the original. Safe to remove.", true) }
+            var newer = ""
+            if let m = mine.modified, let t = theirs.modified {
+                newer = m > t ? " The copy is the newer one." : " The original is the newer one."
+            }
+            return ("Different words from the original (\(mine.size) against \(theirs.size) bytes).\(newer) Compare them before you remove anything.", false)
+        }
+        return ("Not compared. Open it beside the original.", nil)
+    }
+
+    static func conflictCopies(_ paths: [String], looks: [String: NoteLook] = [:], calendar: Calendar = DayWords.here) -> Line {
         let strays = strayCopies(among: paths)
         guard !strays.isEmpty else {
             return Line(kind: .conflictCopies, needsALook: false, words: "No conflict copies.")
         }
-        let names = strays.map { (($0 as NSString).lastPathComponent as NSString).deletingPathExtension }
-        let words = strays.count == 1 ? "1 conflict copy in your notes." : "\(strays.count) conflict copies in your notes."
-        return Line(kind: .conflictCopies, needsALook: true, words: words, details: names, fix: [
-            "A conflict copy appears when two devices changed the same note at the same time. Nothing is lost: both versions are kept.",
-            "Settings \u{203A} Notes folder \u{203A} Show in Finder, then search the folder for the name shown here.",
-            "Open the note and its copy side by side. Copy anything you want to keep from the copy into the real note.",
-            "Then remove the copy (the one with \u{201C}conflict\u{201D} or a number 2 in its name).",
-            "Wait for iCloud to finish on all devices, then come back: the line turns green."])
+        let all = Set(paths)
+        var details: [String] = []
+        var allSame = true
+        for path in strays {
+            let name = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
+            let v = verdict(copy: path, paths: all, looks: looks)
+            details.append(name + ": " + v.words)
+            if v.same != true { allSame = false }
+        }
+        let words = strays.count == 1 ? "1 note may be a copy of another." : "\(strays.count) notes may be copies of others."
+        let fix: [String]
+        if allSame {
+            fix = ["Each copy has exactly the same words as its original, so nothing is lost by removing it.",
+                   "Press the button below to open the notes folder, find the copy by the name shown here and move it to the Bin.",
+                   "Wait for iCloud to finish on all devices, then come back: the line turns green."]
+        } else {
+            fix = ["A copy appears when two devices changed the same note at the same time. Both versions are kept.",
+                   "Press the button below to open the notes folder and find the note by the name shown here.",
+                   "Open the note and its copy side by side. Copy anything you want to keep from the copy into the original.",
+                   "Then move the copy (the one with \u{201C}conflict\u{201D} or a number 2 in its name) to the Bin.",
+                   "Wait for iCloud to finish on all devices, then come back: the line turns green."]
+        }
+        return Line(kind: .conflictCopies, needsALook: true, words: words, details: details, fix: fix)
     }
 
     // MARK: Sync

@@ -64,6 +64,25 @@ final class SafetyCheckTests: XCTestCase {
         XCTAssertEqual(SafetyCheck.strayCopies(among: real), ["Resources/Plan 2.md"])
     }
 
+    func testACopyIsComparedWithItsOriginal() {
+        let paths = ["Resources/Plan.md", "Resources/Plan 2.md"]
+        let same = SafetyCheck.conflictCopies(paths, looks: [
+            "Resources/Plan.md": .init(size: 5, modified: nil, text: "Hello\n"),
+            "Resources/Plan 2.md": .init(size: 5, modified: nil, text: "Hello")])
+        XCTAssertTrue(same.details[0].contains("Exactly the same words"))
+        XCTAssertEqual(same.fix.count, 3)
+        let different = SafetyCheck.conflictCopies(paths, looks: [
+            "Resources/Plan.md": .init(size: 5, modified: nil, text: "Hello"),
+            "Resources/Plan 2.md": .init(size: 9, modified: nil, text: "Hello you")])
+        XCTAssertTrue(different.details[0].contains("Different words"))
+        XCTAssertEqual(different.fix.count, 5)
+        let unread = SafetyCheck.conflictCopies(paths)
+        XCTAssertTrue(unread.details[0].contains("Not compared"))
+        // The app's own copy points at its original too.
+        let own = ["Notes/A.md", "Notes/A (conflict 2026-11-16 0752).md"]
+        XCTAssertEqual(SafetyCheck.originalPath(of: own[1], among: Set(own)), "Notes/A.md")
+    }
+
     func testAnOldPhoneInADrawerIsNotCounted() {
         let old = VaultDevice(deviceID: "OLD", name: "iPhone 12", build: 300, kind: "iPhone",
                               seenAt: date(16).addingTimeInterval(-61 * 86_400))
@@ -98,8 +117,8 @@ final class SafetyCheckTests: XCTestCase {
                        "a note that only ends in a number, with no twin beside it, is an ordinary note")
         let found = line(.conflictCopies, facts(paths: paths))
         XCTAssertTrue(found.needsALook)
-        XCTAssertEqual(found.words, "2 conflict copies in your notes.")
-        XCTAssertEqual(found.details, ["20260930 2", "Inbox (conflict 2026-11-16 0752)"])
+        XCTAssertEqual(found.words, "2 notes may be copies of others.")
+        XCTAssertEqual(found.details.map { String($0.prefix(while: { $0 != ":" })) }, ["20260930 2", "Inbox (conflict 2026-11-16 0752)"])
         XCTAssertEqual(line(.conflictCopies, facts(paths: ["Inbox.md"])).words, "No conflict copies.")
     }
 

@@ -148,7 +148,7 @@ enum AppSheet: String, Identifiable {
 
 /// Bumped on every push so the running build can be told apart from an older one.
 enum BuildStamp {
-    static let number = 379
+    static let number = 380
 }
 
 @MainActor
@@ -5275,14 +5275,15 @@ final class AppModel: ObservableObject {
         let conflicts = lastReport?.conflicts.count ?? 0
         Task { [weak self] in
             let found: SafetyLook = await AppModel.away {
-                guard let own = try? Vault(rootURL: root, config: config) else { return SafetyLook(devices: [], inside: nil) }
-                return SafetyLook(devices: own.devices(), inside: own.backups().map(\.date).max())
+                guard let own = try? Vault(rootURL: root, config: config) else { return SafetyLook(devices: [], inside: nil, looks: [:]) }
+                return SafetyLook(devices: own.devices(), inside: own.backups().map(\.date).max(),
+                                  looks: AppModel.readCopyLooks(root: root, paths: paths))
             }
             guard let self, self.vault?.rootURL == root else { return }
             let lines = SafetyCheck.lines(SafetyCheck.Facts(
                 devices: found.devices, thisDeviceID: id, thisDeviceName: name, thisBuild: build,
                 newestInsideCopy: found.inside, newestOutsideCopy: outside, notePaths: paths,
-                lastSync: lastSync, syncConflicts: conflicts))
+                lastSync: lastSync, syncConflicts: conflicts, looks: found.looks))
             if self.safetyLines != lines { self.safetyLines = lines }
         }
     }
@@ -5291,6 +5292,25 @@ final class AppModel: ObservableObject {
     private struct SafetyLook: Sendable {
         var devices: [VaultDevice]
         var inside: Date?
+        var looks: [String: SafetyCheck.NoteLook]
+    }
+
+    /// Build 379: reads each suspected copy and its original, so Safety can say whether the
+    /// copy really differs. Only looks; off the main thread.
+    nonisolated static func readCopyLooks(root: URL, paths: [String]) -> [String: SafetyCheck.NoteLook] {
+        let known = Set(paths)
+        var out: [String: SafetyCheck.NoteLook] = [:]
+        for copy in SafetyCheck.strayCopies(among: paths) {
+            guard let original = SafetyCheck.originalPath(of: copy, among: known) else { continue }
+            for path in [copy, original] where out[path] == nil {
+                let url = root.appendingPathComponent(path)
+                let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+                let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+                let text = size < 500_000 ? try? String(contentsOf: url, encoding: .utf8) : nil
+                out[path] = SafetyCheck.NoteLook(size: size, modified: modified, text: text)
+            }
+        }
+        return out
     }
 
     // MARK: The second copy, outside the vault (build 308, hardening-13)

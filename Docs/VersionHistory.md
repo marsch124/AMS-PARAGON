@@ -1,6 +1,16 @@
 # Version history
 
-The version is shown as 1.0 (379) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (380) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 380 · 3 December 2026
+
+**Safety compares a suspected copy with its original and says what it found.** (iPhone, iPad and Mac.)
+
+### New
+- Under each suspected copy one sentence: "Exactly the same words as the original. Safe to remove.", or "Different words from the original (N against M bytes). The copy is the newer one. Compare them before you remove anything.", or "The original is not there any more", or "Not compared".
+- The fix steps fit what was found: 3 short steps when every copy is identical, 5 when one differs.
+- The line says "may be a copy" instead of "is a conflict copy".
+- The app's own "(conflict …)" copies are compared with their original too.
 
 ## Build 379 · 3 December 2026
 
