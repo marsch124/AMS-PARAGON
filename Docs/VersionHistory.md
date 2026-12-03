@@ -1,6 +1,39 @@
 # Version history
 
-The version is shown as 1.0 (380) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (381) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 381 · 3 December 2026
+
+**Record a Thought: the page after Stop is easier to work with, and there is a new window with all keys.** (From his screen recording of 3 December.)
+
+### New (iPhone and iPad)
+- Each card on the page after **Stop** has a small **Skip** beside **Create**. The card folds to one line, "Skipped", with **Undo**.
+- A skipped card is left out of **Create all**.
+- A task that is already in the Inbox leaves it when the page closes.
+- A made card is one line with **Created** and **Open**. **Open** opens the task's note (Inbox or today's note), the meeting in Calendar, or the new note.
+- Small remarks about the day ("Slept 2 hours extra") become a **Note** for **Today's note**. It is one line in today's daily note, not a note of its own in Resources. The card says "Today's note".
+- The summary and the key points fold to one line, "Show the summary and key points", so the cards get the page.
+
+### New (iPhone, iPad and Mac)
+- **All keys**: the same keys window as in Seedboard and the other apps, with the keys in small topic cards.
+- Open it with ⌘? or in Settings › Help › **All keys**.
+- **Help** in that window opens How it works.
+- Before, ⌘? opened How it works. Now How it works has no key of its own.
+
+### Changed
+- One sentence that names two things to do now becomes two actions. Before: one action. Now: "Pick out the garbage" and "Make the laundry".
+- The boxes and buttons on the page have smaller corners.
+
+### Fixed
+- "Note created." and other short messages stayed on screen for over a minute and followed you to other screens. Now they go after about 2 seconds, always.
+- "Recording. Press again to stop." no longer covers **Mark** and **Pause**.
+- **Get ready** fetched only English. Now it fetches English and Swedish, one after the other.
+- When one is missing, **Get ready** says "Not ready yet: … is missing". Before, it said "Ready".
+- The press log lists each step of **Get ready**.
+
+### Not there
+- **Skip** and **Open** are not on the Mac card.
+- PARAGON cannot tell English from Swedish by itself.
 
 ## Build 380 · 3 December 2026
 

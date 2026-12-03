@@ -735,8 +735,10 @@ struct VoiceLivePageView: View {
     private func open(_ item: VoiceItem) {
         keep()
         center.close()
-        if item.kind == .meeting, let start = item.createdStart,
-           let url = URL(string: "calshow:\(Int(start.timeIntervalSinceReferenceDate))") {
+        // Review of 381: a meeting pressed before its save finished has no start yet; Calendar
+        // opens on today then, never the Resources message.
+        if item.kind == .meeting,
+           let url = URL(string: "calshow:\(Int((item.createdStart ?? Date()).timeIntervalSinceReferenceDate))") {
             openURL(url)
             return
         }

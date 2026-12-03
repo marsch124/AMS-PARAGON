@@ -34,6 +34,7 @@ final class VoiceItemsTests: XCTestCase {
         XCTAssertEqual(VoiceItems.splitTasks(["Pick out the garbage and remind me to make the laundry"]),
                        ["Pick out the garbage", "Make the laundry"])
         XCTAssertEqual(VoiceItems.splitTasks(["Call Anna and Peter"]), ["Call Anna and Peter"])
+        XCTAssertEqual(VoiceItems.splitTasks(["Email Anna and also Peter about the trip"]), ["Email Anna and also Peter about the trip"])
         var items = VoiceItems.make(tasks: ["Buy seeds"], meetings: [], notes: ["Idea: a green roof"],
                                     diary: ["Slept 2 hours extra"])
         let today = DateOnly(year: 2026, month: 12, day: 3)

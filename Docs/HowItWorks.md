@@ -68,6 +68,8 @@ A row in a list is a coloured dot (or the note's own icon), one title, and at mo
 - **Blue Meeting label (since build 371)** — goes to your calendar.
 - **Orange Note label (since build 371)** — a new note in Resources.
 - **Created with a tick (since build 371)** — this item is made.
+- **Skipped (since build 381)** — not made; **Undo** brings it back.
+- **Created … Open (since build 381)** — made; a press on **Open** opens it.
 - **Orange (since build 365, only this)** — needs a look: a warning word, a late date, a line that says something is still coming from iCloud. It no longer means plan blocks, the focus timer or the morning.
 - **Copper brown (since build 365; before, orange)** — a plan block in **Plan** and the focus timer (its bar, pause button, mark in the menu bar, Lock Screen card and Dynamic Island).
 - **Morning coral (since build 365; before, orange)** — the morning: the **Start** button on **Today** and the Start the day colours.
@@ -2217,6 +2219,9 @@ Since build 348, on the iPhone and the iPad with iOS 26 or newer. You speak, and
 - The action is **Record a Thought**. It is in the **Shortcuts** app under PARAGON. Say "Record a thought in PARAGON", "Record in PARAGON" or "Voice note in PARAGON".
 - You can put it on the **Action Button** (iPhone 15 Pro or newer): Settings app › Action Button › Shortcut › PARAGON › Record a Thought.
 - **Get ready first (since build 353).** In PARAGON › Settings › **Voice**, press **Get ready** once. It asks for the microphone and gets Apple's speech model for your voice language. Do it once even though a press now opens PARAGON (build 370): the press may come while PARAGON is still opening, and then it cannot ask. Until it is done, a press says what is missing instead of recording. The lines **Microphone** and **Speech model** above the button say how things stand. Changing the voice language may need **Get ready** again. Since build 354 there is a third line, **Live Activities**: iOS lets PARAGON record in the background only while the recording shows on the Lock Screen, so they must be on (Settings app › Apps › PARAGON › Live Activities). Each line shows a green tick when it is fine and an orange **!** when it needs a look; when all three are fine the last line says **Ready to record**. **What the last presses did**, at the foot of Settings › **Voice**, lists each step of the last presses with the time (the last 40 lines, kept on this iPhone only), with **Copy all lines** and **Clear the list**. Since build 357 it also says when iOS takes the microphone away during a recording (a call, Siri or another app) and when it gives it back. Since build 363 it also has the lines "Key points: shown after N words." (the first time they show in a recording), "Key points: the iPhone did not answer (reason)." (the first time an ask fails), "Key points: stopped asking after 3 tries without an answer." and "Key points: Apple Intelligence is not available, so the card shows your words only." If iOS does not show the Lock Screen card, the press does not start the microphone and says why (since build 360: iOS 27 stops an app that records from a press without the card). Since build 353, a stop never keeps PARAGON busy for more than about a minute: at most 20 seconds for the title and summary, then the words are filed and the summary is added the next time PARAGON opens. A new recording can start as soon as the last one is filed.
+- **Get ready fetches two languages (since build 381).** It fetches English and Swedish, one after the other.
+- **When one is missing,** the line says "Not ready yet: … is missing" and not "Ready".
+- **What the last presses did** lists each step.
 - First press: recording starts. PARAGON opens on its large recording page (since build 370; the phone asks for Face ID first when it is locked). The phone gives a short tap, and the recording also shows on the Lock Screen and in the Dynamic Island. Since build 360 PARAGON asks for the Lock Screen card first and starts the microphone only once the card is there. iOS allows the card from the background because the action says it starts one, as the focus timer's start does. (Builds 355 to 357 opened PARAGON for the start instead. That was a step away from the design. Build 358 started the microphone first, and iOS 27 then stopped PARAGON with a crash, because the card was still refused.) If PARAGON is on screen when you press, a short message at the foot says "Recording. Press again to stop." Since build 357 there is no white card with only **Done** any more.
 - Second press, or the red **Stop** button on the Lock Screen: it stops. The Lock Screen card then says what was saved. If PARAGON is on screen, a short message at the foot says it too, for example "Saved to the Inbox: Drawer screws and Saturday." or "Nothing heard, so nothing was saved."
 - **Into today's note (since build 349).** The action **Record into Today's Note** works the same, but files into today's note. Say "Record into today's note in PARAGON" or "Today's note recording in PARAGON". You can put it on the Action Button instead of Record a Thought: Settings app › Action Button › Shortcut › PARAGON › Record into Today's Note. Press again to stop. iPhone only. A long press on the Action Button cannot choose, because Apple's Action Button sends only one kind of press; the choice is on the Lock Screen card instead.
@@ -2292,6 +2297,17 @@ Since build 348, on the iPhone and the iPad with iOS 26 or newer. You speak, and
 - **Hide** (top right, only while it records) takes the page away; the recording goes on. The page comes back the next time PARAGON comes to the front while it records.
 - **After Stop.** "Writing it up…" with the time and the words, then "Saved to Inbox" (or "Saved to today's note"): the line "Recorded 1:12 · saved to the Inbox", the title in a field you can change, **Summary** (whole), **Key points while you spoke**, and the tasks under "3 tasks found" ("1 task found", "No tasks found"), each with a switch. Under them: "Switch off a task you do not want. It is taken out of the Inbox." (or "…of today's note.").
 - **If there is no summary.** "The summary is still being written. PARAGON adds it to the note when it is ready." when it came late (the page then asks for it again after 30 seconds and shows it when it arrives), or "No summary. It needs Apple Intelligence."
+- **Cards (since build 381).** What you said is sorted into cards: **Action**, **Meeting** and **Note**.
+- **Skip.** A small **Skip** sits beside **Create** on each card.
+- **Skipped.** A skipped card folds to one line, "Skipped", with **Undo**.
+- **Create all** leaves skipped cards out.
+- **An action in the Inbox** leaves it when the page closes, if you skipped it.
+- **Created and Open.** A made card is one line with **Created** and **Open**.
+- **Open** opens the task's note, the meeting in Calendar, or the new note.
+- **Today's note.** A small remark about your day (like "Slept 2 hours extra") becomes one line in today's note.
+- **The summary is folded.** One line, "Show the summary and key points", opens it.
+- **Two things in one sentence** become two actions.
+- **Not on the Mac:** **Skip** and **Open**.
 - **Two buttons.** **Done** keeps the thought with your changes (a new title renames the note) and closes the page. **Open the note** does the same and opens the note. **Throw it away** moves the note to **Deleted** (30 days) and takes its tasks and its line out.
 - **It stays until one of them is pressed.** The line "This page stays until you press Done." says so. A new recording replaces what the page shows; a thought you had not looked at is still filed.
 - **Check the thought** does not open while the page is up; the page does that job. Without the page (after **Hide**, or when iOS closed PARAGON meanwhile) the card comes as before.
@@ -3166,6 +3182,7 @@ To see which version you have, look at **Settings › About**: **Version** says,
 
 ## Keyboard shortcuts
 
+- **All keys** (since build 381): ⌘? opens a window with every key in small topic cards, or press Settings › Help › **All keys**. **Help** in that window opens How it works. ⌘? no longer opens How it works.
 - **Escape** closes an edit window without saving (Cancel). **⌘S** saves it (in **New** too). **Tab** moves to the next text field.
 - ⌘N new entry, ⇧⌘N quick capture, ⇧⌘F search everywhere, ⇧⌘R sync with Reminders
 - ⌘F Find in Note, ⌘G Find Next, ⇧⌘G Find Previous (since build 315; Mac)

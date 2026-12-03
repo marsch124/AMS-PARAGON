@@ -2639,9 +2639,10 @@ final class ScreenTests: XCTestCase {
         XCTAssertTrue(element("voiceLive.createAll").exists, "There is no Create all button.")
         let last = reveal(creates.element(boundBy: creates.count - 1))
         last.press()
-        XCTAssertTrue(becomes(within: 10) { self.app.staticTexts["Created"].exists || self.app.buttons["Created"].exists
-                                             || self.visibleTexts().contains("Created") },
-                      "Create was pressed and the note is not marked Created. On screen: \(visibleTexts())")
+        // Build 381: a made card is one line with Created and Open (voiceLive.item.N.open).
+        let opens = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'voiceLive.item.' AND identifier ENDSWITH '.open'"))
+        XCTAssertTrue(becomes(within: 10) { opens.count > 0 },
+                      "Create was pressed and the card did not become Created with Open. On screen: \(visibleTexts())")
     }
 
     /// Build 324: a list opened from Browse has Apple's own search field, "Search in Projects".

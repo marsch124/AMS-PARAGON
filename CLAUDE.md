@@ -5914,6 +5914,17 @@ His words: "The text gets analysed and divided into notes, actions, meetings …
 - Screen test: `testThePageAfterStopSortsWhatWasSaid`.
 - NOT seen on a real device; the real model's sorting is untried.
 
+## Build 381 (3 December 2026) — Record a Thought items 1–9 + All keys
+
+His screen recording of 3 Dec (build 375 worked; tag `record-thought-works-375`) and his picks, all in `~/Obsidian/Claude Code/PARAGON Record a Thought – improvements log.md`:
+1. Boxes and buttons less rounded (corner 7). 2. "Note created." stayed over a minute and followed him to other screens: now about 2 s. 3. A small **Skip** on each card. 4. Two things in one sentence = two actions. 5. Small remarks about the day = one line in today's note. 6. Summary and key points folded, the cards get the page. 7. Get ready fetches English and Swedish and says "Not ready yet" when one is missing. 8. A made card opens what was made (**Open**). 9. "Recording. Press again to stop." no longer over **Mark** and **Pause**. 10. The All keys window (next section).
+- Core: `VoiceItem.skipped`, `.diary`, `.createdPath`, `.createdStart`; `VoiceItems.splitTasks` (one sentence naming two things = two) and `make(diary:)`; `WrittenUp.diary` (small remarks) and the tasks guide "ONE thing per task".
+- Page (`VoiceLivePageView`): `itemCard` (Skip / Skipped + Undo / Created + Open), `setSkipped` (a skipped action leaves the Inbox when the page closes; Create all leaves it out), `open` (task note, Calendar, new note), `showSummary` (folded line "Show the summary and key points"), corner 7.
+- `AppModel.scheduleFlashEnd`: the model now ends every flash itself. Before, the view's `.task` wait was cancelled on a redraw and never cleared the message.
+- `RecordThoughtIntent.sayOnScreen` skips the message while the page is up (item 9).
+- `VoiceRecorder.prepare`: fetches en-US and sv-SE one by one, answers honestly ("Not ready yet: … is missing"), the press log lists each step.
+- NOT proven yet: everything above on his real iPhone. Not on the Mac: Skip, Open.
+
 ## Build 381 — the All keys window
 
 The shared "All keys" window (AMS-Keys package, fixed-keys form `KeysWindow(groups:tint:openHelp:done:)`), copied from AMS Seedboard.

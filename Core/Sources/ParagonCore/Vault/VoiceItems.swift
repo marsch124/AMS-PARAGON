@@ -148,7 +148,9 @@ public enum VoiceItems {
     /// action): one task that names two things to do becomes two. Only at the plain joins people
     /// use for that; "Call Anna and Peter" stays one.
     public static func splitTasks(_ tasks: [String]) -> [String] {
-        let joins = [", and remind me to ", " and remind me to ", ", and also ", " and also ", ", and then ", " and then "]
+        // Review of 381: only "… and remind me to …"; "and also" / "and then" split real
+        // sentences wrongly ("Email Anna and also Peter about the trip").
+        let joins = [", and remind me to ", " and remind me to "]
         var out: [String] = []
         for task in tasks {
             var parts = [task]
