@@ -1,6 +1,20 @@
 # Version history
 
-The version is shown as 1.0 (375) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (378) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 378 · 3 December 2026
+
+**Safety tells you how to fix each problem.** (Builds 376 and 377 went to TestFlight by mistake without these changes; 378 is the first that has them.)
+
+### New
+- On the **Conflict copies** line a button, **Show the notes folder in Finder** (in Files on the iPhone and iPad), opens the notes folder at once. Before, you had to find it in Settings first.
+- **How it works** has a new part, "If a line is amber", with the fix steps for all four kinds of Safety line.
+
+- **Conflict copies:** the names of the copies are shown at once, and 5 steps say what a conflict copy is, how to find it (Settings › Notes folder › Show in Finder), how to keep what you want and remove the copy.
+- **Devices on different builds:** 3 steps (update in TestFlight, open PARAGON once, look again).
+- **Old or missing copies:** 3 steps (leave PARAGON open for a minute, check the notes folder).
+- **Sync conflicts:** 3 steps (check the task in PARAGON and in Reminders, fix it, sync again).
+- Lines that are fine show no steps.
 
 ## Build 375 · 2 December 2026
 

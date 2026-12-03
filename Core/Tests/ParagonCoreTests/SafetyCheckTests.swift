@@ -49,6 +49,14 @@ final class SafetyCheckTests: XCTestCase {
         XCTAssertEqual(SafetyCheck.summary([mine]), "1 thing to look at")
     }
 
+    func testEveryLineThatNeedsALookSaysHowToFixIt() {
+        let stray = SafetyCheck.conflictCopies(["Notes/A.md", "Notes/A (conflict 2026-11-16 0752).md"])
+        XCTAssertTrue(stray.needsALook)
+        XCTAssertGreaterThanOrEqual(stray.fix.count, 3)
+        let fine = SafetyCheck.conflictCopies(["Notes/A.md"])
+        XCTAssertTrue(fine.fix.isEmpty)
+    }
+
     func testAnOldPhoneInADrawerIsNotCounted() {
         let old = VaultDevice(deviceID: "OLD", name: "iPhone 12", build: 300, kind: "iPhone",
                               seenAt: date(16).addingTimeInterval(-61 * 86_400))

@@ -1209,7 +1209,7 @@ struct SafetySection: View {
                             .font(Txt.label)
                             .foregroundStyle(line.needsALook ? AnyShapeStyle(Theme.attention.ink) : AnyShapeStyle(.soft))
                             .fixedSize(horizontal: false, vertical: true)
-                        if open {
+                        if open || (line.needsALook && line.kind == .conflictCopies) {
                             ForEach(line.details, id: \.self) { detail in
                                 Text(detail)
                                     .font(Txt.label)
@@ -1217,10 +1217,32 @@ struct SafetySection: View {
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                         }
+                        if line.needsALook && !line.fix.isEmpty {
+                            Text("How to fix it")
+                                .font(Txt.label.weight(.semibold))
+                                .padding(.top, 4)
+                            ForEach(Array(line.fix.enumerated()), id: \.offset) { index, step in
+                                Text("\(index + 1). \(step)")
+                                    .font(Txt.label)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
                     }
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("settings.safety.line.\(line.kind.rawValue)")
+                if line.needsALook && line.kind == .conflictCopies {
+                    Button {
+                        model.showVaultFolder()
+                    } label: {
+                        #if os(macOS)
+                        Label("Show the notes folder in Finder", systemImage: "folder")
+                        #else
+                        Label("Show the notes folder in Files", systemImage: "folder")
+                        #endif
+                    }
+                    .accessibilityIdentifier("settings.safety.showFolder")
+                }
             }
         }
         .onAppear { model.refreshSafety() }

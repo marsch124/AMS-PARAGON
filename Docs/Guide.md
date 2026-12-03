@@ -264,6 +264,13 @@ When you delete a task on this device, PARAGON starts one quiet sync by itself a
 - **Conflict copies:** two devices changed a note at once and iCloud kept both.
 - **Reminders sync:** when it last ran.
 
+**If a line is amber (since build 378).** Under it, **How to fix it** lists the steps:
+
+- **Conflict copies:** the copies are named. Press **Show the notes folder in Finder** (Files on the iPhone), open the real note and its copy, move over what you want to keep, then remove the copy.
+- **Devices:** open TestFlight on the device that is behind and tap Update; open PARAGON once.
+- **Copies:** leave PARAGON open for a minute; it makes them by itself.
+- **Reminders sync:** check the task in PARAGON and in Reminders, fix it, sync again.
+
 A small amber badge with **!** on the Settings gear (on the Mac, an amber line at the foot of the sidebar) says when something needs a look. The same badge stands in front of each Safety line that needs a look.
 
 ## 12. Widgets, Siri and Shortcuts, sharing

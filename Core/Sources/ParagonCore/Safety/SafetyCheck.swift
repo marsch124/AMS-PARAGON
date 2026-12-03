@@ -32,13 +32,16 @@ public enum SafetyCheck {
         public var words: String
         /// Smaller lines under it: one per device, or the conflict copies' names.
         public var details: [String]
+        /// Build 376: what to do about it, one short step per line. Empty when the line is fine.
+        public var fix: [String]
         public var id: String { kind.rawValue }
 
-        public init(kind: Kind, needsALook: Bool, words: String, details: [String] = []) {
+        public init(kind: Kind, needsALook: Bool, words: String, details: [String] = [], fix: [String] = []) {
             self.kind = kind
             self.needsALook = needsALook
             self.words = words
             self.details = details
+            self.fix = needsALook ? fix : []
         }
     }
 
@@ -136,21 +139,31 @@ public enum SafetyCheck {
         } else {
             words = "\(behind.count) devices run an older PARAGON than \(newest). Update them in TestFlight."
         }
-        return Line(kind: .devices, needsALook: true, words: words, details: details)
+        return Line(kind: .devices, needsALook: true, words: words, details: details, fix: [
+            "On the device that is behind, open TestFlight and tap Update next to PARAGON.",
+            "Open PARAGON there once, so it notes its new build.",
+            "Come back here: the line turns green when all devices run the same build."])
     }
 
     // MARK: Copies
 
     static func copy(_ kind: Kind, made: Date?, now: Date, calendar: Calendar) -> Line {
         guard let made else {
-            return Line(kind: kind, needsALook: true, words: "No copy has been made yet.")
+            return Line(kind: kind, needsALook: true, words: "No copy has been made yet.", fix: copyFix(kind))
         }
         let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: made), to: calendar.startOfDay(for: now)).day ?? 0
         let when = DayWords.plainWithTime(made, calendar: calendar)
         if days > copyDays {
-            return Line(kind: kind, needsALook: true, words: "The newest copy is \(days) days old (\(when)).")
+            return Line(kind: kind, needsALook: true, words: "The newest copy is \(days) days old (\(when)).", fix: copyFix(kind))
         }
         return Line(kind: kind, needsALook: false, words: "Newest copy: \(when).")
+    }
+
+    static func copyFix(_ kind: Kind) -> [String] {
+        let where_ = kind == .insideCopy ? "inside the notes folder" : "outside the notes folder"
+        return ["PARAGON makes this copy by itself once a day, while it is open.",
+                "Open PARAGON on this device and leave it open for a minute, then come back here.",
+                "Still red? Settings \u{203A} Notes folder: check the folder is chosen and not full (copy \(where_))."]
     }
 
     // MARK: Conflict copies
@@ -181,7 +194,12 @@ public enum SafetyCheck {
         }
         let names = strays.map { (($0 as NSString).lastPathComponent as NSString).deletingPathExtension }
         let words = strays.count == 1 ? "1 conflict copy in your notes." : "\(strays.count) conflict copies in your notes."
-        return Line(kind: .conflictCopies, needsALook: true, words: words, details: names)
+        return Line(kind: .conflictCopies, needsALook: true, words: words, details: names, fix: [
+            "A conflict copy appears when two devices changed the same note at the same time. Nothing is lost: both versions are kept.",
+            "Settings \u{203A} Notes folder \u{203A} Show in Finder, then search the folder for the name shown here.",
+            "Open the note and its copy side by side. Copy anything you want to keep from the copy into the real note.",
+            "Then remove the copy (the one with \u{201C}conflict\u{201D} or a number 2 in its name).",
+            "Wait for iCloud to finish on all devices, then come back: the line turns green."])
     }
 
     // MARK: Sync
@@ -189,7 +207,10 @@ public enum SafetyCheck {
     static func sync(_ facts: Facts, calendar: Calendar) -> Line {
         if facts.syncConflicts > 0 {
             let words = facts.syncConflicts == 1 ? "The last sync had 1 conflict." : "The last sync had \(facts.syncConflicts) conflicts."
-            return Line(kind: .sync, needsALook: true, words: words)
+            return Line(kind: .sync, needsALook: true, words: words, fix: [
+                "A sync conflict means a reminder was changed in PARAGON and in Reminders at the same time.",
+                "Open the task in both places and check which wording or date is right.",
+                "Fix it in PARAGON, then pull down to sync again. The line turns green when a sync has no conflicts."])
         }
         guard let last = facts.lastSync else {
             return Line(kind: .sync, needsALook: false, words: "Not synced yet since PARAGON was opened.")
