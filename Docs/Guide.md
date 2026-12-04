@@ -76,6 +76,7 @@ Plan shows your day on an hour ruler. The left lane is your Apple Calendar, read
 
 - **Mac and iPad:** drag a task from **Actions** onto an hour. It becomes a one-hour block; drag its edge to change the length, right-click to remove it.
 - **iPhone:** actions sit as dashed tiles above the hours. Hold one and drag it onto an hour, or tap it and choose **Next free time** or **Pick a time…**. The **Week** button opens **Plan the week**.
+- On the iPhone (since build 384) the top line has **Plan** on the left in the part's colour with a small count (the blocks in today's plan) and the sync mark on the right; there is no band under it.
 - A thin blue line shows the time now. On the Mac, Shift-Command-P opens Plan in a window of its own.
 
 A block says when you mean to do the work. It does not tick the task.

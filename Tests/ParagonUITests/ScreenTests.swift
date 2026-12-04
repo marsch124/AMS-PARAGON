@@ -443,6 +443,17 @@ final class ScreenTests: XCTestCase {
     }
     #endif
 
+    #if os(iOS)
+    /// Build 384: Plan and Actions wear the same top line as the Inbox — no band under it.
+    func testPlanAndActionsHaveTheInboxsTopLine() throws {
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "The iPad has its own columns, not the phone's top line.")
+        go(to: .allActions)
+        XCTAssertTrue(element("sync.status").waitForExistence(timeout: 20),
+                      "The sync mark is not on Actions' top line. On screen: \(visibleTexts())")
+        XCTAssertFalse(element("phone.band").exists, "The green band is still under Actions' top line.")
+    }
+    #endif
+
     /// The New note screen, end to end: open it from the Projects list, press **Project**, give
     /// it a name, press **Create**, and the new note opens in the editor with that name in it.
     /// The screen was rebuilt in builds 185 to 191 and had never been pressed by anything but

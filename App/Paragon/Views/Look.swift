@@ -717,6 +717,10 @@ private struct PhoneLookKey: EnvironmentKey {
     static let defaultValue = false
 }
 
+private struct PhoneTopLineKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
 private struct PhoneListQueryKey: EnvironmentKey {
     static let defaultValue = ""
 }
@@ -746,6 +750,12 @@ extension EnvironmentValues {
     var phoneLook: Bool {
         get { self[PhoneLookKey.self] }
         set { self[PhoneLookKey.self] = newValue }
+    }
+    /// Build 384: true inside the Plan, Actions and Inbox tabs, whose top line carries the
+    /// count; a screen opened from Browse keeps its band.
+    var phoneTopLine: Bool {
+        get { self[PhoneTopLineKey.self] }
+        set { self[PhoneTopLineKey.self] = newValue }
     }
 }
 

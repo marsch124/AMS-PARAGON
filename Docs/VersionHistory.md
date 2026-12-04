@@ -1,6 +1,19 @@
 # Version history
 
-The version is shown as 1.0 (383) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (384) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 384 · 4 December 2026
+
+**On the iPhone, Plan and Actions get the same top line as the Inbox.**
+
+### Changed (iPhone)
+- **Plan and Actions: the top line.** Before: a small title in the middle of the bar, a big title below it, and a coloured band under that with a line such as "3 open". Now: the heading (**Plan** or **Actions**) stands on the left of the top line in the part's colour, with a small count capsule beside it, and the sync mark is on the right. The centred bar title and the coloured band are gone, so the list starts one band higher. It is the same top line the Inbox got in build 383.
+- **The count.** **Plan**: the number of blocks in today's plan. **Actions**: the number of open actions. It is the same number the band said before ("3 open" is now a capsule with 3).
+- **Screens opened from Browse** (Goals, Projects, Calendar, Weekly review, and Inbox, Plan or Actions when opened from there) are unchanged: their own title and the coloured band with the count. Only the three tabs have the new top line.
+- The Mac and the iPad are unchanged.
+
+### Words
+- **How it works** has the top line of Plan and Actions updated. The picture of Plan and Actions needs a new picture (day and night).
 
 ## Build 383 · 4 December 2026
 

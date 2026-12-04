@@ -158,7 +158,11 @@ struct PhoneRootView: View {
                 // every page alive, so a list that followed `model.section` became a copy of
                 // whichever page was in front.
                 NoteListView(fixed: item.section)
-                    .toolbar { PhoneSyncItem() }
+                    // Build 384: the same top line as the Inbox: heading, count, sync mark.
+                    .navigationBarTitleDisplayMode(.inline)
+                    .modifier(HidesTheBarTitle())
+                    .toolbar { PhoneSectionBarItems(section: .timeBlocks) }
+                    .environment(\.phoneTopLine, true)
             }
         case .actions:
             PhoneStack(section: item.section, isActive: tab == item) {
@@ -167,7 +171,10 @@ struct PhoneRootView: View {
                 // whichever page was in front.
                 NoteListView(fixed: item.section)
                     .phoneCaptureButton()
-                    .toolbar { PhoneSyncItem() }
+                    .navigationBarTitleDisplayMode(.inline)
+                    .modifier(HidesTheBarTitle())
+                    .toolbar { PhoneSectionBarItems(section: .allActions) }
+                    .environment(\.phoneTopLine, true)
             }
         case .inbox:
             PhoneStack(section: item.section, isActive: tab == item) {
@@ -180,7 +187,8 @@ struct PhoneRootView: View {
                     // top line, moved up, and the green band is gone.
                     .navigationBarTitleDisplayMode(.inline)
                     .modifier(HidesTheBarTitle())
-                    .toolbar { PhoneInboxBarItems() }
+                    .toolbar { PhoneSectionBarItems(section: .inbox) }
+                    .environment(\.phoneTopLine, true)
             }
         case .browse:
             PhoneStack(section: item.section, isActive: tab == item) {
@@ -213,13 +221,15 @@ struct PhoneSyncItem: ToolbarContent {
 
 /// Build 383: the Inbox's top line — **Inbox** on the left (with how many lines wait), the
 /// sync mark on the right — in the one bar row, in place of the big title and the band.
-struct PhoneInboxBarItems: ToolbarContent {
+struct PhoneSectionBarItems: ToolbarContent {
+    let section: SidebarSection
+
     var body: some ToolbarContent {
         if #available(iOS 26.0, *) {
-            ToolbarItem(placement: .topBarLeading) { PhoneInboxTitle() }
+            ToolbarItem(placement: .topBarLeading) { PhoneSectionTitle(section: section) }
                 .sharedBackgroundVisibility(.hidden)
         } else {
-            ToolbarItem(placement: .topBarLeading) { PhoneInboxTitle() }
+            ToolbarItem(placement: .topBarLeading) { PhoneSectionTitle(section: section) }
         }
         PhoneSyncItem()
     }
@@ -236,24 +246,27 @@ struct HidesTheBarTitle: ViewModifier {
     }
 }
 
-struct PhoneInboxTitle: View {
+struct PhoneSectionTitle: View {
     @EnvironmentObject private var model: AppModel
+    let section: SidebarSection
 
     var body: some View {
-        let waiting = model.count(for: .inbox)
+        // Build 384: the same top line on Plan and Actions. The number is the one the green
+        // band said: lines waiting, open actions, or the blocks of today's plan.
+        let waiting = section == .timeBlocks ? model.planBlocks(for: .today()).count : model.count(for: section)
         HStack(spacing: 8) {
-            Text("Inbox")
+            Text(section.title)
                 .font(Txt.sectionTitle)
-                .foregroundStyle(SidebarSection.inbox.tint.ink)
+                .foregroundStyle(section.tint.ink)
             if waiting > 0 {
                 Text("\(waiting)")
                     .font(Txt.pill)
                     .monospacedDigit()
                     .foregroundStyle(.white)
                     .padding(.horizontal, 7).padding(.vertical, 2)
-                    .background(Capsule().fill(SidebarSection.inbox.tint))
+                    .background(Capsule().fill(section.tint))
                     .accessibilityLabel("\(waiting) waiting")
-                    .accessibilityIdentifier("inbox.waitingCount")
+                    .accessibilityIdentifier(section == .inbox ? "inbox.waitingCount" : "\(section.key).topCount")
             }
         }
         .fixedSize()
@@ -463,13 +476,14 @@ struct PhoneStack<Content: View>: View {
 struct PhoneSectionLook: ViewModifier {
     @EnvironmentObject private var model: AppModel
     @Environment(\.phoneLook) private var phoneLook
+    @Environment(\.phoneTopLine) private var topLine
     let section: SidebarSection?
 
     func body(content: Content) -> some View {
         if phoneLook {
             VStack(spacing: 0) {
                 // Today draws its own band, with the day's buttons on it.
-                if let section, section != .today, section != .inbox {
+                if let section, section != .today, !(topLine && [.inbox, .timeBlocks, .allActions].contains(section)) {
                     PhoneBand(tint: section.tint, text: model.phoneBandText(for: section))
                         .padding(.bottom, Theme.tight)
                 }

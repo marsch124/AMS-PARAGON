@@ -5945,3 +5945,7 @@ The shared "All keys" window (AMS-Keys package, fixed-keys form `KeysWindow(grou
 - "Inbox" heading + sync mark share the top line; green "N waiting" band gone (count beside the heading). iPhone sync ring: no word under it on any tab; green < 1 h, yellow older or waiting for iCloud, orange never synced (was grey), red conflicts.
 - Stronger Inbox colour on the Notes band and rows.
 - Docs: VersionHistory (Build 383 entry), HowItWorks (Signs, Notes in the Inbox, iPhone sync paragraph), Guide, Words, Look. NOT done: the How it works picture of the Inbox needs a new picture (day + night).
+
+## Build 384 — iPhone Plan + Actions top line (docs only; code is in PhoneRootView / PlanView / ActionsView)
+- Plan and Actions get the Inbox's top line: heading in the part's colour on the left + small count capsule (Plan: blocks in today's plan; Actions: open actions), sync mark on the right; centred bar title, big title and coloured band gone. Screens opened from Browse keep their title AND the band (the band is hidden only inside the three tabs, via the `phoneTopLine` environment flag).
+- Docs: VersionHistory (Build 384 entry, header 1.0 (384)), HowItWorks (new paragraph, band text, Plan notes, phone titles), Guide (Plan), Look. NOT done: How it works pictures of Plan and Actions need new pictures (day + night).
