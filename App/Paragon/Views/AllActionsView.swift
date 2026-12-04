@@ -34,6 +34,8 @@ struct AllActionsView: View {
     @State private var boxesHeight: CGFloat?
     @AppStorage("actionFiltersFoldedPhone") private var phoneFolded = true
     @AppStorage(WaitingShowing.key) private var showsWaiting = false
+    /// Build 385: on the iPhone each project's group folds by its heading; remembered.
+    @AppStorage("actionGroupsFolded") private var foldedGroups = ""
 
     /// Build 324: the phone's search field (`PhoneSectionScreen`); empty elsewhere.
     @Environment(\.phoneListQuery) private var phoneQuery
@@ -336,17 +338,37 @@ struct AllActionsView: View {
         List(selection: model.noteSelection) {
             Group {
             ForEach(groups, id: \.note.relativePath) { group in
+                let groupFolded = isPhone && FoldMemory.has(foldedGroups, group.note.relativePath)
                 Section {
-                    ForEach(group.tasks) { ref in
-                        TaskRow(ref: ref, showNote: false) { model.toggle(ref) }
-                            .tag(ref.notePath)
+                    if !groupFolded {
+                        ForEach(group.tasks) { ref in
+                            TaskRow(ref: ref, showNote: false) { model.toggle(ref) }
+                                .tag(ref.notePath)
+                        }
                     }
                 } header: {
                     HStack {
-                        SectionLabel(title: group.note.displayTitle,
-                                     count: group.tasks.count,
-                                     markName: SidebarSection.kind(group.note.kind).markName,
-                                     tint: group.note.tint)
+                        if isPhone {
+                            Button { foldedGroups = FoldMemory.toggled(foldedGroups, group.note.relativePath) } label: {
+                                HStack(spacing: 6) {
+                                    MarkImage(groupFolded ? "chevron.down" : "chevron.up", size: 12)
+                                        .foregroundStyle(group.note.tint)
+                                    SectionLabel(title: group.note.displayTitle,
+                                                 count: group.tasks.count,
+                                                 markName: SidebarSection.kind(group.note.kind).markName,
+                                                 tint: group.note.tint)
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("\(group.note.displayTitle), \(groupFolded ? "folded" : "open")")
+                            .accessibilityIdentifier("actions.group.fold")
+                        } else {
+                            SectionLabel(title: group.note.displayTitle,
+                                         count: group.tasks.count,
+                                         markName: SidebarSection.kind(group.note.kind).markName,
+                                         tint: group.note.tint)
+                        }
                         Spacer()
                         Button("Open") { model.show(section: .kind(group.note.kind), notePath: group.note.relativePath) }
                             .font(Txt.label)

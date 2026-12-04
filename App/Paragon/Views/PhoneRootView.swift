@@ -87,6 +87,7 @@ struct PhoneRootView: View {
         }
         // Build 310: the chosen tab wears its part's colour (it was Apple's blue on every tab).
         .tint((tab.section?.tint ?? Theme.fallbackTint).ink)
+        .modifier(TabBarSlidesAway())
         // A section asked for from another tab — the **Week** button on **Plan** is the first
         // (build 225). Browse is the tab that can hold any section, so the request chooses it
         // here and `PhoneStack` pushes the screen in the same turn.
@@ -144,13 +145,15 @@ struct PhoneRootView: View {
                     // Review round 4: the app's page behind Today, as behind every section.
                     .phonePage()
                     .navigationTitle("Today")
+                    // Build 385: the heading and the sync mark share the top line, as on the
+                    // Inbox, Plan and Actions.
+                    .navigationBarTitleDisplayMode(.inline)
+                    .modifier(HidesTheBarTitle())
                     // Build 312 (review round 6, his pick A): the **+** left the top-left
                     // corner, the hardest spot for a thumb, and floats bottom right above the
                     // tabs (`PhoneCaptureButton`, still named `capture.open`).
                     .phoneCaptureButton(stepsAsideWhilePicking: true)
-                    .toolbar {
-                        PhoneSyncItem()
-                    }
+                    .toolbar { PhoneSectionBarItems(section: .today) }
             }
         case .plan:
             PhoneStack(section: item.section, isActive: tab == item) {
@@ -236,6 +239,18 @@ struct PhoneSectionBarItems: ToolbarContent {
 }
 
 /// The bar's own centred title would say "Inbox" a second time beside the heading on the left.
+/// Build 385: the floating tab bar shrinks while a list scrolls down and comes back when it
+/// scrolls up, so it no longer covers the last rows.
+struct TabBarSlidesAway: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.tabBarMinimizeBehavior(.onScrollDown)
+        } else {
+            content
+        }
+    }
+}
+
 struct HidesTheBarTitle: ViewModifier {
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
@@ -253,7 +268,7 @@ struct PhoneSectionTitle: View {
     var body: some View {
         // Build 384: the same top line on Plan and Actions. The number is the one the green
         // band said: lines waiting, open actions, or the blocks of today's plan.
-        let waiting = section == .timeBlocks ? model.planBlocks(for: .today()).count : model.count(for: section)
+        let waiting = section == .today ? 0 : section == .timeBlocks ? model.planBlocks(for: .today()).count : model.count(for: section)
         HStack(spacing: 8) {
             Text(section.title)
                 .font(Txt.sectionTitle)

@@ -717,6 +717,19 @@ private struct PhoneLookKey: EnvironmentKey {
     static let defaultValue = false
 }
 
+/// Build 385: which headings of a list are folded, kept as one string of keys in a stored
+/// value (`@AppStorage`), so a fold stays as it was left.
+enum FoldMemory {
+    static func has(_ raw: String, _ key: String) -> Bool {
+        raw.split(separator: "\n").contains { $0 == Substring(key) }
+    }
+    static func toggled(_ raw: String, _ key: String) -> String {
+        var keys = raw.split(separator: "\n").map(String.init)
+        if let at = keys.firstIndex(of: key) { keys.remove(at: at) } else { keys.append(key) }
+        return keys.joined(separator: "\n")
+    }
+}
+
 private struct PhoneTopLineKey: EnvironmentKey {
     static let defaultValue = false
 }

@@ -149,10 +149,16 @@ struct InboxTriageView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            captureBar
-                // Round 350: the day window of **Snooze until… › Pick a day…** (pick 30).
-                .modifier(SnoozeSheetHost())
-            Divider()
+            // Build 385: on the iPhone the round + above the tabs takes new lines, so the
+            // field's row (and its line) is gone; the Snooze sheet host stays.
+            if phoneLook {
+                Color.clear.frame(height: 0).modifier(SnoozeSheetHost())
+            } else {
+                captureBar
+                    // Round 350: the day window of **Snooze until… › Pick a day…** (pick 30).
+                    .modifier(SnoozeSheetHost())
+                Divider()
+            }
             if items.isEmpty, notes.isEmpty, model.inboxIsComingFromCloud {
                 // Not "Inbox zero": the Inbox note has not reached this device yet (build 261),
                 // and an empty Inbox is something this app may only say when it knows.

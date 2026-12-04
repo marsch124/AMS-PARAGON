@@ -18,7 +18,7 @@ When PARAGON opens, a calm start screen shows the day and what is waiting. Tap i
 
 Capture is for getting something down in seconds without deciding where it belongs. It lands in the **Inbox**, to be sorted later.
 
-- **iPhone:** the round **+** button at the bottom right of Today, Actions and Inbox. It opens the **New** page already set to **Inbox**.
+- **iPhone:** the round **+** button at the bottom right of Today, Actions and Inbox. It opens the **New** page already set to **Inbox**. Since build 385 the Inbox on the iPhone has no capture field of its own; this button is how a new line gets in. The iPad and the Mac keep the field.
 - **Mac:** Shift-Command-N, or **Inbox** in **New** (Command-N). A capture panel also sits in the menu bar. Under **Settings › Quick capture** you can choose a key that opens a small capture panel over any app. It is off until you choose one.
 - **Siri** ("Add to PARAGON") and **Share** are in section 12.
 
@@ -28,7 +28,7 @@ Under the field you also find **Dictate** (speak instead of type), **Scan a list
 
 ### Sorting the Inbox
 
-The newest line is on top (since build 367). Pick a line and four buttons appear: **Today**, **Tomorrow**, **Pick a date** and **File it** (into a project or area). The line you pick shows all its words; on the iPhone and the iPad a long press on any line shows its whole text above its menu (since build 367). Captured notes sit under **Notes** (since build 383, on the iPhone: press the green **Notes** band to fold it; open, it shows the 3 newest, with **Show all 12** and **Show fewer**), where **Make task** turns one into a task; the bin only removes the note. The **Inbox** heading, its count and the sync mark share the top line. When nothing is left, the screen says **Inbox zero**.
+The newest line is on top (since build 367). Pick a line and four buttons appear: **Today**, **Tomorrow**, **Pick a date** and **File it** (into a project or area). The line you pick shows all its words; on the iPhone and the iPad a long press on any line shows its whole text above its menu (since build 367). Captured notes sit under **Notes** (since build 383, on the iPhone: press the green **Notes** band to fold it; open, it shows the 3 newest, with **Show all 12** and **Show fewer**), where **Make task** turns one into a task; the bin only removes the note. The **Inbox** heading, its count and the sync mark share the top line (since build 385 **Today** has the same top line, with no count). When nothing is left, the screen says **Inbox zero**.
 
 In the Inbox, **Snooze until…** on a line's menu puts it away until a day (on the iPhone it is also at the end of **File it**), and **Select** lets you pick several lines and file them at once. When every line is snoozed, the Inbox says **All lines are snoozed** and when the first comes back; **Bring back** brings them all back.
 
@@ -77,6 +77,7 @@ Plan shows your day on an hour ruler. The left lane is your Apple Calendar, read
 - **Mac and iPad:** drag a task from **Actions** onto an hour. It becomes a one-hour block; drag its edge to change the length, right-click to remove it.
 - **iPhone:** actions sit as dashed tiles above the hours. Hold one and drag it onto an hour, or tap it and choose **Next free time** or **Pick a time…**. The **Week** button opens **Plan the week**.
 - On the iPhone (since build 384) the top line has **Plan** on the left in the part's colour with a small count (the blocks in today's plan) and the sync mark on the right; there is no band under it.
+- On the iPhone (since build 385) the floating tab bar shrinks while a list scrolls down and comes back when it scrolls up (iOS 26 and newer).
 - A thin blue line shows the time now. On the Mac, Shift-Command-P opens Plan in a window of its own.
 
 A block says when you mean to do the work. It does not tick the task.
@@ -125,7 +126,7 @@ A task's date is when you plan to do it. Its **Deadline** is when it must be fin
 
 A task you have handed to somebody else: choose **Waiting for…** on the task menu and say **Who?**. The line reads "Waiting for Anna: the quote", gets a follow-up date a week away and remembers the day the waiting began.
 
-In **All actions**, the switch at the top has two halves, **Actions** and **Waiting for**. The second lists lines by person and says how long you have waited. **Follow up next week** moves a line's date a week on. **Not waiting any more** turns it back into an ordinary task. A waiting line is never your next action.
+On the iPhone (since build 385) a tap on a project's heading in **All actions** folds its group (chevron up = open, down = folded); PARAGON remembers it. In **All actions**, the switch at the top has two halves, **Actions** and **Waiting for**. The second lists lines by person and says how long you have waited. **Follow up next week** moves a line's date a week on. **Not waiting any more** turns it back into an ordinary task. A waiting line is never your next action.
 
 ### Small steps, energy, moves, places and people
 

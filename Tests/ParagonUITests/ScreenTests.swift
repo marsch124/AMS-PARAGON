@@ -454,6 +454,22 @@ final class ScreenTests: XCTestCase {
     }
     #endif
 
+    #if os(iOS)
+    /// Build 385: Today has the same top line, and the phone's Inbox has no capture field —
+    /// the round + takes new lines.
+    func testTodayHasTheTopLineAndTheInboxHasNoCaptureField() throws {
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "The iPad has its own columns.")
+        go(to: .today)
+        XCTAssertTrue(element("sync.status").waitForExistence(timeout: 20),
+                      "The sync mark is not on Today's top line. On screen: \(visibleTexts())")
+        go(to: .inbox)
+        XCTAssertTrue(element("inbox.Call the bank about the ferry").waitForExistence(timeout: 20),
+                      "The Inbox does not show the test line. On screen: \(visibleTexts())")
+        XCTAssertFalse(element("inbox.add").exists, "The Inbox still has its Add field on the phone.")
+        XCTAssertTrue(element("capture.open").exists, "The round + is gone from the Inbox.")
+    }
+    #endif
+
     /// The New note screen, end to end: open it from the Projects list, press **Project**, give
     /// it a name, press **Create**, and the new note opens in the editor with that name in it.
     /// The screen was rebuilt in builds 185 to 191 and had never been pressed by anything but

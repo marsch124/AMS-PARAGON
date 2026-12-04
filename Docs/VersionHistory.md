@@ -1,6 +1,23 @@
 # Version history
 
-The version is shown as 1.0 (384) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (385) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 385 · 4 December 2026
+
+**On the iPhone, Today gets the same top line, the Inbox loses its capture field, Actions folds by project, and the tab bar gets out of the way.**
+
+### New (iPhone)
+- **Actions folds by project.** Each project's group in **Actions** now folds by a tap on its heading. A chevron on the heading shows the state: **up** = open, **down** = folded. PARAGON remembers which groups you folded, between visits. Before: every group was always open and you scrolled past it. The **Open** button on the heading stays. Example: fold "Garden shed" and its 6 tasks are gone from the list until you tap the heading again.
+- **The tab bar shrinks while you scroll.** When a list scrolls down, the floating tab bar at the foot shrinks to a small bar; when it scrolls up, it comes back. This needs iOS 26 or newer (older iPhones keep the bar as it was). About 80 points more of the list is visible while you scroll down.
+
+### Changed (iPhone)
+- **Today: the top line.** Before: a small title in the middle of the bar, a big title under it, then Today's coloured band. Now: the heading **Today** stands on the left of the top line, in the part's colour, with no count, and the sync mark is on the right. The centred bar title and the big title are gone. Today keeps its own coloured band with the date and the three round buttons (today's note, **Start**, **Close the day**). It is the same top line as Inbox, Plan and Actions. It saves about one row.
+- **Inbox: no capture field.** Before: the field **Capture something...** and a line under it sat at the top. Now: neither is drawn. A new line comes from the round **+** above the tabs: it opens **New** with **Inbox** chosen, where you capture as before (chips, Dictate, Scan a list). The list starts one row higher. When the Inbox is empty, the button **Capture something...** is still there and still works.
+- **Not changed, on purpose.** **Done** (its day card is already its heading) and **Recent** (one flat list) have no folding.
+- The iPad and the Mac are unchanged: the Inbox keeps its capture field there, and the tab bar and group headings are as before.
+
+### Words
+- **How it works** and the **Guide** have the Inbox capture field, Today's top line, the tab bar and the folding in **Actions** updated, and **Signs in this app** has the chevron on an Actions heading. The pictures of Today, Inbox and Actions need new pictures (day and night).
 
 ## Build 384 · 4 December 2026
 
