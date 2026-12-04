@@ -428,6 +428,21 @@ final class ScreenTests: XCTestCase {
         XCTAssertTrue(line.isSelected, "The line was tapped and did not become the selected one.")
     }
 
+    #if os(iOS)
+    /// Build 383: the iPhone Inbox has one top line — **Inbox** with the waiting count and the
+    /// sync mark — and no green band under it (his Inbox ideas, 4 December 2026).
+    func testThePhoneInboxHasOneTopLineAndNoBand() throws {
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "The iPad has its own columns, not the phone's top line.")
+        go(to: .inbox)
+        XCTAssertTrue(element("inbox.Call the bank about the ferry").waitForExistence(timeout: 20),
+                      "The Inbox does not show the test line. On screen: \(visibleTexts())")
+        XCTAssertTrue(element("inbox.waitingCount").waitForExistence(timeout: 10),
+                      "The top line has no waiting count. On screen: \(visibleTexts())")
+        XCTAssertTrue(element("sync.status").exists, "The sync mark is not on the Inbox's top line.")
+        XCTAssertFalse(element("phone.band").exists, "The green band is still under the Inbox's top line.")
+    }
+    #endif
+
     /// The New note screen, end to end: open it from the Projects list, press **Project**, give
     /// it a name, press **Create**, and the new note opens in the editor with that name in it.
     /// The screen was rebuilt in builds 185 to 191 and had never been pressed by anything but

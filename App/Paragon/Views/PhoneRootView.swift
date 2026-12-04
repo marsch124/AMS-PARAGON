@@ -176,7 +176,11 @@ struct PhoneRootView: View {
                 // whichever page was in front.
                 NoteListView(fixed: item.section)
                     .phoneCaptureButton()
-                    .toolbar { PhoneSyncItem() }
+                    // Build 383 (his Inbox ideas): the heading and the sync mark share the
+                    // top line, moved up, and the green band is gone.
+                    .navigationBarTitleDisplayMode(.inline)
+                    .modifier(HidesTheBarTitle())
+                    .toolbar { PhoneInboxBarItems() }
             }
         case .browse:
             PhoneStack(section: item.section, isActive: tab == item) {
@@ -204,6 +208,57 @@ struct PhoneSyncItem: ToolbarContent {
         } else {
             ToolbarItem(placement: .topBarTrailing) { PhoneSyncButton() }
         }
+    }
+}
+
+/// Build 383: the Inbox's top line — **Inbox** on the left (with how many lines wait), the
+/// sync mark on the right — in the one bar row, in place of the big title and the band.
+struct PhoneInboxBarItems: ToolbarContent {
+    var body: some ToolbarContent {
+        if #available(iOS 26.0, *) {
+            ToolbarItem(placement: .topBarLeading) { PhoneInboxTitle() }
+                .sharedBackgroundVisibility(.hidden)
+        } else {
+            ToolbarItem(placement: .topBarLeading) { PhoneInboxTitle() }
+        }
+        PhoneSyncItem()
+    }
+}
+
+/// The bar's own centred title would say "Inbox" a second time beside the heading on the left.
+struct HidesTheBarTitle: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.toolbar(removing: .title)
+        } else {
+            content
+        }
+    }
+}
+
+struct PhoneInboxTitle: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        let waiting = model.count(for: .inbox)
+        HStack(spacing: 8) {
+            Text("Inbox")
+                .font(.title2.weight(.bold))
+                .foregroundStyle(SidebarSection.inbox.tint.ink)
+            if waiting > 0 {
+                Text("\(waiting)")
+                    .font(.caption.weight(.semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 7).padding(.vertical, 2)
+                    .background(Capsule().fill(SidebarSection.inbox.tint))
+                    .accessibilityLabel("\(waiting) waiting")
+                    .accessibilityIdentifier("inbox.waitingCount")
+            }
+        }
+        .fixedSize()
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -246,7 +301,7 @@ struct PhoneSyncButton: View {
     }
 
     private func label(now: Date) -> some View {
-        SyncRingMark(now: now, axis: .vertical, ring: 26)
+        SyncRingMark(now: now, axis: .vertical, ring: 26, showWord: false)
     }
 
     /// The tap: the same as the menu's **Sync now**, and nothing while a sync runs.
@@ -414,7 +469,7 @@ struct PhoneSectionLook: ViewModifier {
         if phoneLook {
             VStack(spacing: 0) {
                 // Today draws its own band, with the day's buttons on it.
-                if let section, section != .today {
+                if let section, section != .today, section != .inbox {
                     PhoneBand(tint: section.tint, text: model.phoneBandText(for: section))
                         .padding(.bottom, Theme.tight)
                 }

@@ -283,13 +283,16 @@ struct SyncRingMark: View {
     let now: Date
     var axis: Axis = .vertical
     var ring: CGFloat = 26
+    /// Build 383: the iPhone writes no word under the ring; the colour says it — green
+    /// synced, yellow older than an hour or waiting, orange never synced, red conflicts.
+    var showWord = true
 
     private var finishedAt: Date? { model.lastReport.map { $0.finishedAt ?? $0.startedAt } }
     private var conflicts: Int { model.lastReport?.conflicts.count ?? 0 }
 
     private func colour(_ mood: SyncRing.Mood) -> Color {
         switch mood {
-        case .none: return .secondary
+        case .none: return showWord ? .secondary : .orange
         case .fresh: return .green
         case .aging: return .yellow
         case .problem: return .red
@@ -308,7 +311,7 @@ struct SyncRingMark: View {
         let word = model.isRestoring ? "Restoring" : SyncRing.caption(syncing: syncing, waiting: waiting, finishedAt: finishedAt,
                                     conflicts: conflicts, now: now)
         let tint = colour(mood)
-        let mark = SyncRingGlyph(fill: fill, tint: tint, plain: mood == .none,
+        let mark = SyncRingGlyph(fill: fill, tint: tint, plain: mood == .none && showWord,
                                  syncing: syncing, ring: ring)
         let text = Text(word)
             .font(axis == .vertical ? .caption2 : Txt.listSecond.weight(.medium))
@@ -318,7 +321,8 @@ struct SyncRingMark: View {
             .fixedSize()
         // Build 304 fix: one layout that never swaps its kind of view (was `Group { if … }`).
         let layout = axis == .vertical ? AnyLayout(VStackLayout(spacing: 1)) : AnyLayout(HStackLayout(spacing: 6))
-        return layout { mark; text }
+        // Without the word it keeps its place with no size, so the layout stays the same.
+        return layout { mark; text.frame(width: showWord ? nil : 0, height: showWord ? nil : 0).clipped() }
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Sync with Reminders")

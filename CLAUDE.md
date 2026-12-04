@@ -5939,3 +5939,9 @@ The shared "All keys" window (AMS-Keys package, fixed-keys form `KeysWindow(grou
 - Cause of "381: ⌘? does nothing": macOS reserves ⇧⌘? ("open the Help menu"; the Help menu opened on a real press, seen on the Mac test copy). The menu item with `.keyboardShortcut("?", [.command,.shift])` is never asked. Fix: `AllKeysHost` adds an `NSEvent.addLocalMonitorForEvents(.keyDown)` that catches ⇧⌘? (key "?" or "/") ahead of the menus and toggles `KeysDesk.shared.showKeys`. The menu item keeps the shortcut as its label (and for an iPad keyboard). Help ▸ All Keys picked from the menu worked in 381 too.
 - Package AMS-Keys 1.1.0 (9bbb982): Tab order search → Open Settings → Help; buttons focusable on the Mac. Pinned in `project.yml`, `project.pbxproj`, `Package.resolved`.
 - Proven on the Mac test copy (-paragon-test-vault): real ⇧⌘? press opens the window, Tab goes to Help, Escape closes. Recording flow untouched (diff is limited to AllKeysWindow.swift, ParagonApp.swift comment/shortcut, AllKeys.swift label, texts, pin).
+
+## Build 383 — iPhone Inbox, calmer (docs only; code is in InboxView / PhoneRootView / Theme)
+- Notes part folds (chevron band in the Inbox colour, remembered; open = 3 newest + "Show all N" / "Show fewer"). Bin on a note: tap area >= 44 pt wide, icon only, VoiceOver label "Remove".
+- "Inbox" heading + sync mark share the top line; green "N waiting" band gone (count beside the heading). iPhone sync ring: no word under it on any tab; green < 1 h, yellow older or waiting for iCloud, orange never synced (was grey), red conflicts.
+- Stronger Inbox colour on the Notes band and rows.
+- Docs: VersionHistory (Build 383 entry), HowItWorks (Signs, Notes in the Inbox, iPhone sync paragraph), Guide, Words, Look. NOT done: the How it works picture of the Inbox needs a new picture (day + night).

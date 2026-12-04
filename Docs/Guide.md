@@ -28,7 +28,7 @@ Under the field you also find **Dictate** (speak instead of type), **Scan a list
 
 ### Sorting the Inbox
 
-The newest line is on top (since build 367). Pick a line and four buttons appear: **Today**, **Tomorrow**, **Pick a date** and **File it** (into a project or area). The line you pick shows all its words; on the iPhone and the iPad a long press on any line shows its whole text above its menu (since build 367). Captured notes sit under **Notes**, where **Make task** turns one into a task. When nothing is left, the screen says **Inbox zero**.
+The newest line is on top (since build 367). Pick a line and four buttons appear: **Today**, **Tomorrow**, **Pick a date** and **File it** (into a project or area). The line you pick shows all its words; on the iPhone and the iPad a long press on any line shows its whole text above its menu (since build 367). Captured notes sit under **Notes** (since build 383, on the iPhone: press the green **Notes** band to fold it; open, it shows the 3 newest, with **Show all 12** and **Show fewer**), where **Make task** turns one into a task; the bin only removes the note. The **Inbox** heading, its count and the sync mark share the top line. When nothing is left, the screen says **Inbox zero**.
 
 In the Inbox, **Snooze until…** on a line's menu puts it away until a day (on the iPhone it is also at the end of **File it**), and **Select** lets you pick several lines and file them at once. When every line is snoozed, the Inbox says **All lines are snoozed** and when the first comes back; **Bring back** brings them all back.
 
@@ -236,7 +236,7 @@ What goes across:
 - In **All actions**, the **Mine** box in the row **WHO** (since build 362) shows how many actions are yours, for example **Mine 12** (since build 365). Colours (since build 365): orange means only "needs a look"; plan blocks and the focus timer are copper brown; the morning (**Start** on **Today**) is coral.
 - A project can be shared with another person (since build 361): press **Reminders list:** on its page and choose **Share this list…**. Each task then has **Who does it**, and the name shows in small grey words at the right end of its row. See **Sharing a project** in How it works. Since build 362, the box **Mine** under **WHO** in **All actions** shows only your own tasks (yours by name, or with no name).
 
-Sync runs by itself every few minutes. On the Mac, click the **sync ring** at the foot of the sidebar for **Sync now**, **Show me what would change…** and the last report. On the iPhone, a tap on the sync button at the top right syncs at once; press and hold it for the same choices. The ring is a small clock: green when the last sync is recent, yellow after a while, red after conflicts, grey before any sync. On the Mac, Shift-Command-R also syncs.
+Sync runs by itself every few minutes. On the Mac, click the **sync ring** at the foot of the sidebar for **Sync now**, **Show me what would change…** and the last report. On the iPhone, a tap on the sync button at the top right syncs at once; press and hold it for the same choices. The ring is a small clock: green when the last sync is within the hour, yellow after that or while it waits for iCloud, red after conflicts, and, since build 383 on the iPhone, orange before any sync (on the Mac and iPad, grey). The iPhone ring has no word under it. On the Mac, Shift-Command-R also syncs.
 
 If a task changed on both sides, **Settings › Reminders sync** decides who wins: the note or the reminder.
 

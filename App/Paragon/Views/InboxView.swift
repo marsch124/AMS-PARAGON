@@ -122,6 +122,13 @@ struct InboxTriageView: View {
     /// Build 299: notes captured into the Inbox, listed under the tasks.
     /// Build 367: the newest first, like the tasks above them.
     private var notes: [InboxNotes.Line] { inbox.map { InboxOrder.newestFirst(InboxNotes.lines(in: $0.text)) } ?? [] }
+    /// Build 383: the notes list folds (remembered), and unfolded it shows this many first.
+    @AppStorage("inbox.notesFolded") private var notesFolded = false
+    @State private var showAllNotes = false
+    private static let notesPreview = 3
+    private var visibleNotes: [InboxNotes.Line] {
+        showAllNotes || notes.count <= Self.notesPreview ? notes : Array(notes.prefix(Self.notesPreview))
+    }
     private var selected: TaskRef? { InboxItems.selected(model) }
     private var snoozedCount: Int { InboxItems.snoozedCount(model) }
 
@@ -201,19 +208,48 @@ struct InboxTriageView: View {
                         }
                     }
                     // Build 299: notes captured into the Inbox, under the tasks.
+                    // Build 383 (his Inbox ideas): the notes no longer fill the page — the
+                    // heading folds them away, and unfolded they show the newest three first.
                     if !notes.isEmpty {
                         Section {
-                            ForEach(notes, id: \.self) { line in
-                                InboxNoteRow(line: line,
-                                             makeTask: { changeInbox { InboxNotes.makingTask($0, line: line) } },
-                                             delete: { changeInbox { InboxNotes.removing($0, line: line) } },
-                                             open: { title in model.openWikiLink(title, from: model.vault?.config.inboxFile ?? "Inbox.md") })
+                            if !notesFolded {
+                                ForEach(visibleNotes, id: \.self) { line in
+                                    InboxNoteRow(line: line,
+                                                 makeTask: { changeInbox { InboxNotes.makingTask($0, line: line) } },
+                                                 delete: { changeInbox { InboxNotes.removing($0, line: line) } },
+                                                 open: { title in model.openWikiLink(title, from: model.vault?.config.inboxFile ?? "Inbox.md") })
+                                        .listRowBackground(plainRowFill)
+                                }
+                                if notes.count > Self.notesPreview {
+                                    Button(showAllNotes ? "Show fewer" : "Show all \(notes.count)") {
+                                        showAllNotes.toggle()
+                                    }
+                                    .buttonStyle(.borderless)
+                                    .font(Txt.label.weight(.semibold))
+                                    .foregroundStyle(SidebarSection.inbox.tint.ink)
+                                    .frame(maxWidth: .infinity)
                                     .listRowBackground(plainRowFill)
+                                    .accessibilityIdentifier("inbox.notes.showAll")
+                                }
                             }
                         } header: {
-                            SectionLabel(title: "Notes", count: notes.count, markName: "doc.text",
-                                         tint: SidebarSection.inbox.tint)
-                                .accessibilityIdentifier("inbox.notes")
+                            Button { notesFolded.toggle() } label: {
+                                HStack(spacing: 6) {
+                                    Text("Notes").font(Txt.label.weight(.semibold))
+                                    Text("\(notes.count)").font(Txt.label).monospacedDigit()
+                                    Spacer(minLength: 0)
+                                    Image(systemName: notesFolded ? "chevron.down" : "chevron.up")
+                                        .font(.caption.weight(.semibold))
+                                }
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 10).padding(.vertical, 6)
+                                .background(RoundedRectangle(cornerRadius: 8).fill(SidebarSection.inbox.tint))
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .textCase(nil)
+                            .accessibilityLabel(notesFolded ? "Notes, folded" : "Notes, open")
+                            .accessibilityIdentifier("inbox.notes")
                         }
                     }
                     // Round 350 (pick 30): snoozed lines are out of the list; say so, and
@@ -1019,13 +1055,17 @@ struct InboxNoteRow: View {
                     .controlSize(.small)
                     .accessibilityIdentifier("inbox.note.makeTask")
             }
+            // Build 383: only the bin, no word, but a wide tap area (44 pt) so a thumb hits it.
             Button(action: delete) {
-                MarkImage("trash", size: 14)
+                MarkImage("trash", size: 16)
+                    .frame(width: 44, height: 36)
+                    .contentShape(Rectangle())
             }
-            .accessibilityLabel("Delete")
+            .accessibilityLabel("Remove")
             .buttonStyle(.borderless)
-            .foregroundStyle(.soft)
-            .help("Delete this note")
+            .foregroundStyle(.red)
+            .padding(.trailing, -8)
+            .help("Remove this note")
             .accessibilityIdentifier("inbox.note.delete")
         }
         .accessibilityIdentifier("inbox.note")

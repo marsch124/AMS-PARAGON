@@ -1,6 +1,22 @@
 # Version history
 
-The version is shown as 1.0 (382) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (383) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 383 · 4 December 2026
+
+**The iPhone Inbox is calmer: its Notes part folds, the bin is easier to hit, and the sync mark has no word under it.**
+
+### New (iPhone)
+- **Notes folds.** The **Notes** heading band in the Inbox now has a chevron. Press the band to fold the part away or open it; PARAGON remembers your choice. Before: the whole list of notes was always open. Now: open, it shows the 3 newest notes, and a row under them says **Show all 12** (for 12 notes). **Show all 12** opens the rest, and the row then says **Show fewer**, which goes back to 3. With 3 notes or fewer there is no such row.
+
+### Changed (iPhone)
+- **The bin on a note is easier to hit.** Before: a small bin, about 24 points wide. Now: the tap area is at least 44 points wide. It is still only the icon, with no word. Spoken by VoiceOver, it says **Remove** (before: "Delete"). It still removes the note, and **Undo** is in the message.
+- **The top line.** Before: the **Inbox** heading had its own row, the sync mark sat on a row of its own above it, and a green band said "N waiting". Now: **Inbox** and the sync mark share the top line, and the whole top is moved up by one row. The green "N waiting" band is gone; the count sits right beside the heading ("Inbox 7"). Nothing else on the screen moved.
+- **The sync mark has no word under it, on every iPhone tab.** Before: a small word sat under the ring ("Synced just now", "10:05", "Yesterday", "Not yet"). Now: the ring alone says it, by colour. **Green** ring: synced within the last hour. **Yellow**: the last sync is older than an hour, or it waits for iCloud. **Orange**: never synced. **Red**: the last sync had conflicts. Before, a never-synced ring was grey and empty; now it is orange. Press still syncs, press and hold still has the menu, and the menu shows the sync line in words ("Synced at 10:55"). The Mac and the iPad are unchanged.
+- **Stronger Inbox colour.** The **Notes** heading band and the note rows carry more of the Inbox's leaf green: the band is a deeper green with white words, and each note row has a green tint and a green dot at the left. Before: both were pale.
+
+### Words
+- **How it works** has the Inbox part updated (the fold, the bin, the top line). **Signs in this app** has the chevron on a heading band, and the sync ring's four colours.
 
 ## Build 382 · 3 December 2026
 
