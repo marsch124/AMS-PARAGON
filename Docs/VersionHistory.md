@@ -1,6 +1,22 @@
 # Version history
 
-The version is shown as 1.0 (385) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (386) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 386 · 4 December 2026
+
+**Record a Thought: Swedish works on an iPhone that lacks Apple's Swedish speech model, a recording is never lost, and the recording page moves smoothly.**
+
+### Fixed and changed (iPhone and iPad)
+- **Swedish.** Before: on the iPhone, Apple's speech model did not offer Swedish ("Languages: English ready · Swedish missing" in Settings › Voice), so Swedish could not be recorded. Now: Swedish is recorded with Apple's dictation model instead. **Get ready** fetches it, **Settings › Voice** counts it as ready, and kept sounds in Swedish are written up the same way. English is unchanged. The press log (**What the last presses did**) says "Dictation model: using sv-SE".
+- **A recording is never lost.** Before: the sound was saved to a file while you recorded, but the file was listed only at Stop. If iOS closed PARAGON or it crashed mid-recording, the file was left behind and never found. Now: at the next start PARAGON looks for such files (at least 2 minutes old and at least 2 seconds long), writes up the words and files them like a kept sound. A flash says **A recording from earlier is now in the Inbox**. A file shorter than 2 seconds is thrown away.
+- **Smoother.** Before: the recording page cut in and out. Now: it eases in and out (a fade and a tiny scale). The sorted cards slide in from the top and slide out when you skip one. With **Reduce Motion** on, the movement is left out.
+
+### Not proven yet
+- NOT tried on a real iPhone: the Swedish dictation model, the recovery of an orphaned recording, a press while the phone is locked, and a press while PARAGON is closed.
+- A locked iPhone asks for Face ID before an action that opens an app runs. That is an iOS rule and is expected; it is untested here.
+
+### Words
+- **How it works**, the **Guide** and the spec have the language line and the Record a thought text updated. **Signs in this app** needs nothing.
 
 ## Build 385 · 4 December 2026
 

@@ -107,19 +107,41 @@ extension VoiceRecorder {
     /// model is not here or it took longer than `within` seconds.
     static func words(fromSound url: URL, wanted: Locale, within seconds: Double) async -> String? {
         await VoiceRace.first(within: seconds, otherwise: nil as String?) { @MainActor () async -> String? in
-            guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: wanted) else { return nil }
-            await VoiceRecorder.reserve(locale)
-            let transcriber = SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: [], attributeOptions: [])
+            // Build 386: Swedish on his iPhone has no speech model, only the dictation model.
+            let module: any SpeechModule
+            let texts: () -> AsyncThrowingStream<(text: String, isFinal: Bool), Error>
+            if let locale = await SpeechTranscriber.supportedLocale(equivalentTo: wanted) {
+                await VoiceRecorder.reserve(locale)
+                let transcriber = SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: [], attributeOptions: [])
+                module = transcriber
+                texts = {
+                    AsyncThrowingStream { continuation in
+                        let task = Task {
+                            do {
+                                for try await result in transcriber.results { continuation.yield((String(result.text.characters), true)) }
+                                continuation.finish()
+                            } catch { continuation.finish(throwing: error) }
+                        }
+                        continuation.onTermination = { _ in task.cancel() }
+                    }
+                }
+            } else if let pick = await VoiceRecorder.dictationPick(for: wanted) {
+                await VoiceRecorder.reserve(pick.locale)
+                module = pick.transcriber
+                texts = pick.texts
+            } else {
+                return nil
+            }
             do {
-                if let install = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
+                if let install = try await AssetInventory.assetInstallationRequest(supporting: [module]) {
                     try await install.downloadAndInstall()
                 }
                 let file = try AVAudioFile(forReading: url)
-                let analyzer = SpeechAnalyzer(modules: [transcriber])
+                let analyzer = SpeechAnalyzer(modules: [module])
                 let collect = Task { () -> String in
                     var text = ""
-                    for try await result in transcriber.results {
-                        text += String(result.text.characters)
+                    for try await result in texts() where result.isFinal {
+                        text += result.text
                     }
                     return text
                 }
@@ -140,7 +162,35 @@ extension VoiceRecorder {
     /// recorded (their own time stays in the note). Called with the late summaries.
     @MainActor static var filingKept = false
 
+    /// Build 386, **never lose what was said, even when PARAGON is closed mid-recording:** the
+    /// sound is written to its file as it is heard, but its entry in the list of kept sounds
+    /// is made only at Stop. A recording that iOS ended (or a crash) left a file with no entry.
+    /// Files nobody lists, untouched for 2 minutes, get an entry now, so the words are written
+    /// from them like any other kept sound.
+    static func adoptUnfinishedSounds(except current: URL?) {
+        let fm = FileManager.default
+        guard let files = try? fm.contentsOfDirectory(at: SoundKeeper.folder, includingPropertiesForKeys: [.contentModificationDateKey, .creationDateKey]) else { return }
+        let listed = Set(keptSounds.map(\.file))
+        for url in files where url.pathExtension == "caf" && !listed.contains(url.lastPathComponent) && url.lastPathComponent != current?.lastPathComponent {
+            let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .creationDateKey])
+            let touched = values?.contentModificationDate ?? Date()
+            guard Date().timeIntervalSince(touched) > 120 else { continue }
+            guard let file = try? AVAudioFile(forReading: url), file.length > 0 else {
+                try? fm.removeItem(at: url)
+                continue
+            }
+            let seconds = Double(file.length) / file.processingFormat.sampleRate
+            guard seconds >= 2 else { try? fm.removeItem(at: url); continue }
+            let chosen = UserDefaults.standard.string(forKey: VoiceRecorder.languageKey) ?? ""
+            let started = values?.creationDate ?? touched.addingTimeInterval(-seconds)
+            keepSound(url, recordedAt: started, duration: seconds,
+                      locale: chosen.isEmpty ? Locale.current.identifier : chosen, day: nil)
+            VoiceLog.note("An unfinished recording was found (\(Int(seconds)) s) and will be written up.")
+        }
+    }
+
     func fileKeptSounds() async {
+        if !isRecording && !isWriting { Self.adoptUnfinishedSounds(except: sound?.url) }
         // Build 375 (review): one run at a time, and never during a recording.
         guard !Self.keptSounds.isEmpty, !isRecording, !isWriting, !Self.filingKept else { return }
         Self.filingKept = true

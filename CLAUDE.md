@@ -5953,3 +5953,10 @@ The shared "All keys" window (AMS-Keys package, fixed-keys form `KeysWindow(grou
 ## Build 385 — iPhone Today top line, Inbox no field, Actions folds, tab bar shrinks (docs only)
 - Today: heading left (no count) + sync mark right; centred title + big title gone; keeps its band. Inbox (iPhone): "Capture something..." field row + line gone; new lines from the round + (New with Inbox); iPad/Mac keep the field; empty-Inbox button stays. Actions: project group folds by heading tap (chevron up = open, down = folded, remembered; Open stays). Done + Recent considered, NOT changed. Tab bar shrinks on scroll down (iOS 26+), about 80 pt more list.
 - Docs: VersionHistory (Build 385 entry, header 1.0 (385)), HowItWorks (new paragraph, Signs chevron line, Inbox, All actions, empty screen, phone titles, tab bar), Guide, Look. NOT done: How it works pictures of Today, Inbox and Actions need new pictures (day + night).
+
+## Build 386 — Record a Thought: Swedish via dictation model, orphan recovery, smoother page (docs only)
+- Swedish: Apple's speech model lacks Swedish on his iPhone ("English ready · Swedish missing"); now Swedish uses Apple's dictation model, Get ready fetches it, Settings › Voice counts it ready, kept Swedish sounds written up the same way; English unchanged; press log "Dictation model: using sv-SE".
+- Orphan recovery: file saved during recording but listed only at Stop; at next start files >= 2 min old and >= 2 s long are written up and filed like a kept sound, flash "A recording from earlier is now in the Inbox"; < 2 s thrown away.
+- Smoother: recording page fades + tiny scale in/out; sorted cards slide in from top, out on skip; Reduce Motion respected.
+- NOT proven on a real iPhone: Swedish dictation model, orphan recovery, locked-phone and PARAGON-closed presses; locked iPhone asks Face ID before an app-opening action (iOS rule, untested).
+- Docs: VersionHistory (Build 386 entry, header 1.0 (386)), HowItWorks (new paragraph, Get ready, language line), Guide.

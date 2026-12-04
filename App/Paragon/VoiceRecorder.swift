@@ -404,9 +404,9 @@ final class VoiceRecorder {
 
         results = Task { @MainActor [weak self] in
             do {
-                for try await result in transcriber.results {
+                for try await result in chosen.texts() {
                     guard let self else { return }
-                    let text = String(result.text.characters)
+                    let text = result.text
                     if !self.loggedFirstWords, !text.isEmpty {
                         self.loggedFirstWords = true
                         VoiceLog.note("First words heard.")
@@ -519,6 +519,9 @@ final class VoiceRecorder {
             if let words = await Self.words(fromSound: file, wanted: locale, within: 40), !words.isEmpty {
                 VoiceLog.note("Words written from the kept sound.")
                 said = words
+                // Build 386 (review): the words are in hand; the file must not wait around to be
+                // found later as an unfinished recording and filed a second time.
+                try? FileManager.default.removeItem(at: file)
             } else {
                 Self.keepSound(file, recordedAt: startedAt, duration: duration, locale: locale.identifier,
                                day: intoToday ? day.description : nil)
@@ -908,7 +911,7 @@ final class VoiceRecorder {
     }
 
     /// The speech model for the chosen language, or nil when the phone has none for it.
-    private func chosenTranscriber() async -> SpeechTranscriber? {
+    private func chosenTranscriber() async -> (any SpeechModule)? {
         await chosenTranscriberAndLocale()?.transcriber
     }
 
@@ -945,7 +948,17 @@ final class VoiceRecorder {
         }
     }
 
-    private func chosenTranscriberAndLocale() async -> (transcriber: SpeechTranscriber, locale: Locale)? {
+    /// Build 386: what listens — Apple's speech model, or (for a language the speech model does
+    /// not offer on this phone, as Swedish on his) Apple's older dictation model. Both give
+    /// words and "final or not" through `texts()`.
+    struct SpeechPick {
+        let transcriber: any SpeechModule
+        let locale: Locale
+        let isDictation: Bool
+        let texts: () -> AsyncThrowingStream<(text: String, isFinal: Bool), Error>
+    }
+
+    private func chosenTranscriberAndLocale() async -> SpeechPick? {
         let chosen = UserDefaults.standard.string(forKey: Self.languageKey) ?? ""
         // Build 370: the exact language, then its main model, then en-US — never Apple's
         // "nearest" (English, Sweden came back as English, Singapore). `VoiceWords`, tested.
@@ -974,10 +987,50 @@ final class VoiceRecorder {
             let wanted = chosen.isEmpty ? Locale.current : Locale(identifier: chosen)
             match = await SpeechTranscriber.supportedLocale(equivalentTo: wanted)
         }
-        guard let found = match else { return nil }
+        guard let found = match else {
+            // Build 386: no speech model for this language — try the dictation model.
+            return await Self.dictationPick(for: chosen.isEmpty ? Locale.current : Locale(identifier: chosen))
+        }
         let transcriber = SpeechTranscriber(locale: found, transcriptionOptions: [],
                                             reportingOptions: [.volatileResults], attributeOptions: [])
-        return (transcriber, found)
+        return SpeechPick(transcriber: transcriber, locale: found, isDictation: false) {
+            AsyncThrowingStream { continuation in
+                let task = Task {
+                    do {
+                        for try await result in transcriber.results {
+                            continuation.yield((String(result.text.characters), result.isFinal))
+                        }
+                        continuation.finish()
+                    } catch { continuation.finish(throwing: error) }
+                }
+                continuation.onTermination = { _ in task.cancel() }
+            }
+        }
+    }
+
+    /// Build 386: the dictation model for a language (Swedish on his iPhone: Apple's speech
+    /// model does not offer sv-SE there, but its dictation model does).
+    static func dictationPick(for wanted: Locale) async -> SpeechPick? {
+        guard let found = await DictationTranscriber.supportedLocale(equivalentTo: wanted) else {
+            VoiceLog.note("Dictation model: none for \(wanted.identifier).")
+            return nil
+        }
+        VoiceLog.note("Dictation model: using \(found.identifier) (the speech model does not offer it).")
+        let transcriber = DictationTranscriber(locale: found, contentHints: [], transcriptionOptions: [],
+                                               reportingOptions: [.volatileResults], attributeOptions: [])
+        return SpeechPick(transcriber: transcriber, locale: found, isDictation: true) {
+            AsyncThrowingStream { continuation in
+                let task = Task {
+                    do {
+                        for try await result in transcriber.results {
+                            continuation.yield((String(result.text.characters), result.isFinal))
+                        }
+                        continuation.finish()
+                    } catch { continuation.finish(throwing: error) }
+                }
+                continuation.onTermination = { _ in task.cancel() }
+            }
+        }
     }
 
     /// What Settings › Voice shows: is the microphone allowed, and is the speech model here.
@@ -1024,7 +1077,8 @@ final class VoiceRecorder {
             found.model = "Could not be checked: \(error.localizedDescription)"
         }
         // Build 373: both languages he speaks, and the calendar for meetings.
-        let installed = await SpeechTranscriber.installedLocales.map { $0.language.languageCode?.identifier ?? "" }
+        let installed = (await SpeechTranscriber.installedLocales + DictationTranscriber.installedLocales)
+            .map { $0.language.languageCode?.identifier ?? "" }
         let english = installed.contains("en"), swedish = installed.contains("sv")
         found.languages = "English \(english ? "ready" : "missing") · Swedish \(swedish ? "ready" : "missing")"
         found.languagesOK = english && swedish
@@ -1069,13 +1123,19 @@ final class VoiceRecorder {
             // names what is still missing instead of saying "Ready".
             var missing: [String] = []
             for (id, name) in [("en-US", "English"), ("sv-SE", "Swedish")] {
-                guard let supported = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: id)) else {
+                // Build 386: a language the speech model does not offer is fetched as the
+                // dictation model (Swedish on his iPhone).
+                let speech = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: id))
+                let dictation = speech == nil ? await DictationTranscriber.supportedLocale(equivalentTo: Locale(identifier: id)) : nil
+                guard let supported = speech ?? dictation else {
                     VoiceLog.note("Get ready: \(name) is not offered by Apple on this device.")
                     missing.append("\(name) (not offered)")
                     continue
                 }
                 await Self.reserve(supported, keeping: chosen.locale)
-                let other = SpeechTranscriber(locale: supported, transcriptionOptions: [], reportingOptions: [], attributeOptions: [])
+                let other: any SpeechModule = speech != nil
+                    ? SpeechTranscriber(locale: supported, transcriptionOptions: [], reportingOptions: [], attributeOptions: [])
+                    : DictationTranscriber(locale: supported, contentHints: [], transcriptionOptions: [], reportingOptions: [], attributeOptions: [])
                 do {
                     if let install = try await AssetInventory.assetInstallationRequest(supporting: [other]) {
                         VoiceLog.note("Get ready: fetching \(supported.identifier).")
@@ -1086,7 +1146,8 @@ final class VoiceRecorder {
                     missing.append("\(name) (\(error.localizedDescription))")
                     continue
                 }
-                let here = await SpeechTranscriber.installedLocales.contains { $0.language.languageCode == supported.language.languageCode }
+                let here = (await SpeechTranscriber.installedLocales + DictationTranscriber.installedLocales)
+                    .contains { $0.language.languageCode == supported.language.languageCode }
                 VoiceLog.note("Get ready: \(name) \(here ? "is on this device" : "is still not on this device").")
                 if !here { missing.append(name) }
             }

@@ -218,11 +218,15 @@ struct VoiceLivePageLayer: View {
     @EnvironmentObject private var model: AppModel
 
     var body: some View {
-        if center.isUp {
-            VoiceLivePageView(center: center)
-                .environmentObject(model)
-                .transition(.opacity)
+        // Build 386 (smoother): the page eases in and out instead of cutting.
+        ZStack {
+            if center.isUp {
+                VoiceLivePageView(center: center)
+                    .environmentObject(model)
+                    .transition(.opacity.combined(with: .scale(scale: 0.98)))
+            }
         }
+        .animation(Motion.arrive, value: center.isUp)
     }
 }
 
@@ -476,6 +480,7 @@ struct VoiceLivePageView: View {
                             .accessibilityIdentifier("voiceLive.items")
                         ForEach(center.items) { item in
                             itemCard(item, intoToday: filed.toToday)
+                                .transition(.opacity.combined(with: .move(edge: .top)))
                         }
                     } else if !filed.tasks.isEmpty {
                         part(VoiceLivePage.tasksHeading(filed.tasks.count))
