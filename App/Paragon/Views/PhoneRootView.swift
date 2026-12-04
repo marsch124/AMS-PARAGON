@@ -243,11 +243,11 @@ struct PhoneInboxTitle: View {
         let waiting = model.count(for: .inbox)
         HStack(spacing: 8) {
             Text("Inbox")
-                .font(.title2.weight(.bold))
+                .font(Txt.sectionTitle)
                 .foregroundStyle(SidebarSection.inbox.tint.ink)
             if waiting > 0 {
                 Text("\(waiting)")
-                    .font(.caption.weight(.semibold))
+                    .font(Txt.pill)
                     .monospacedDigit()
                     .foregroundStyle(.white)
                     .padding(.horizontal, 7).padding(.vertical, 2)

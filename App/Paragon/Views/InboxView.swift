@@ -238,8 +238,7 @@ struct InboxTriageView: View {
                                     Text("Notes").font(Txt.label.weight(.semibold))
                                     Text("\(notes.count)").font(Txt.label).monospacedDigit()
                                     Spacer(minLength: 0)
-                                    Image(systemName: notesFolded ? "chevron.down" : "chevron.up")
-                                        .font(.caption.weight(.semibold))
+                                    MarkImage(notesFolded ? "chevron.down" : "chevron.up", size: 12)
                                 }
                                 .foregroundStyle(.white)
                                 .padding(.horizontal, 10).padding(.vertical, 6)
