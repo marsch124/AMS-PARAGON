@@ -726,7 +726,7 @@ struct SidebarView: View {
             .background(.bar)
         }
         #if os(macOS)
-        .navigationSplitViewColumnWidth(min: 180, ideal: 200)
+        .navigationSplitViewColumnWidth(min: 190, ideal: 215)
         #endif
     }
 
@@ -773,7 +773,7 @@ struct SidebarView: View {
         let chosen = model.section == section
         let count = model.count(for: section)
         let panel = groupTint(group)
-        return HStack(spacing: 8) {
+        return HStack(spacing: 6) {
             // Build 387: a soft tile of the part's colour behind the icon.
             ZStack {
                 RoundedRectangle(cornerRadius: 6)
@@ -781,8 +781,9 @@ struct SidebarView: View {
                 MarkImage(section.markName)
                     .rowTint(chosen ? Color.white : section.tint)
             }
-            .frame(width: 22, height: 22)
+            .frame(width: 20, height: 20)
             Text(section.title)
+                .lineLimit(1)
                 .foregroundStyle(chosen ? Color.white : Color.primary)
                 .fontWeight(chosen ? .medium : .regular)
             Spacer(minLength: 4)
@@ -791,7 +792,7 @@ struct SidebarView: View {
                 Text("\(count)")
                     .font(Txt.listSecond.monospacedDigit())
                     .foregroundStyle(chosen ? Color.white : section.tint)
-                    .padding(.horizontal, 7)
+                    .padding(.horizontal, 5)
                     .padding(.vertical, 1)
                     .background(Capsule().fill(chosen ? Color.white.opacity(0.25) : section.tint.opacity(0.16)))
             }

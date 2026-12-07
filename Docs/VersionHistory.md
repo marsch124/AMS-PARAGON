@@ -1,6 +1,16 @@
 # Version history
 
-The version is shown as 1.0 (387) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (388) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 388 · 7 December 2026
+
+**The coloured sidebar no longer cuts "Weekly review" short.**
+
+### Fixed (Mac and iPad)
+- **Before (build 387):** with the new tiles and count pills, "Weekly review" showed as "Weekly revi…" at the usual sidebar width (seen on the real Mac). **Now:** tile 20 points (was 22), gap 6 (was 8), pill padding 5 (was 7), and the sidebar is 215 points wide to begin with (was 200) and 190 at least (was 180). The words stay on one line.
+
+### Not proven yet
+- NOT seen at night, and not seen on an iPad.
 
 ## Build 387 · 7 December 2026
 
