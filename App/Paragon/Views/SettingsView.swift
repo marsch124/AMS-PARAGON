@@ -119,6 +119,7 @@ struct SettingsView: View {
                 #if os(macOS)
                 // Build 303: the sync ring in the menu bar.
                 Toggle("Show the sync ring in the menu bar", isOn: $showSyncMenuBarItem)
+                    .onChange(of: showSyncMenuBarItem) { _, _ in MenuBarNames.applySoon() }
                 #endif
                 Button {
                     Task { await model.syncNow() }
@@ -353,6 +354,7 @@ struct SettingsView: View {
             Section("Quick capture") {
                 #if os(macOS)
                 Toggle("Show capture panel in the menu bar", isOn: $showMenuBarItem)
+                    .onChange(of: showMenuBarItem) { _, _ in MenuBarNames.applySoon() }
                 // Round 8 (build 315): one key that opens quick capture from any app.
                 CaptureKeyRow()
                 #endif

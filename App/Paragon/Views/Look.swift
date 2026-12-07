@@ -257,7 +257,9 @@ extension Theme {
     /// **PARAGON coral** (build 387, his pick of 7 Dec 2026): the signature colour of the app
     /// itself, not of any part. Used for PARAGON's own two Mac menu bar icons, the start screen
     /// and a few quiet "it is done" moments. It is not a part's tint and it is not "Look at this".
-    static let signature = Color(day: 0xF2523F, night: 0xFF7A6E)
+    /// Build 389: a touch pinker (was #F2523F / #FF7A6E), so it cannot be taken for the
+    /// morning coral of Start the day (#C8553D / #F08A74).
+    static let signature = Color(day: 0xF24A58, night: 0xFF7684)
 
     /// Note text stops here and sits centred; the extra space on a wide window is calm margin.
     static let readingWidth: CGFloat = 680

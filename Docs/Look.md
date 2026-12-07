@@ -73,7 +73,7 @@ Every part has one colour. It is the same everywhere the part shows: the icon in
 | Weekly review, Done | teal | #1E7F84 | #5FC2C7 |
 | Blocks in Plan and the focus timer | copper brown (since build 365; before orange #C05E0C / #F2A45C) | #8E4B2A | #E0946A |
 | Start (picking on Today), the Start the day colours | morning coral (since build 365; before orange #D4640A / #FFA23A) | #C8553D | #F08A74 |
-| PARAGON itself (`Theme.signature`, since build 387): the two Mac menu bar icons, the start screen's name rule and weekday line, the empty Inbox's tray mark, the Version line in Settings › About | PARAGON coral | #F2523F | #FF7A6E (the menu bar pictures use #FF5A4F, as a picture cannot follow day and night) |
+| PARAGON itself (`Theme.signature`, since build 387): the two Mac menu bar icons, the start screen's name rule and weekday line, the empty Inbox's tray mark, the Version line in Settings › About | PARAGON coral | #F24A58 (builds 387–388: #F2523F) | #FF7684 (builds 387–388: #FF7A6E; the menu bar pictures use #FF5663 (builds 387–388: #FF5A4F), as a picture cannot follow day and night) |
 | Close the day | dark lilac | #6E3A86 | #C79AE0 |
 | The now-line | slate blue | #4B7F9E | #8FC0DC |
 | Look at this (`Theme.attention`) | orange | #D4640A | #FFA23A |

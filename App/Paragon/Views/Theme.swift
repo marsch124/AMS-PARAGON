@@ -413,8 +413,8 @@ struct MenuBarSyncLabel: View {
     /// back, so a redraw with nothing changed changes nothing.
     @MainActor private static var pictures: [String: NSImage] = [:]
 
-    /// PARAGON coral as one fixed colour for menu bar pictures (#FF5A4F).
-    static let coral = Color(red: 1.0, green: 0x5A / 255, blue: 0x4F / 255)
+    /// PARAGON coral as one fixed colour for menu bar pictures (#FF5663; #FF5A4F in 387–388).
+    static let coral = Color(red: 1.0, green: 0x56 / 255, blue: 0x63 / 255)
 
     /// The quick-capture tray, drawn once in coral (build 387).
     @MainActor private static var trayPicture: NSImage?

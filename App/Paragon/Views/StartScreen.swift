@@ -16,8 +16,8 @@ struct StartScreen: View {
 
     /// The icon's flat ground, #262D32.
     static let slate = Color(red: 38 / 255, green: 45 / 255, blue: 50 / 255)
-    /// PARAGON coral, the night shade (#FF7A6E), on the always-dark ground.
-    private static let coral = Color(red: 1.0, green: 0x7A / 255, blue: 0x6E / 255)
+    /// PARAGON coral, the night shade (#FF7684; #FF7A6E in 387–388), on the always-dark ground.
+    private static let coral = Color(red: 1.0, green: 0x76 / 255, blue: 0x84 / 255)
     private static let quiet = Color(red: 190 / 255, green: 198 / 255, blue: 204 / 255)
 
     /// Only once the notes are open: before that the numbers would be two wrong zeros.

@@ -1,6 +1,19 @@
 # Version history
 
-The version is shown as 1.0 (388) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (389) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 389 · 7 December 2026
+
+**PARAGON's two Mac menu bar icons can be told apart by AMS Tidy Bar, and PARAGON coral is a touch pinker.**
+
+### Changed
+- **PARAGON coral, a new shade.** Before (builds 387–388): #F2523F by day, #FF7A6E at night, #FF5A4F in the menu bar. It sat close to the morning coral of **Start** (#C8553D by day, #F08A74 at night). Now: #F24A58 by day, #FF7684 at night, #FF5663 in the menu bar. It is still coral, a touch pinker and brighter, so the two cannot be mixed up. The morning coral is unchanged.
+
+### New (Mac)
+- **Hidden names for the two menu bar icons.** Before: macOS knew both only as "Item-0" and "Item-1", the same names many other apps' icons have, so AMS Tidy Bar could not say which icon was PARAGON's. Now: the tray is "paragonCapture" and the ring is "paragonSync". **Nothing of this shows in the menu bar**: no word is drawn, both icons stay about 20 points wide. The place each icon had is kept.
+
+### Not proven yet
+- Seen on a test copy: both names are given, each to the right icon. NOT seen: that your real icons keep their place after the update, and Tidy Bar listing them (Tidy Bar itself is not changed in this build).
 
 ## Build 388 · 7 December 2026
 

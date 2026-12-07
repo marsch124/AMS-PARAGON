@@ -494,5 +494,53 @@ final class ReminderAppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
         EveningReminder.shared.start()
     }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        // Build 389: the two menu bar icons get their hidden names once they exist.
+        MenuBarNames.applySoon()
+    }
+}
+
+/// **Build 389: hidden names for PARAGON's two menu bar icons** ("paragonCapture" and
+/// "paragonSync"). Nothing of this is ever drawn: it is the name macOS files the icon's place
+/// under. SwiftUI's `MenuBarExtra` gives none, so both were "Item-0" and "Item-1", the same
+/// names other apps' icons have, and AMS Tidy Bar could not tell them apart.
+///
+/// The icon's saved place is copied to the new name first, so neither icon moves. If macOS
+/// ever stops handing out the item this way, nothing happens and the old names stay.
+enum MenuBarNames {
+    static let capture = "paragonCapture"
+    static let sync = "paragonSync"
+
+    @MainActor static func applySoon() {
+        for delay in [1.0, 5.0] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { apply() }
+        }
+    }
+
+    @MainActor static func apply() {
+        let ask = NSSelectorFromString("statusItem")
+        var taken: Set<String> = []
+        var unnamed: [NSStatusItem] = []
+        for window in NSApp.windows where window.className.contains("StatusBarWindow") && window.responds(to: ask) {
+            guard let item = window.value(forKey: "statusItem") as? NSStatusItem else { continue }
+            let name = item.autosaveName ?? ""
+            if name == capture || name == sync { taken.insert(name) } else if name.hasPrefix("Item-") { unnamed.append(item) }
+        }
+        let places = UserDefaults.standard
+        let key = "NSStatusItem Preferred Position "
+        for item in unnamed {
+            // The sync ring opens a menu; the capture tray opens a small window.
+            var new = item.menu != nil ? sync : capture
+            if taken.contains(new) { new = new == sync ? capture : sync }
+            guard !taken.contains(new) else { continue }
+            taken.insert(new)
+            if places.object(forKey: key + new) == nil, let old = item.autosaveName,
+               let place = places.object(forKey: key + old) {
+                places.set(place, forKey: key + new)
+            }
+            item.autosaveName = new
+        }
+    }
 }
 #endif
