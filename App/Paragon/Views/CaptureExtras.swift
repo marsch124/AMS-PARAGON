@@ -38,12 +38,18 @@ struct DictateChip: View {
     /// Counts up when the capture is saved: dictation stops, or it would put its words back
     /// into the field just emptied.
     let stopWhen: Int
+    /// Build 390: start listening as soon as the button appears (the capture key's panel).
+    let startAtOnce: Bool
     @StateObject private var dictation = CaptureDictation()
+    /// What dictation last put in the field. Anything else there means he typed: listening
+    /// stops, so his typing is not written over by the next spoken word.
+    @State private var written: String?
 
     /// Written out: the private state would make the generated initializer private.
-    init(text: Binding<String>, stopWhen: Int) {
+    init(text: Binding<String>, stopWhen: Int, startAtOnce: Bool = false) {
         self._text = text
         self.stopWhen = stopWhen
+        self.startAtOnce = startAtOnce
     }
 
     var body: some View {
@@ -66,14 +72,24 @@ struct DictateChip: View {
             }
         }
         .onChange(of: stopWhen) { _, _ in dictation.stop() }
+        .onChange(of: text) { _, now in
+            if dictation.isListening, let written, now != written { dictation.stop() }
+        }
+        .onAppear { if startAtOnce && !dictation.isListening { press() } }
         .onDisappear { dictation.stop() }
     }
 
     private func press() {
         let base = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let start: String = base.isEmpty ? "" : base + " "
+        written = text
         dictation.toggle { words in
-            text = start + words
+            // Typed while it was still getting ready (the first permission questions): keep
+            // the typing, stop listening.
+            if let w = written, text != w { dictation.stop(); return }
+            let next = start + words
+            written = next
+            text = next
         }
     }
 }

@@ -72,13 +72,15 @@ final class CaptureKey {
         guard let model else { return }
         let panel = self.panel ?? CapturePanel()
         self.panel = panel
-        // A fresh screen each time, so the field is empty and has the cursor.
+        // A fresh screen each time, so the field is empty and has the cursor — and (build 390)
+        // already listening, so one key press is enough to dictate into PARAGON from any app.
         // Once the words are saved it shows "Saved" for a moment and goes away by itself —
         // unless he opened it again or went on typing meanwhile: then it stays.
         let screen = QuickCaptureView(compact: true,
                                       onSaved: { [weak self] in self?.closeSoon() },
                                       onCancel: { [weak self] in self?.close() },
-                                      onTyped: { [weak self] in self?.generation += 1 })
+                                      onTyped: { [weak self] in self?.generation += 1 },
+                                      listenAtOnce: true)
         panel.contentView = NSHostingView(rootView: screen.environmentObject(model))
         panel.setContentSize(panel.contentView?.fittingSize ?? NSSize(width: 380, height: 260))
         panel.center()
@@ -122,5 +124,12 @@ final class CapturePanel: NSPanel {
 
     /// Escape closes it.
     override func cancelOperation(_ sender: Any?) { close() }
+
+    /// Build 390: closing also takes the capture screen away, so its dictation stops
+    /// (`onDisappear`) and the microphone is never left on behind a hidden panel.
+    override func close() {
+        super.close()
+        contentView = nil
+    }
 }
 #endif

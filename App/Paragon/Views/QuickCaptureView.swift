@@ -39,6 +39,9 @@ struct QuickCaptureView: View {
     var onCancel: (() -> Void)? = nil
     /// Review round 8: called when words are typed, so the panel does not close under them.
     var onTyped: (() -> Void)? = nil
+    /// Build 390: the capture key's panel starts dictating at once, so one key press is
+    /// enough to speak into PARAGON from any app. Everywhere else Dictate waits for a press.
+    var listenAtOnce = false
 
     @State private var text = ""
     @State private var target: CaptureTarget = .inbox
@@ -345,7 +348,7 @@ struct QuickCaptureView: View {
             AddChip(title: "!") { insert("!") }
             AddChip(title: "!!") { insert("!!") }
             CaptureTagsChip(model: model, tags: tagChoice)
-            DictateChip(text: $text, stopWhen: savedCount)
+            DictateChip(text: $text, stopWhen: savedCount, startAtOnce: listenAtOnce)
             ScanListChip { lines in commit(lines) }
         }
         .lineLimit(1)

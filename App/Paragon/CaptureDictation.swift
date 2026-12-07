@@ -23,14 +23,30 @@ final class CaptureDictation: ObservableObject {
 
     /// Press once to start, again to stop.
     func toggle(onText: @escaping (String) -> Void) {
-        if isListening {
+        if isListening || isStarting {
             stop()
         } else {
-            Task { @MainActor in await self.start(onText: onText) }
+            isStarting = true
+            Task { @MainActor in
+                await self.start(onText: onText)
+                // Stopped while it was still getting ready (`stop` clears `isStarting`):
+                // let go of what was started.
+                if !self.isStarting { self.stop() }
+                self.isStarting = false
+            }
         }
     }
 
+    /// Build 390: between the press and the microphone running (the permission questions),
+    /// so a second press stops it instead of starting a second listening.
+    private var isStarting = false
+
+    /// Build 390: the capture key's panel takes its screen away on close; whatever is still
+    /// listening is let go of with it.
+    isolated deinit { stop() }
+
     func stop() {
+        isStarting = false
         round += 1
         engine?.stop()
         engine?.inputNode.removeTap(onBus: 0)

@@ -19,7 +19,7 @@ When PARAGON opens, a calm start screen shows the day and what is waiting. Tap i
 Capture is for getting something down in seconds without deciding where it belongs. It lands in the **Inbox**, to be sorted later.
 
 - **iPhone:** the round **+** button at the bottom right of Today, Actions and Inbox. It opens the **New** page already set to **Inbox**. Since build 385 the Inbox on the iPhone has no capture field of its own; this button is how a new line gets in. The iPad and the Mac keep the field.
-- **Mac:** Shift-Command-N, or **Inbox** in **New** (Command-N). A capture panel also sits in the menu bar, behind a small coral tray icon with no words (since build 387; before, it had the words "PARAGON quick capture" beside it). Under **Settings › Quick capture** you can choose a key that opens a small capture panel over any app. It is off until you choose one.
+- **Mac:** Shift-Command-N, or **Inbox** in **New** (Command-N). A capture panel also sits in the menu bar, behind a small coral tray icon with no words (since build 387; before, it had the words "PARAGON quick capture" beside it). Under **Settings › Quick capture** you can choose a key that opens a small capture panel over any app. It is off until you choose one. The key also starts dictating at once (since build 390).
 - **Siri** ("Add to PARAGON") and **Share** are in section 12.
 
 Under the capture field, small dashed chips show what PARAGON understood: a date, a priority, a tag. No chip means that part was not understood. You also choose where it goes (Inbox, today's note or a project) and whether it is a task or a note.

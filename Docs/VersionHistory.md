@@ -1,6 +1,18 @@
 # Version history
 
-The version is shown as 1.0 (389) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (390) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 390 · 7 December 2026
+
+**The capture key from any app now starts dictating at once (Mac).**
+
+### Changed (Mac)
+- **Dictate starts by itself with the capture key.** Before (builds 315–389): the key opened the small capture panel, and to dictate you had to click **Dictate** (the microphone). Now: the key opens the panel and starts dictating at once. **Dictate** is already on (it reads **Stop**, filled) and your words appear in the field as you speak. Return (Save) saves, **Stop** ends listening, Escape or the key again closes without saving. If you start typing while it listens, listening stops by itself, so your typing is not overwritten.
+- **Only the key does this.** Opening quick capture from the menu bar tray, with Shift-Command-N, or on iPhone and iPad is unchanged: **Dictate** stays off until you press it.
+- **Same as before.** The language is the one in **Settings › Voice**, recognition stays on the device, and if microphone or speech permission is missing the red line under **Dictate** says so.
+
+### Not proven yet
+- NOT seen: a real ⌃⌥Space press with a real voice on your Mac.
 
 ## Build 389 · 7 December 2026
 
