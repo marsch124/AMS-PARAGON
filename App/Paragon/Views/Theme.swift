@@ -395,12 +395,14 @@ struct MenuBarSyncLabel: View {
                                      conflicts: conflicts, now: now)
             let fill = SyncRing.fill(syncing: syncing, waiting: waiting, finishedAt: finishedAt,
                                      conflicts: conflicts, now: now)
-            let word = model.isRestoring ? "Restoring" : SyncRing.word(syncing: syncing, waiting: waiting, finishedAt: finishedAt,
-                                     conflicts: conflicts, now: now)
-            // Build 304: the number of tasks due today, right beside the ring (none when 0).
-            let due = model.index.openTasks(dueOn: DateOnly(now)).count
+            // Build 387: no words beside the ring any more (his word, 7 Dec 2026: the time and
+            // the count made the icon 124 wide and pushed the other icons off the bar). The
+            // words stay in the menu and in the accessibility label.
             Image(nsImage: Self.picture(fill: fill, mood: mood))
-            Text(SyncRing.menuBarTitle(dueToday: due, word: word))
+                .accessibilityLabel("PARAGON sync")
+                .accessibilityValue(model.isRestoring ? "Restoring"
+                    : SyncRing.word(syncing: syncing, waiting: waiting, finishedAt: finishedAt,
+                                    conflicts: conflicts, now: now))
         }
         .onReceive(minute) { now = $0 }
     }
@@ -410,6 +412,23 @@ struct MenuBarSyncLabel: View {
     /// appeared. Each picture is now made once per mood and fill step and the SAME one is handed
     /// back, so a redraw with nothing changed changes nothing.
     @MainActor private static var pictures: [String: NSImage] = [:]
+
+    /// PARAGON coral as one fixed colour for menu bar pictures (#FF5A4F).
+    static let coral = Color(red: 1.0, green: 0x5A / 255, blue: 0x4F / 255)
+
+    /// The quick-capture tray, drawn once in coral (build 387).
+    @MainActor private static var trayPicture: NSImage?
+    @MainActor
+    static func tray() -> NSImage {
+        if let made = trayPicture { return made }
+        let renderer = ImageRenderer(content: MarkImage("tray.and.arrow.down", size: 16)
+            .foregroundStyle(coral).padding(1))
+        renderer.scale = 2
+        let image = renderer.nsImage ?? NSImage()
+        image.isTemplate = false
+        trayPicture = image
+        return image
+    }
 
     @MainActor
     static func picture(fill: Double, mood: SyncRing.Mood) -> NSImage {
@@ -423,13 +442,10 @@ struct MenuBarSyncLabel: View {
 
     @MainActor
     private static func makePicture(fill: Double, mood: SyncRing.Mood) -> NSImage {
-        let tint: Color
-        switch mood {
-        case .none: tint = .gray
-        case .fresh: tint = .green
-        case .aging: tint = .yellow
-        case .problem: tint = .red
-        }
+        // Build 387: PARAGON coral for every mood; the ring's fill says how long ago. Only a
+        // sync with conflicts turns it red. (A picture cannot follow day and night, so this is
+        // one coral that reads on both bars.)
+        let tint: Color = mood == .problem ? .red : Self.coral
         let renderer = ImageRenderer(content: SyncRingGlyph(fill: fill, tint: tint, ring: 16)
             .padding(1))
         renderer.scale = 2

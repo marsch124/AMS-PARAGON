@@ -184,7 +184,8 @@ struct InboxTriageView: View {
                 EmptyStateView(title: "Inbox zero",
                                markName: "tray",
                                message: inboxZeroMessage,
-                               tint: SidebarSection.inbox.tint,
+                               // Build 387: Inbox zero is PARAGON's own "all clear", in coral.
+                               tint: Theme.signature,
                                actionTitle: "Capture something\u{2026}",
                                action: { model.activeSheet = .quickCapture },
                                actionIdentifier: "inbox.empty.capture")

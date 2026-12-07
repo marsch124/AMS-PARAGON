@@ -635,10 +635,10 @@ struct SidebarView: View {
                         ForEach(group.rows, id: \.self) { key in
                             if let section = SidebarSection.all.first(where: { $0.key == key }) {
                                 if section == .inbox {
-                                    row(section)
+                                    row(section, group: group.name)
                                         .acceptsTaskDrop { ref in model.moveTask(ref, to: model.vault?.config.inboxFile ?? "Inbox.md") }
                                 } else {
-                                    row(section)
+                                    row(section, group: group.name)
                                 }
                             }
                         }
@@ -648,10 +648,10 @@ struct SidebarView: View {
                         // the Search page is open the row is there, as the chosen one —
                         // before, the sidebar then showed no chosen row at all. It goes
                         // again when another row is chosen.
-                        if group.name == "Look back", model.section == .search { row(.search) }
+                        if group.name == "Look back", model.section == .search { row(.search, group: group.name) }
                         #else
                         // The iPad has no such field, so its row stays.
-                        if group.name == "Look back" { row(.search) }
+                        if group.name == "Look back" { row(.search, group: group.name) }
                         #endif
                     }
                 } header: {
@@ -660,7 +660,7 @@ struct SidebarView: View {
             }
             if model.workRevealed {
                 Section {
-                    row(.work)
+                    row(.work, group: "Tools")
                 }
             }
             #if !os(macOS)
@@ -738,8 +738,11 @@ struct SidebarView: View {
         return HStack(spacing: 6) {
             MarkImage(isFolded ? "chevron.right" : "chevron.down", text: .footnote)
             Text(group.name)
+                .fontWeight(.medium)
             Spacer(minLength: 0)
         }
+        // Build 387: the heading in its group's colour.
+        .foregroundStyle(groupTint(group.name))
         .contentShape(Rectangle())
         .onLongPressGesture(minimumDuration: 1.2) {
             if group.name == "Goals and PARA" { model.revealWork() }
@@ -752,23 +755,65 @@ struct SidebarView: View {
         .accessibilityIdentifier("sidebar.fold.\(group.name)")
     }
 
-    private func row(_ section: SidebarSection) -> some View {
+    /// Build 387 (his pick C): each group has a colour of its own, used for its heading, a very
+    /// soft panel behind its rows and the pills of its counts. "Do" is PARAGON coral; the other
+    /// groups borrow the colour of their main part.
+    private func groupTint(_ name: String) -> Color {
+        func part(_ key: String) -> Color { SidebarSection.all.first(where: { $0.key == key })?.tint ?? Theme.soft }
+        switch name {
+        case "Do": return Theme.signature
+        case "Goals and PARA": return part("Goals")
+        case "Look back": return part("Weekly review")
+        default: return Theme.soft
+        }
+    }
+
+    private func row(_ section: SidebarSection, group: String) -> some View {
         // Build 282: the chosen row is filled in its part's colour, with white words.
         let chosen = model.section == section
         let count = model.count(for: section)
-        return Label {
+        let panel = groupTint(group)
+        return HStack(spacing: 8) {
+            // Build 387: a soft tile of the part's colour behind the icon.
+            ZStack {
+                RoundedRectangle(cornerRadius: 6)
+                    .fill(chosen ? Color.white.opacity(0.25) : section.tint.opacity(0.16))
+                MarkImage(section.markName)
+                    .rowTint(chosen ? Color.white : section.tint)
+            }
+            .frame(width: 22, height: 22)
             Text(section.title)
                 .foregroundStyle(chosen ? Color.white : Color.primary)
-        } icon: {
-            MarkImage(section.markName)
-                .rowTint(chosen ? Color.white : section.tint)
+                .fontWeight(chosen ? .medium : .regular)
+            Spacer(minLength: 4)
+            // Build 387: the count in a pill of the part's colour (white on the chosen row).
+            if count > 0 {
+                Text("\(count)")
+                    .font(Txt.listSecond.monospacedDigit())
+                    .foregroundStyle(chosen ? Color.white : section.tint)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 1)
+                    .background(Capsule().fill(chosen ? Color.white.opacity(0.25) : section.tint.opacity(0.16)))
+            }
         }
-        // Build 310: on the chosen row the count is white, like the words beside it.
-        .badge(count > 0 ? Text("\(count)").foregroundStyle(chosen ? Color.white : Theme.soft) : nil)
         .tag(section)
         // Build 310: the fill is the deep day shade by day and by night. At night it was the
         // bright night shade, and the white words on it could not be read (2.2 to 1).
-        .listRowBackground(chosen ? RoundedRectangle(cornerRadius: 6).fill(section.tint.deep).padding(.horizontal, 8) : nil)
+        // Build 387: a short white strip at the left edge of the chosen row; the other rows
+        // lie on their group's very soft panel.
+        .listRowBackground(
+            Group {
+                if chosen {
+                    ZStack(alignment: .leading) {
+                        RoundedRectangle(cornerRadius: 6).fill(section.tint.deep)
+                        Capsule().fill(Color.white.opacity(0.9)).frame(width: 3, height: 16).padding(.leading, 3)
+                    }
+                } else {
+                    RoundedRectangle(cornerRadius: 6).fill(panel.opacity(0.07))
+                }
+            }
+            .padding(.horizontal, 8)
+        )
         // "sidebar.Inbox", "sidebar.Projects" and so on: what the Mac screen tests click
         // (build 195). Accessibility only; nothing here takes the row's click (builds 71-74).
         .accessibilityIdentifier("sidebar.\(section.key)")

@@ -254,6 +254,10 @@ extension Theme {
     static let line = Color(day: 0xE2E6EB, night: 0x2E333A)
     /// "Look at this" — orange, never red (build 182's rule).
     static let attention = Color(day: 0xD4640A, night: 0xFFA23A)
+    /// **PARAGON coral** (build 387, his pick of 7 Dec 2026): the signature colour of the app
+    /// itself, not of any part. Used for PARAGON's own two Mac menu bar icons, the start screen
+    /// and a few quiet "it is done" moments. It is not a part's tint and it is not "Look at this".
+    static let signature = Color(day: 0xF2523F, night: 0xFF7A6E)
 
     /// Note text stops here and sits centred; the extra space on a wide window is calm margin.
     static let readingWidth: CGFloat = 680

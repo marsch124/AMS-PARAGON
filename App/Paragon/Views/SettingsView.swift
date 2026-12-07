@@ -428,8 +428,11 @@ struct SettingsView: View {
 
             Section("About") {
                 // Build 315 (features-06): the version is here too, on every device.
-                LabeledContent("Version", value: AppVersion.text)
-                    .accessibilityIdentifier("settings.about.version")
+                LabeledContent("Version") {
+                    // Build 387: the version line is PARAGON speaking about itself, in coral.
+                    Text(AppVersion.text).foregroundStyle(Theme.signature)
+                }
+                .accessibilityIdentifier("settings.about.version")
                 // Round 9 (build 316): the technical lines sit behind **Details**, closed to
                 // begin with. Nothing was removed; the id is on one line and can be copied.
                 // Round 9, the designer's list: a fold of the app's own, so what is inside

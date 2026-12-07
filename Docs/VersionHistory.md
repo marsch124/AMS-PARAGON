@@ -1,6 +1,32 @@
 # Version history
 
-The version is shown as 1.0 (386) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (387) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 387 · 7 December 2026
+
+**PARAGON's two Mac menu bar icons lost their words, PARAGON has its own colour (coral), and the sidebar has much more colour.**
+
+### Changed (Mac)
+- **Menu bar.** Before: the quick-capture tray showed "PARAGON quick capture" beside it (181 points wide) and the sync ring showed its time and the number of tasks due today, for example "3 · 11:20" (124 points wide). Together they pushed your other icons out of the bar. Now: each is the icon alone, about 20 points wide (together about 40 points, before about 305). The words are still in the ring's right-click menu and in the VoiceOver label.
+- **The ring's colour.** Before: green under an hour, yellow after that, grey before any sync. Now: PARAGON coral always, and only a sync with conflicts is red. The fill still shows the time since the last sync and empties over 2 hours. The tray is coral too.
+
+### New: PARAGON coral
+- **One new colour, `Theme.signature`.** By day #F2523F, at night #FF7A6E. The two menu bar pictures use #FF5A4F, because a picture cannot follow day and night.
+- **What it is.** The colour of PARAGON itself. It belongs to no part, it is not "needs a look" (orange stays that) and it is not the morning coral of **Start** (#C8553D by day, #F08A74 at night; unchanged).
+- **Where it shows.** The two Mac menu bar icons; the start screen (a short coral line under the name PARAGON, and the weekday line in coral); the empty **Inbox** (the tray mark is coral; before, leaf green); the **Version** line in **Settings › About**. Nowhere else.
+- **The rule.** Coral means PARAGON itself is speaking.
+- **Chosen by you on 7 December 2026** from four: coral, pink, sky blue and sunshine.
+
+### New: a colourful sidebar (Mac and iPad, his pick C of 7 December 2026)
+- **Before:** coloured icons on plain rows, grey group headings, grey counts, the chosen row filled in its part's colour.
+- **Now:** each group has a colour: **Do** is PARAGON coral, **Goals and PARA** gold, **Look back** teal, **Tools** grey. The group's heading is in it and its rows lie on a very soft panel of it (7 % strength). Each icon sits on a small tile of its part's colour (16 %). Each count is a pill in its part's colour. The chosen row keeps its deep fill and white words and gets a short white strip at its left edge.
+- The sidebar now never uses grey for a count; the group colours are not signs of a part (the part's colour stays on its tile).
+
+### Words
+- **How it works** has a new short text, **The colour of PARAGON**, and **Signs in this app** has the new entry **PARAGON coral**. The sync ring entries say the Mac ring is coral. **Look** has the coral row. The **Guide** and the spec lines about the menu bar are updated.
+
+### Not proven yet
+- NOT seen on your real menu bar yet: the two icons at about 20 points, their look beside your other icons, and coral against a light and a dark menu bar. The coral screens were not seen at night on a real Mac.
 
 ## Build 386 · 4 December 2026
 

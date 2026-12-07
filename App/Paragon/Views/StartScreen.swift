@@ -16,7 +16,9 @@ struct StartScreen: View {
 
     /// The icon's flat ground, #262D32.
     static let slate = Color(red: 38 / 255, green: 45 / 255, blue: 50 / 255)
-    private static let quiet = Color(red: 190 / 255, green: 198 / 255, blue: 204 / 255)
+    /// PARAGON coral, the night shade (#FF7A6E), on the always-dark ground.
+    private static let coral = Color(red: 1.0, green: 0x7A / 255, blue: 0x6E / 255)
+    private static let quiet =Color(red: 190 / 255, green: 198 / 255, blue: 204 / 255)
 
     /// Only once the notes are open: before that the numbers would be two wrong zeros.
     private var opened: Bool { model.vault != nil }
@@ -31,11 +33,18 @@ struct StartScreen: View {
                 Text("PARAGON")
                     .font(Txt.bandNumber)
                     .foregroundStyle(Color.white)
+                    .padding(.bottom, 12)
+                // Build 387: PARAGON coral, a short rule under the name and the weekday in it.
+                // The start screen is always dark, so the night coral is the one used.
+                Capsule()
+                    .fill(Self.coral)
+                    .frame(width: 44, height: 4)
                     .padding(.bottom, 14)
+                    .accessibilityHidden(true)
                 // Build 346, his picture: the weekday and the date each on their own line.
                 Text(StartScreenRule.weekdayLine(.today()))
                     .font(Txt.sectionTitle)
-                    .foregroundStyle(Color.white)
+                    .foregroundStyle(Self.coral)
                 Text(StartScreenRule.dateLine(.today()))
                     .font(Txt.value.monospacedDigit())
                     .foregroundStyle(Self.quiet)

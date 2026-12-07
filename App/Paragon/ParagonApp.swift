@@ -179,9 +179,10 @@ struct ParagonApp: App {
             .environmentObject(model)
             .modifier(HandsInMainWindowOpener(model: model))
         } label: {
-            // 1.0: the hand-drawn capture tray, as a template image the menu bar can draw.
-            Image(nsImage: Marks.nsImage("tray.and.arrow.down"))
-            Text("PARAGON quick capture")
+            // Build 387: the hand-drawn capture tray in PARAGON coral, with no words (the
+            // `Text` here was drawn beside the tray and made the icon 181 wide).
+            Image(nsImage: MenuBarSyncLabel.tray())
+                .accessibilityLabel("PARAGON quick capture")
         }
         .menuBarExtraStyle(.window)
         // Build 303: the sync clock ring, its own item beside the capture tray.
