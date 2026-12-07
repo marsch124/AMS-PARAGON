@@ -18,7 +18,7 @@ struct StartScreen: View {
     static let slate = Color(red: 38 / 255, green: 45 / 255, blue: 50 / 255)
     /// PARAGON coral, the night shade (#FF7A6E), on the always-dark ground.
     private static let coral = Color(red: 1.0, green: 0x7A / 255, blue: 0x6E / 255)
-    private static let quiet =Color(red: 190 / 255, green: 198 / 255, blue: 204 / 255)
+    private static let quiet = Color(red: 190 / 255, green: 198 / 255, blue: 204 / 255)
 
     /// Only once the notes are open: before that the numbers would be two wrong zeros.
     private var opened: Bool { model.vault != nil }
