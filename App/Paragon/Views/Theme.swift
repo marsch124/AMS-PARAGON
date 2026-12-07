@@ -500,23 +500,27 @@ struct MenuBarSyncMenu: View {
                              finishedAt: finishedAt,
                              conflicts: model.lastReport?.conflicts.count ?? 0))
         Divider()
-        Button("Sync now") { Task { await model.syncNow() } }
-            .disabled(model.isSyncing || model.vault == nil)
-        Button("Show me what would change…") {
-            openWindow(id: ParagonApp.mainWindowID)
-            Task { await model.previewSync() }
+        // Build 392 (his ask): the same order as the sidebar ring's panel and the iPad —
+        // Sync settings first, a line, and Sync now last, with its key.
+        Button("Sync settings…") {
+            model.settingsJumpToSync = true
+            openSettings()
         }
+        Divider()
         if model.lastReport != nil {
             Button("Last sync report…") {
                 openWindow(id: ParagonApp.mainWindowID)
                 model.showLastReport()
             }
         }
-        Divider()
-        Button("Sync settings…") {
-            model.settingsJumpToSync = true
-            openSettings()
+        Button("Show me what would change…") {
+            openWindow(id: ParagonApp.mainWindowID)
+            Task { await model.previewSync() }
         }
+        Button("Sync now") { Task { await model.syncNow() } }
+            .keyboardShortcut("r", modifiers: [.command, .shift])
+            .disabled(model.isSyncing || model.vault == nil)
+        Divider()
         Button("Show PARAGON") {
             openWindow(id: ParagonApp.mainWindowID)
             NSApp.activate(ignoringOtherApps: true)

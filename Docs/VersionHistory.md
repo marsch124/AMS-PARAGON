@@ -1,6 +1,17 @@
 # Version history
 
-The version is shown as 1.0 (391) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (392) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 392 · 7 December 2026
+
+**The sync menu in the Mac menu bar has the same order as the sidebar panel and the iPad.**
+
+### Changed (Mac)
+- **Before (builds 303–391):** the menu under the coral sync ring in the menu bar listed the sync line, then **Sync now**, **Show me what would change…**, **Last sync report…**, a line, **Sync settings…** and **Show PARAGON**.
+- **Now:** the sync line, a line, **Sync settings…**, a line, **Last sync report…** (only after a sync), **Show me what would change…**, **Sync now** with its key **⇧⌘R** shown on the right, a line, and **Show PARAGON**. The same order as the panel at the foot of the sidebar (build 391) and the iPad's menu.
+
+### Not proven yet
+- Not seen on screen: the menu bar menu itself.
 
 ## Build 391 · 7 December 2026
 
