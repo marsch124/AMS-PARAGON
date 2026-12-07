@@ -262,11 +262,11 @@ struct SyncChoiceRow: View {
         Button(action: action) {
             HStack {
                 Text(title)
-                    .font(.body)
+                    .font(Txt.list)
                 Spacer(minLength: 12)
                 if let key {
                     Text(key)
-                        .font(.body)
+                        .font(Txt.list)
                         .foregroundStyle(.secondary)
                 }
             }
