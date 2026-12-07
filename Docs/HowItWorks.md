@@ -868,7 +868,7 @@ The destinations are grouped into **Projects** and **Areas**, with sub-areas ind
 
 ## Reminders sync
 
-The sync goes both ways. Click the sync ring at the foot of the sidebar and choose **Sync now** (or **File › Sync with Reminders**, ⇧⌘R), or let auto sync run at the interval set in Settings.
+The sync goes both ways. Click the sync ring at the foot of the sidebar and choose **Sync now**, the last choice in the panel (or **File › Sync with Reminders**, ⇧⌘R), or let auto sync run at the interval set in Settings.
 
 - Inbox tasks go to the Reminders list called Inbox.
 - Each project and area gets a Reminders list with the note's name.
@@ -903,7 +903,7 @@ The toolbar buttons explain themselves when you hold the pointer over them: the 
 
 In **Settings › Reminders sync**, since build 330, a grey line says: PARAGON remembers on each device what it has synced, and marks each task with a small hidden code so a task and its reminder stay linked. Before, it talked about a hidden folder and task ids.
 
-Since build 312 one click on the sync ring at the foot of the sidebar opens a small panel (on the iPad, one tap opens a menu; on the iPhone, since build 352, a tap syncs at once and a press and hold opens the menu): **Sync now**, **Show me what would change…**, **Last sync report…** (only when there is a report), a line, and **Sync settings…**. Before, a click synced at once, and the other choices opened only on a right-click or a hold, which nothing told you. So **Sync now** is 2 clicks now; before it was 1. The words at the ring say "Not synced" before any sync (before build 312: "Not synced yet"), then "Synced just now" (under 1 minute), "Synced 5 min ago", "Synced 3 h ago" (under 24 hours), then the date, "Synced 2026-11-09". The ring in the menu bar keeps its short words. **Show me what would change…** rehearses the entire sync on a copy of your notes folder and a copy of your reminders and shows the result. Nothing is touched. From that sheet you can press **Sync now** to do it for real. **Last sync report…** shows the same for the sync you ran.
+Since build 312 one click on the sync ring at the foot of the sidebar opens a small panel (on the iPad, one tap opens a menu; on the iPhone, since build 352, a tap syncs at once and a press and hold opens the menu): **Sync settings…** on top, a line, **Last sync report…** (only when there is a report), **Show me what would change…**, and **Sync now** at the bottom, nearest the ring. Since build 391 the Mac panel is the same as the iPad's: roomier rows (body text, 7 points above and below; before, small text with 5), a soft highlight under the pointer, 260 points wide, and **Sync now** shows its key ⇧⌘R. Before build 391 the order was **Sync now**, **Show me what would change…**, **Last sync report…**, a line, **Sync settings…**. Before build 312, a click synced at once, and the other choices opened only on a right-click or a hold, which nothing told you. So **Sync now** is 2 clicks now; before it was 1. The words at the ring say "Not synced" before any sync (before build 312: "Not synced yet"), then "Synced just now" (under 1 minute), "Synced 5 min ago", "Synced 3 h ago" (under 24 hours), then the date, "Synced 2026-11-09". The ring in the menu bar keeps its short words. **Show me what would change…** rehearses the entire sync on a copy of your notes folder and a copy of your reminders and shows the result. Nothing is touched. From that sheet you can press **Sync now** to do it for real. **Last sync report…** shows the same for the sync you ran.
 
 ## Sharing a project
 

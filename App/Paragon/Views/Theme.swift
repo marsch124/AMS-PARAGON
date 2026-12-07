@@ -176,18 +176,21 @@ struct SyncStatusBar: View {
                 .disabled(model.vault == nil)
                 .help(SyncStatusBar.tip(model.lastReport, every: model.autoSyncMinutes))
                 .popover(isPresented: $showingChoices, arrowEdge: .top) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        choice("Sync now", "sync.menu.syncNow") { Task { await model.syncNow() } }
-                            .disabled(model.isSyncing)
-                        choice("Show me what would change…", "sync.menu.preview") { Task { await model.previewSync() } }
+                    // Build 391 (his iPad picture, 7 Dec): the same panel as the iPad's — roomy
+                    // rows, Sync settings on top, a line under it, and **Sync now** at the
+                    // bottom, nearest the ring the panel rises from.
+                    VStack(alignment: .leading, spacing: 2) {
+                        choice("Sync settings…", "sync.menu.settings", action: open)
+                        Divider().padding(.horizontal, 10).padding(.vertical, 4)
                         if model.lastReport != nil {
                             choice("Last sync report…", "sync.menu.report") { model.showLastReport() }
                         }
-                        Divider().padding(.vertical, 4)
-                        choice("Sync settings…", "sync.menu.settings", action: open)
+                        choice("Show me what would change…", "sync.menu.preview") { Task { await model.previewSync() } }
+                        choice("Sync now", "sync.menu.syncNow", key: "\u{21E7}\u{2318}R") { Task { await model.syncNow() } }
+                            .disabled(model.isSyncing)
                     }
-                    .padding(6)
-                    .frame(minWidth: 230)
+                    .padding(8)
+                    .frame(width: 260)
                 }
                 .accessibilityIdentifier("sync.status")
             #else
@@ -211,19 +214,12 @@ struct SyncStatusBar: View {
     @State private var showingChoices = false
 
     /// One row of the Mac's sync choices: the words, left, the whole row pressable.
-    private func choice(_ title: String, _ identifier: String, action: @escaping () -> Void) -> some View {
-        Button {
+    private func choice(_ title: String, _ identifier: String, key: String? = nil,
+                        action: @escaping () -> Void) -> some View {
+        SyncChoiceRow(title: title, key: key) {
             showingChoices = false
             action()
-        } label: {
-            Text(title)
-                .font(Txt.value)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 5)
-                .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
         .accessibilityIdentifier(identifier)
     }
     #endif
@@ -250,6 +246,42 @@ struct SyncStatusBar: View {
         #endif
     }
 }
+
+#if os(macOS)
+/// Build 391: one row of the Mac's sync panel, drawn like the iPad's menu rows — the words
+/// left, a little room above and below, a soft rounded highlight under the pointer, and the
+/// key on the right where there is one (⇧⌘R for Sync now).
+struct SyncChoiceRow: View {
+    let title: String
+    var key: String?
+    let action: () -> Void
+    @State private var hovering = false
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        Button(action: action) {
+            HStack {
+                Text(title)
+                    .font(.body)
+                Spacer(minLength: 12)
+                if let key {
+                    Text(key)
+                        .font(.body)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .foregroundStyle(isEnabled ? Color.primary : Color.secondary)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(hovering && isEnabled ? Color.primary.opacity(0.08) : Color.clear,
+                        in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+    }
+}
+#endif
 
 /// What the sync ring's menu offers, **Sync now** first (build 312). One list for the iPhone's
 /// button and the iPad's sidebar; the Mac draws the same four as rows in a popover.

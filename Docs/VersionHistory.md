@@ -1,6 +1,19 @@
 # Version history
 
-The version is shown as 1.0 (390) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (391) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 391 · 7 December 2026
+
+**The sync ring's panel on the Mac now looks and orders like the iPad's.**
+
+### Changed (Mac)
+- **Same panel as the iPad.** Before (builds 312-390): a click on the sync ring at the foot of the sidebar opened a small plain list: **Sync now**, **Show me what would change...**, **Last sync report...**, a line, **Sync settings...**. The rows were small text with 5 points above and below, and nothing lit up under the pointer. Now: **Sync settings...** is on top, a line under it, then **Last sync report...** (only after a sync), **Show me what would change...**, and **Sync now** at the bottom, nearest the ring the panel rises from.
+- **Roomier rows.** The text is the normal body size and each row has 7 points above and below (before: 5). A soft rounded highlight follows the pointer. The panel is 260 points wide.
+- **The key is shown.** **Sync now** shows its key, ⇧⌘R, on the right. The key is not new: ⇧⌘R has synced at once since earlier builds, on the Mac and on the iPad with a keyboard (menu **PARAGON › Sync with Reminders**).
+- **Same as before.** What each choice does, and the iPad and iPhone, are unchanged.
+
+### Not proven yet
+- A real click on his Mac.
 
 ## Build 390 · 7 December 2026
 
