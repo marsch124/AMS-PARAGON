@@ -229,6 +229,10 @@ final class ScreenTests: XCTestCase {
         let editor = element("note.editor")
         XCTAssertTrue(editor.waitForExistence(timeout: 20), "The note opened without its editor.")
         pressAtTheEnd(editor)
+        // 7 Dec 2026: on a slow GitHub machine the press came before the editor took the
+        // cursor and "Strong" went nowhere. Wait for the keyboard; press once more if needed.
+        if !app.keyboards.firstMatch.waitForExistence(timeout: 5) { pressAtTheEnd(editor) }
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "The editor did not take the cursor.")
         editor.typeText("Strong")
         let bold = app.buttons["format.bold"]
         XCTAssertTrue(bold.waitForExistence(timeout: 10), "No B button above the keyboard.")
