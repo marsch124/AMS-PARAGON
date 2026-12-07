@@ -4,14 +4,15 @@ The version is shown as 1.0 (392) in Settings › About, at the foot of the Mac 
 
 ## Build 392 · 7 December 2026
 
-**The sync menu in the Mac menu bar has the same order as the sidebar panel and the iPad.**
+**The sync menu in the Mac menu bar has the same order as the sidebar panel and the iPad, and its ring is drawn with a much thinner line.**
 
 ### Changed (Mac)
 - **Before (builds 303–391):** the menu under the coral sync ring in the menu bar listed the sync line, then **Sync now**, **Show me what would change…**, **Last sync report…**, a line, **Sync settings…** and **Show PARAGON**.
 - **Now:** the sync line, a line, **Sync settings…**, a line, **Last sync report…** (only after a sync), **Show me what would change…**, **Sync now** with its key **⇧⌘R** shown on the right, a line, and **Show PARAGON**. The same order as the panel at the foot of the sidebar (build 391) and the iPad's menu.
+- **A thinner ring in the menu bar** (his word: "far too noticeable"). Before: the coral ring was drawn with a 2.2-point line. Now: 1.1 points, half as thick; size (16 points) and colour unchanged. The ring at the foot of the sidebar and on the iPhone and iPad keeps its 2.2-point line.
 
 ### Not proven yet
-- Not seen on screen: the menu bar menu itself.
+- Not seen on screen: the menu bar menu itself and the thinner ring (the test copy's menu bar icon could not be captured).
 
 ## Build 391 · 7 December 2026
 

@@ -371,13 +371,16 @@ struct SyncRingGlyph: View {
     var plain = false
     var syncing = false
     var ring: CGFloat = 26
+    /// Build 392 (his word: "far too noticeable"): the menu bar draws the ring with a thin
+    /// line (1.1 points); everywhere else it stays 2.2.
+    var line: CGFloat = 2.2
 
     var body: some View {
         ZStack {
-            Circle().stroke(tint.opacity(0.22), lineWidth: 2.2)
+            Circle().stroke(tint.opacity(0.22), lineWidth: line)
             Circle()
                 .trim(from: 0, to: fill)
-                .stroke(tint, style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
+                .stroke(tint, style: StrokeStyle(lineWidth: line, lineCap: .round))
                 .rotationEffect(.degrees(-90))
                 .animation(Motion.fill, value: fill)
             MarkImage("arrow.triangle.2.circlepath", size: (ring * 0.54).rounded())
@@ -478,7 +481,7 @@ struct MenuBarSyncLabel: View {
         // sync with conflicts turns it red. (A picture cannot follow day and night, so this is
         // one coral that reads on both bars.)
         let tint: Color = mood == .problem ? .red : Self.coral
-        let renderer = ImageRenderer(content: SyncRingGlyph(fill: fill, tint: tint, ring: 16)
+        let renderer = ImageRenderer(content: SyncRingGlyph(fill: fill, tint: tint, ring: 16, line: 1.1)
             .padding(1))
         renderer.scale = 2
         let image = renderer.nsImage ?? NSImage()
