@@ -19,6 +19,71 @@ struct TodayView: View {
     /// The key is the old Start the day page's, so nobody sees the paragraph three times again.
     @AppStorage("startDayHintOpens") private var hintOpens = 0
     @AppStorage(TaskTimeSetting.key) private var useTaskTimes = true
+    /// Build 393 (pick 7): a press on the band's "due today" or "overdue" asks the list to scroll
+    /// to that section. A count, so a second press on the same part scrolls again.
+    @State private var jumpRequest = JumpRequest(section: "", count: 0)
+    /// Build 393 (pick 23): how often each swipe was used on this device.
+    @AppStorage(SwipeUses.doneKey) private var swipeDoneUses = 0
+    @AppStorage(SwipeUses.tomorrowKey) private var swipeTomorrowUses = 0
+
+    /// The row the swipe line goes under: the first task row of the list as it is drawn. iPhone
+    /// and iPad only, and never while picking (swipes are off then).
+    private func swipeHintTarget(picking: Bool, sections: [(String, [TaskRef])]) -> String? {
+        #if os(iOS)
+        guard SwipeHintRule.shows(doneUses: swipeDoneUses, tomorrowUses: swipeTomorrowUses, picking: picking) else { return nil }
+        for (name, refs) in sections where sectionOpen(name).wrappedValue {
+            if let first = refs.first { return first.id }
+        }
+        return nil
+        #else
+        return nil
+        #endif
+    }
+
+    private struct JumpRequest: Equatable {
+        let section: String
+        let count: Int
+    }
+
+    /// Opens the section if it is folded, then asks the list to scroll to it.
+    private func jump(to section: String) {
+        sectionOpen(section).wrappedValue = true
+        jumpRequest = JumpRequest(section: section, count: jumpRequest.count + 1)
+    }
+
+    /// The band's counts as two buttons ("5 due today · 3 overdue"): each part scrolls the list
+    /// to its section. A part with nothing in it is left out, and nothing is said while picking
+    /// (the list is a different list then).
+    @ViewBuilder
+    private func bandJumps(due: Int, overdue: Int, picking: Bool) -> some View {
+        if !picking, due > 0 || overdue > 0 {
+            HStack(spacing: 4) {
+                if due > 0 {
+                    bandJump("\(due) due today", section: "Due today", identifier: "today.band.due")
+                }
+                if due > 0, overdue > 0 {
+                    Text("\u{00B7}").font(Txt.label).foregroundStyle(.white.opacity(0.7))
+                }
+                if overdue > 0 {
+                    bandJump("\(overdue) overdue", section: "Overdue", identifier: "today.band.overdue")
+                }
+            }
+            .padding(.top, 2)
+        }
+    }
+
+    private func bandJump(_ words: String, section: String, identifier: String) -> some View {
+        Button { jump(to: section) } label: {
+            Text(words)
+                .font(Txt.label)
+                .foregroundStyle(.white)
+                .underline(true, color: .white.opacity(0.45))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("Goes to \(section) in the list below.")
+        .accessibilityIdentifier(identifier)
+    }
 
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -44,6 +109,7 @@ struct TodayView: View {
             SectionLabel(title: title, count: count, tint: tint)
         }
         .textCase(nil)
+        .id("today.section.\(title)")
     }
 
     private var calendarFolded: Binding<Bool> {
@@ -81,6 +147,9 @@ struct TodayView: View {
         let dueToday = picks.dueToday
         let important = picks.important
         let plannedAt = picking ? plannedStarts(on: today) : [:]
+        let hintID = swipeHintTarget(picking: picking, sections: [
+            ("From today's note", fromTodayNote), ("Next actions", nextActions), ("Overdue", overdue),
+            ("Due today", dueToday), ("Important, no date", important)])
 
         // **The date is one short grey line, outside the List (builds 219 and 220).** 219
         // deleted the row it used to live in, because a full-width list row for a date and a
@@ -135,6 +204,8 @@ struct TodayView: View {
                     .minimumScaleFactor(0.8)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
+            // Build 393 (pick 7): the day's two counts, each one a way down the list.
+            bandJumps(due: allDueToday.count, overdue: allOverdue.count, picking: picking)
             // Build 291 put today's note on a second row as a worded white button; build 304
             // (his ask, a screenshot) made it a small round button beside Start and Close the
             // day, so the band is one row and shorter.
@@ -198,6 +269,7 @@ struct TodayView: View {
                 .padding(.horizontal, Theme.gutter + 6)
                 .padding(.bottom, Theme.tight)
             }
+            ScrollViewReader { proxy in
             List(selection: model.noteSelection) {
                 if picking {
                     pickingTop(on: today, marked: picks.marked, plannedAt: plannedAt,
@@ -225,14 +297,14 @@ struct TodayView: View {
                 // written in today's note keep a section, only when there are some.
                 if !fromTodayNote.isEmpty {
                     Section {
-                        if sectionOpen("From today's note").wrappedValue { rows(fromTodayNote, picking: picking, plannedAt: plannedAt) }
+                        if sectionOpen("From today's note").wrappedValue { rows(fromTodayNote, picking: picking, plannedAt: plannedAt, hintAfter: hintID) }
                     } header: {
                         foldHeader("From today's note", tint: SidebarSection.today.tint)
                     }
                 }
                 if !nextActions.isEmpty {
                     Section {
-                        if sectionOpen("Next actions").wrappedValue { rows(nextActions, picking: picking, plannedAt: plannedAt) }
+                        if sectionOpen("Next actions").wrappedValue { rows(nextActions, picking: picking, plannedAt: plannedAt, hintAfter: hintID) }
                     } header: {
                         foldHeader("Next actions", tint: SidebarSection.today.tint)
                     }
@@ -249,7 +321,7 @@ struct TodayView: View {
                                     .fixedSize(horizontal: false, vertical: true)
                                     .accessibilityIdentifier("today.overdue.kind")
                             }
-                            rows(overdue, picking: picking, plannedAt: plannedAt)
+                            rows(overdue, picking: picking, plannedAt: plannedAt, hintAfter: hintID)
                         }
                     } header: {
                         // A `WrappingHStack`, never a plain one: a heading and two buttons in a
@@ -284,6 +356,7 @@ struct TodayView: View {
                             }
                         }
                         .textCase(nil)
+                        .id("today.section.Overdue")
                     }
                 }
                 Section {
@@ -295,14 +368,14 @@ struct TodayView: View {
                             .font(Txt.label)
                             .foregroundStyle(.soft)
                     } else {
-                        rows(dueToday, picking: picking, plannedAt: plannedAt)
+                        rows(dueToday, picking: picking, plannedAt: plannedAt, hintAfter: hintID)
                     }
                 } header: {
                     foldHeader("Due today", count: dueToday.count, tint: SidebarSection.today.tint)
                 }
                 if !important.isEmpty {
                     Section {
-                        if sectionOpen("Important, no date").wrappedValue { rows(important, picking: picking, plannedAt: plannedAt) }
+                        if sectionOpen("Important, no date").wrappedValue { rows(important, picking: picking, plannedAt: plannedAt, hintAfter: hintID) }
                     } header: {
                         foldHeader("Important, no date", count: important.count, tint: SidebarSection.today.tint)
                     }
@@ -321,6 +394,15 @@ struct TodayView: View {
             // Build 318: the fold is remembered in the settings, which do not carry a movement by themselves.
             .animation(Motion.fold, value: foldedSections)
             .animation(Motion.fold, value: calendarFolded.wrappedValue)
+            .onChange(of: jumpRequest) { _, request in
+                guard request.count > 0 else { return }
+                // A turn later, so a section that was folded has opened first.
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(80))
+                    withAnimation(Motion.fold) { proxy.scrollTo("today.section.\(request.section)", anchor: .top) }
+                }
+            }
+            }
             // Build 335: the foot while something is picked — does it fit, and the plan button.
             if picking {
                 PickingFoot(day: today,
@@ -398,7 +480,8 @@ struct TodayView: View {
     /// A plain `if` over two whole `ForEach`es, so a row keeps its identity while picking
     /// goes on and off around it.
     @ViewBuilder
-    private func rows(_ refs: [TaskRef], picking: Bool = false, plannedAt: [String: Int] = [:]) -> some View {
+    private func rows(_ refs: [TaskRef], picking: Bool = false, plannedAt: [String: Int] = [:],
+                      hintAfter: String? = nil) -> some View {
         if picking {
             ForEach(refs) { ref in
                 PickingRow(ref: ref, large: isPhone,
@@ -409,6 +492,14 @@ struct TodayView: View {
             ForEach(refs) { ref in
                 TaskRow(ref: ref, showNote: true) { model.toggle(ref) }
                     .tag(ref.notePath)
+                // Build 393 (pick 23): one faint line under the first row, until both swipes are learnt.
+                if ref.id == hintAfter {
+                    Text(SwipeHintRule.words)
+                        .font(Txt.label)
+                        .foregroundStyle(.faint)
+                        .listRowSeparator(.hidden)
+                        .accessibilityIdentifier("today.swipeHint")
+                }
             }
         }
     }

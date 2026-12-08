@@ -152,6 +152,8 @@ enum AppSheet: String, Identifiable {
     /// Round 350 (voice-controls): **Check the thought** — the card that waits for him after a
     /// recording (Settings › Voice › Check after filing).
     case voiceCheck
+    /// Build 393: **What's new**, opened from the start screen's "New in build …" line (iPhone and iPad).
+    case whatsNew
 
     var id: String { rawValue }
 }
@@ -188,6 +190,42 @@ final class AppModel: ObservableObject {
     func leaveStartScreen() {
         guard startScreenUp else { return }
         withAnimation(Motion.fade) { startScreenUp = false }
+    }
+
+    /// Build 393: a line on the start screen is a door: leave, and go there.
+    func leaveStartScreen(thenOpen target: SidebarSection) {
+        leaveStartScreen()
+        openSection(target)
+    }
+
+    /// Build 393: the build the start screen's "New in build …" line names, or nil when there
+    /// is none (a first install, three starts gone, or already read). `NewVersionRule` decides.
+    @Published private(set) var newInBuild: Int?
+    private static let newVersionKeys = (build: "newVersion.build", starts: "newVersion.starts", pressed: "newVersion.pressed")
+
+    /// One start of the app: counted once, in `init`.
+    private func registerStartForNewVersion() {
+        let d = UserDefaults.standard
+        let k = Self.newVersionKeys
+        let stored: NewVersionRule.Stored? = d.object(forKey: k.build) == nil ? nil
+            : NewVersionRule.Stored(build: d.integer(forKey: k.build), starts: d.integer(forKey: k.starts),
+                                    pressed: d.bool(forKey: k.pressed))
+        let result = NewVersionRule.start(stored: stored, running: BuildStamp.number)
+        d.set(result.stored.build, forKey: k.build)
+        d.set(result.stored.starts, forKey: k.starts)
+        d.set(result.stored.pressed, forKey: k.pressed)
+        newInBuild = result.shows ? BuildStamp.number : nil
+    }
+
+    /// The "New in build …" line was pressed: it is gone from then on. The caller opens What's new.
+    func newVersionPressed() {
+        let d = UserDefaults.standard
+        let k = Self.newVersionKeys
+        let kept = NewVersionRule.pressed(NewVersionRule.Stored(build: d.integer(forKey: k.build),
+                                                                 starts: d.integer(forKey: k.starts),
+                                                                 pressed: d.bool(forKey: k.pressed)))
+        d.set(kept.pressed, forKey: k.pressed)
+        newInBuild = nil
     }
 
     /// A widget line, a Siri action, a reminder or a note from the system search arrived: the
@@ -302,6 +340,7 @@ final class AppModel: ObservableObject {
             if !keepingUndoOffer {
                 undoOffer = nil
                 flashLinger = nil
+                flashPlace = nil
             }
             scheduleFlashEnd()
         }
@@ -474,6 +513,7 @@ final class AppModel: ObservableObject {
 
     init() {
         log("launch build \(BuildStamp.number)")
+        registerStartForNewVersion()
         loadCaughtToday()
         // Before the vault is opened: opening it is what starts the watch.
         cloudWatcher.onChange = { [weak self] in self?.cloudFilesChanged() }
@@ -2535,6 +2575,7 @@ final class AppModel: ObservableObject {
             let archived = try vault.archive(note)
             reload()
             if selectedNotePath == note.relativePath { selectedNotePath = archived.relativePath }
+            flash("\u{201C}\(note.displayTitle)\u{201D} archived.", showing: .section(.kind(.archive)))
         } catch VaultError.modifiedOnDisk {
             readAgainAndSay(note, "was not archived")
         } catch {
@@ -2554,7 +2595,7 @@ final class AppModel: ObservableObject {
             log("deleted \(note.relativePath)")
             if selectedNotePath == note.relativePath { selectedNotePath = nil }
             reload()
-            flash("\u{201C}\(note.displayTitle)\u{201D} is in Deleted")
+            flash("\u{201C}\(note.displayTitle)\u{201D} deleted.", showing: .section(.deleted))
             // Build 307 (hardening-12): its reminders used to stay for ever, with a warning
             // line on every sync. `note` is the note as it was before it moved.
             settleReminders(ofDeleted: note)
@@ -2899,7 +2940,7 @@ final class AppModel: ObservableObject {
         guard var note = note(at: ref.notePath) else { return }
         let task = ref.task.settingSomeday(on)
         guard task != ref.task, note.replace(task: task, previousTitle: ref.task.title) else { return }
-        if saveSettling(note), on { flash("Put aside for someday. Find it in Actions under Someday.") }
+        if saveSettling(note), on { flash("Put aside for someday.", showing: .section(.allActions)) }
     }
 
     /// Build 330: drops one task from a row (the Weekly review's loose tasks): the line stays in
@@ -2945,7 +2986,7 @@ final class AppModel: ObservableObject {
                 errorMessage = "\u{201C}\(ref.task.title)\u{201D} was added to \(move.target.displayTitle), but "
                     + "\(source.displayTitle) changed at the same moment and still has it. Delete the one you do not want."
             } else {
-                flash("Moved to \(move.target.displayTitle)")
+                flash("Moved to \(move.target.displayTitle)", showing: .note(move.target.relativePath))
             }
         } catch {
             errorMessage = error.localizedDescription
@@ -4707,6 +4748,30 @@ final class AppModel: ObservableObject {
         flashLinger = seconds
     }
 
+    /// Build 393: a message that carries a place. The capsule gets a **Show** button that goes
+    /// there, so the words need not explain where to look. Stays a little longer than a plain
+    /// message, as a message with an Undo does.
+    func flash(_ message: String, seconds: Double? = nil, showing place: FlashPlace) {
+        lastCaptureMessage = message
+        flashLinger = seconds ?? 6
+        flashPlace = place
+    }
+
+    /// The place the message on screen can **Show**, or nil. Ends with the message, like the Undo offer.
+    @Published private(set) var flashPlace: FlashPlace?
+
+    /// A press on **Show**: the message goes, and the place opens (the phone picks its tab or page).
+    func showFlashPlace() {
+        guard let place = flashPlace else { return }
+        clearCaptureMessage()
+        switch place {
+        case .section(let section):
+            openSection(section)
+        case .note(let path):
+            if let target = note(at: path) { show(target) }
+        }
+    }
+
     /// A message with an **Undo** button (build 277), for the two one-press changes that
     /// cannot be undone by hand: the move of every overdue task to one date, and a deleted
     /// Inbox line. The offer is numbered; see `undoOfferCount`.
@@ -5269,7 +5334,7 @@ final class AppModel: ObservableObject {
             await loadTimeBlocks()
             eventsByDay[block.day] = nil
             await loadEvents(for: block.day)
-            flash(id == nil ? "Added to \(block.calendarTitle)" : "Time block updated")
+            flash(id == nil ? "Added to \(block.calendarTitle)" : "Time block updated", showing: .section(.timeBlocks))
             return true
         } catch {
             errorMessage = error.localizedDescription

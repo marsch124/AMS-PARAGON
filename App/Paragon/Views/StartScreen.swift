@@ -12,6 +12,7 @@ struct StartScreen: View {
     @EnvironmentObject private var model: AppModel
     #if os(macOS)
     @FocusState private var hasKeys: Bool
+    @Environment(\.openWindow) private var openWindow
     #endif
 
     /// The icon's flat ground, #262D32.
@@ -54,13 +55,36 @@ struct StartScreen: View {
                 // and the words start at one place. The lines keep their place while the notes
                 // open, so nothing jumps when they fill.
                 VStack(alignment: .leading, spacing: 8) {
-                    waitingRow("calendar", opened ? StartScreenRule.dueLine(model.sidebarCounts.dueByToday) : " ")
-                        .accessibilityIdentifier("start.due")
-                    waitingRow("tray", opened ? StartScreenRule.inboxLine(model.count(for: .inbox)) : " ")
-                        .accessibilityIdentifier("start.inbox")
+                    // Build 393: each line is a door — it leaves the start screen and goes there.
+                    Button { model.leaveStartScreen(thenOpen: .today) } label: {
+                        waitingRow("calendar", opened ? StartScreenRule.dueLine(model.sidebarCounts.dueByToday) : " ")
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("start.due")
+                    Button { model.leaveStartScreen(thenOpen: .inbox) } label: {
+                        waitingRow("tray", opened ? StartScreenRule.inboxLine(model.count(for: .inbox)) : " ")
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("start.inbox")
+                    // Build 393: after an update, one line in PARAGON's coral opens What's new.
+                    if let build = model.newInBuild, opened {
+                        Button { readWhatsNew() } label: {
+                            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                Text(NewVersionRule.line(build: build))
+                                    .font(Txt.value)
+                                    .foregroundStyle(Self.coral)
+                                MarkImage("chevron.right", size: 12)
+                                    .foregroundStyle(Self.coral)
+                                    .centredOnFirstLine()
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.top, 4)
+                        .accessibilityIdentifier("start.new")
+                    }
                 }
                 .opacity(opened ? 1 : 0)
-                .accessibilityElement(children: .combine)
+                .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("start.waiting")
                 Spacer(minLength: 0)
                 Spacer(minLength: 0)
@@ -84,9 +108,21 @@ struct StartScreen: View {
         }
         .onAppear { hasKeys = true }
         #endif
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("start.screen")
+    }
+
+    /// Leaves the start screen and opens What's new: the Help window on the Mac, a page over the
+    /// window on the iPhone and iPad. The line is gone from then on.
+    private func readWhatsNew() {
+        model.newVersionPressed()
+        model.leaveStartScreen()
+        #if os(macOS)
+        openWindow(id: "help", value: HelpView.Page.versionHistory)
+        #else
+        model.afterUpdate { model.activeSheet = .whatsNew }
+        #endif
     }
 
     private func waitingRow(_ mark: String, _ words: String) -> some View {
@@ -97,7 +133,12 @@ struct StartScreen: View {
             Text(words)
                 .font(Txt.value)
                 .foregroundStyle(Self.quiet)
+            // Build 393: the small chevron says the line is a door.
+            MarkImage("chevron.right", size: 12)
+                .foregroundStyle(Self.quiet)
+                .centredOnFirstLine()
         }
+        .contentShape(Rectangle())
     }
 }
 
