@@ -219,7 +219,7 @@ extension VoiceRecorder {
                 Self.keptSounds.removeAll { $0 == kept }
                 try? FileManager.default.removeItem(at: url)
                 VoiceLog.note("A kept sound was written up and filed.")
-                model.flash("A recording from earlier is now in the \(kept.day == nil ? "Inbox" : "daily note").", seconds: 5)
+                model.flash("A recording from earlier is now in the \(kept.day == nil ? "Inbox" : "daily note").", seconds: 5, showing: .section(kept.day == nil ? .inbox : .calendar))
             }
         }
     }

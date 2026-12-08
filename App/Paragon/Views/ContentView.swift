@@ -161,6 +161,18 @@ struct ContentView: View {
                 VoiceCheckView()
                     .environmentObject(model)
                     .environment(\.focusBarShown, false)
+            case .whatsNew:
+                // Build 393: opened from the start screen's "New in build …" line.
+                NavigationStack {
+                    HelpDocument(fileName: "VersionHistory", title: "What\u{2019}s new", showsTitle: false)
+                        .navigationTitle("What\u{2019}s new")
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Done") { model.activeSheet = nil }
+                            }
+                        }
+                }
+                .environmentObject(model)
             case .settings:
                 NavigationStack {
                     SettingsView()
@@ -319,7 +331,8 @@ struct ContentView: View {
             if let message = model.lastCaptureMessage {
                 // The message and, when it carries one, its **Undo** (build 277). Without an
                 // offer this draws exactly what it always drew.
-                FlashCapsule(message: message, offersUndo: model.undoOffer != nil) { model.undo() }
+                FlashCapsule(message: message, offersUndo: model.undoOffer != nil, undo: { model.undo() },
+                             show: model.flashPlace == nil ? nil : { model.showFlashPlace() })
                     // Above the focus timer's bar while a clock runs, never over its buttons
                     // (build 256): on the phone the bar sits on top of the tab bar, so higher.
                     .padding(.bottom, flashBottom)

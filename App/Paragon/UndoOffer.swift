@@ -23,6 +23,14 @@ enum UndoableChange {
     case deletion(RemovedTask)
 }
 
+/// Build 393: where a message's **Show** button goes.
+enum FlashPlace: Equatable {
+    /// A whole screen (the phone picks its tab or page).
+    case section(SidebarSection)
+    /// One note, by its path.
+    case note(String)
+}
+
 /// The Undo on offer under the message at the foot of the window.
 struct UndoOffer {
     /// Counts up with every offer, so the overlay can tell a second offer from the first even
@@ -144,6 +152,8 @@ struct FlashCapsule: View {
     let message: String
     let offersUndo: Bool
     let undo: () -> Void
+    /// Build 393: goes to the place the message names, or nil when it names none.
+    var show: (() -> Void)? = nil
 
     var body: some View {
         HStack(spacing: 8) {
@@ -163,9 +173,21 @@ struct FlashCapsule: View {
                 .foregroundStyle(Color.accentColor)
                 .accessibilityIdentifier("flash.undo")
             }
+            if let show {
+                Button(action: show) {
+                    Text("Show")
+                        .font(Txt.value.weight(.semibold))
+                        .padding(.horizontal, 6)
+                        .frame(minHeight: undoHeight)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Color.accentColor)
+                .accessibilityIdentifier("flash.show")
+            }
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, offersUndo ? 2 : 8)
+        .padding(.vertical, (offersUndo || show != nil) ? 2 : 8)
         .background(.regularMaterial, in: Capsule())
     }
 

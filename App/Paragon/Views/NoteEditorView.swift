@@ -761,8 +761,10 @@ struct NoteEditorView: View {
             // The whole line is the button, not a label with a spacer after it: the Mac's
             // accessibility frame for a short button here pointed the screen test's click
             // into the note list, which deselected the note (build 247's first three runs).
-            FoldButton(isOpen: frontmatterOpen, accessibilityName: "Settings block at the top of the note") {
-                Text(frontmatterFolded ? "Settings block hidden" : "Settings block")
+            FoldButton(isOpen: frontmatterOpen, accessibilityName: "Details at the top of the note") {
+                // Build 393 (pick 17): "Details" in both states; the chevron beside it points
+                // right when folded and down when open (`FoldButton` turns it).
+                Text("Details")
                     .font(Txt.label)
                     .foregroundStyle(.soft)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -1617,6 +1619,56 @@ struct ProjectEndedLine: View {
     }
 }
 
+/// **The path above a note** (build 393, pick 9): "Healthy body › Kungsleden 2027 › Buy boots".
+/// Every name but the last opens that note, in its own part's colour; the last is this note,
+/// plain. One line that scrolls sideways when it is long, never two. A note that serves nothing
+/// shows nothing. What goes in is `PathRule` (Core, tested).
+struct NotePathLine: View {
+    @EnvironmentObject private var model: AppModel
+    let note: Note
+
+    var body: some View {
+        let steps = PathRule.steps(for: note, in: model.index)
+        if PathRule.hasPath(steps) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(Array(steps.enumerated()), id: \.offset) { position, step in
+                        if position > 0 {
+                            Text("\u{203A}").font(Txt.label).foregroundStyle(.faint)
+                        }
+                        stepView(step, isLast: position == steps.count - 1)
+                    }
+                }
+                .fixedSize()
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("note.path")
+        }
+    }
+
+    @ViewBuilder
+    private func stepView(_ step: PathRule.Step, isLast: Bool) -> some View {
+        if !isLast, let path = step.notePath, let target = model.note(at: path) {
+            Button { model.show(target) } label: {
+                Text(step.name)
+                    .font(Txt.label)
+                    .foregroundStyle(target.tint.ink)
+                    .lineLimit(1)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Opens \(step.name).")
+            .accessibilityIdentifier("note.path.\(step.name)")
+        } else {
+            Text(step.name)
+                .font(Txt.label)
+                .foregroundStyle(isLast ? Color.primary : Color.secondary)
+                .lineLimit(1)
+                .accessibilityIdentifier("note.path.\(step.name)")
+        }
+    }
+}
+
 struct NoteHeader: View {
     @EnvironmentObject private var model: AppModel
     let note: Note
@@ -1681,6 +1733,7 @@ struct NoteHeader: View {
     var body: some View {
         if compact {
             VStack(alignment: .leading, spacing: 4) {
+                NotePathLine(note: note)
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(kindWord(for: note))
                         .font(Txt.label)
@@ -1724,6 +1777,9 @@ struct NoteHeader: View {
                 }
                 .band(note.tint, inset: inset ? Theme.gutter : Theme.panelPad,
                       radius: inset ? 0 : Theme.panelRadius)
+                // Build 393 (pick 9): the way up from this note, one line, when it serves something.
+                NotePathLine(note: note)
+                    .padding(.horizontal, inset ? Theme.gutter : 0)
                 VStack(alignment: .leading, spacing: Theme.headGap) {
                     HStack(spacing: 8) {
                         Heading(text: kindWord(for: note), color: note.tint)
@@ -1840,12 +1896,9 @@ struct NoteHeader: View {
             }
             if note.kind == .area || note.kind == .project || isDatedGoal(note) {
                 NoteGoalChip(model: model, note: note)
-            } else if let goal = note.goal {
-                Button { model.openGoal(reference: goal) } label: {
-                    fact("Serves", goal, tint: ChainTint.forGoal(named: goal, in: model.index))
-                }
-                .buttonStyle(.plain)
             }
+            // Build 393 (pick 9): a note of another kind that served a goal said "Serves <goal>"
+            // here, one step up. The path line at the top says it, with every step above.
             if isDatedGoal(note) {
                 GoalHorizonChip(model: model, note: note)
                 GoalTargetChip(model: model, note: note)
@@ -1943,6 +1996,18 @@ struct TaskChecklist: View {
         } message: {
             Text(subtaskParent.map { "Under \"\($0.title)\". It syncs to Reminders as \"\($0.title) › …\"." } ?? "")
         }
+    }
+}
+
+/// Build 393 (pick 23): how often each of the two swipes on a task has been used on this device.
+/// `SwipeHintRule` (Core) decides when Today's swipe line has done its work.
+enum SwipeUses {
+    static let doneKey = "swipeDoneUses"
+    static let tomorrowKey = "swipeTomorrowUses"
+
+    static func count(_ key: String) {
+        let defaults = UserDefaults.standard
+        defaults.set(min(defaults.integer(forKey: key) + 1, 1000), forKey: key)
     }
 }
 
@@ -2224,7 +2289,11 @@ struct TaskRow: View {
         .tracksRowSpot(spot)
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
             if ref.task.status != .cancelled {
-                Button(action: leave) {
+                Button {
+                    // Build 393 (pick 23): counted, so Today's swipe line goes once it is learnt.
+                    SwipeUses.count(SwipeUses.doneKey)
+                    leave()
+                } label: {
                     Label {
                         Text(ref.task.isDone ? "Not done" : "Done")
                     } icon: {
@@ -2244,6 +2313,7 @@ struct TaskRow: View {
                 Button {
                     // Build 306: through `moveTasks`, so the message carries an Undo that
                     // gives the old date back. The time of day stays, as before.
+                    SwipeUses.count(SwipeUses.tomorrowKey)
                     coverIfLeaving()
                     model.moveTasks([ref], to: DateOnly.today().adding(days: 1),
                                     offersUndo: true, message: "Moved to tomorrow.")

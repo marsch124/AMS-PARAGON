@@ -750,7 +750,7 @@ struct VoiceLivePageView: View {
         if let path = item.createdPath, let note = model.note(at: path) {
             model.show(note)
         } else {
-            model.flash("It is made. Look in \(item.kind == .action ? "the Inbox" : "Resources").", seconds: 3)
+            model.flash("It is made.", seconds: 4, showing: .section(item.kind == .action ? .inbox : .kind(.resource)))
         }
     }
 
@@ -855,7 +855,7 @@ struct VoiceLivePageView: View {
         if let path, let note = model.note(at: path) {
             model.show(note)
         } else {
-            model.flash("The note is not here yet. Look in Voice notes.", seconds: 5)
+            model.flash("The note is not here yet.", seconds: 5, showing: .section(.voiceNotes))
         }
     }
 

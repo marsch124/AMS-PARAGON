@@ -98,7 +98,7 @@ extension AppModel {
         if failed > 0 || leftBehind > 0 {
             errorMessage = "\(moved) of \(refs.count) lines were moved. The others stayed where they were; look at the Inbox and try again."
         } else {
-            flash(moved == 1 ? "Moved to \(targetTitle)" : "Moved \(moved) lines to \(targetTitle).")
+            flash(moved == 1 ? "Moved to \(targetTitle)" : "Moved \(moved) lines to \(targetTitle).", showing: .note(path))
         }
     }
 
