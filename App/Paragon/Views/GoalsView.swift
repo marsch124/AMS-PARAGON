@@ -210,6 +210,7 @@ struct AspirationsListView: View {
     @ViewBuilder
     private func rowMenu(_ note: Note) -> some View {
         Button("Open the note") { model.show(section: .aspirations, notePath: note.relativePath) }
+        ShowOnMapButton(note: note)
         LookedAtMenuItem(model: model, note: note)
         if model.canArchive(note) {
             Button("Archive") { model.archive(note) }
@@ -391,6 +392,7 @@ struct DatedGoalsListView: View {
     @ViewBuilder
     private func rowMenu(_ note: Note) -> some View {
         Button("Open the note") { model.show(section: .kind(.goal), notePath: note.relativePath) }
+        ShowOnMapButton(note: note)
         LookedAtMenuItem(model: model, note: note)
         NoteGoalOptions(model: model, note: note)
         if model.canArchive(note) {

@@ -156,6 +156,7 @@ struct ProjectsListView: View {
     /// round. Each line is offered only when it would change something.
     @ViewBuilder
     private func menu(for note: Note) -> some View {
+        ShowOnMapButton(note: note)
         Button("Rename\u{2026}") { rename(note) }
         NoteGoalMenu(model: model, note: note)
         // Build 269. The groups stay by aspiration (build 253); choosing an area moves the

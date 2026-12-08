@@ -154,6 +154,8 @@ enum AppSheet: String, Identifiable {
     case voiceCheck
     /// Build 393: **What's new**, opened from the start screen's "New in build …" line (iPhone and iPad).
     case whatsNew
+    /// Build 393 (his pick 1): the Jump field, a small panel over the window (Mac and iPad).
+    case jump
 
     var id: String { rawValue }
 }
@@ -275,6 +277,7 @@ final class AppModel: ObservableObject {
                 // Build 393: Help › About this screen needs to know where he is.
                 HelpDesk.shared.screenKey = section?.key
                 HelpDesk.shared.screenName = section?.title
+                noteScreenChange(from: oldValue)
             }
         }
     }
@@ -320,6 +323,17 @@ final class AppModel: ObservableObject {
         }
         #endif
     }
+    /// Build 393 (his pick 6): **Show on the Map** — the note whose box the Map is asked to scroll
+    /// to and light for a moment. A count, never a latch (see `sectionRequest`); the Map reads it
+    /// when it appears and when it changes. Set by `showOnMap(_:)` (AppModelJump393.swift).
+    @Published var mapFocus: MapFocus?
+    /// Build 393 (his pick 24): the log of what was put away, ON THIS DEVICE (UserDefaults, at
+    /// most 50, never in the notes folder). Written by `logPutAway(_:)`.
+    @Published var putAwayLog: [PutAwayEntry] = PutAwayStore.load()
+    #if os(macOS)
+    /// Opens the Map's own window (handed in with the main window's opener, like `openMainWindow`).
+    var openMapWindow: (() -> Void)?
+    #endif
     /// The full-text search query (Search section), separate from the list filter.
     @Published var queryText = ""
     @Published private(set) var isSyncing = false
@@ -912,9 +926,12 @@ final class AppModel: ObservableObject {
     /// One place the app has been: a note, and the section it was shown in. Both, because
     /// coming back to a note in the wrong list would leave the middle column pointing
     /// somewhere else.
+    ///
+    /// Build 393 (his pick 10): a place can also be a SCREEN with no note open (Today, Map,
+    /// Search, Weekly review …): then `path` is nil. Mac and iPad only.
     struct Visit: Equatable {
         let section: SidebarSection?
-        let path: String
+        let path: String?
     }
 
     /// The notes behind and ahead of the one on screen. Published so the Back and Forward
@@ -953,11 +970,15 @@ final class AppModel: ObservableObject {
     }
 
     private func isWorkVisit(_ visit: Visit) -> Bool {
-        vault?.isWorkPath(visit.path) ?? false
+        if visit.section == .work { return true }
+        guard let path = visit.path else { return false }
+        return vault?.isWorkPath(path) ?? false
     }
 
     /// Called for every note that is opened, however it was opened.
     private func recordVisit(_ path: String) {
+        // A note opened is the place now; a screen change waiting to be recorded is part of it.
+        screenChangeToken &+= 1
         if expectedVisit == path {
             expectedVisit = nil
             return
@@ -983,7 +1004,7 @@ final class AppModel: ObservableObject {
         flushPendingEdits()
         while let target = backStack.popLast() {
             // A note that is gone, or the one already on screen: neither is a step back.
-            guard note(at: target.path) != nil, target.path != selectedNotePath else { continue }
+            guard canStep(to: target) else { continue }
             if let currentVisit { forwardStack.append(currentVisit) }
             go(to: target)
             return
@@ -994,23 +1015,82 @@ final class AppModel: ObservableObject {
     func goForward() {
         flushPendingEdits()
         while let target = forwardStack.popLast() {
-            guard note(at: target.path) != nil, target.path != selectedNotePath else { continue }
+            guard canStep(to: target) else { continue }
             if let currentVisit { backStack.append(currentVisit) }
             go(to: target)
             return
         }
     }
 
+    /// A remembered place can be stepped to: a note that is still there and not on screen
+    /// already, or (build 393) a screen that is not the one on screen now. Work stays hidden.
+    private func canStep(to target: Visit) -> Bool {
+        if let path = target.path { return note(at: path) != nil && path != selectedNotePath }
+        guard !isWorkVisit(target) else { return false }
+        return ScreenVisitRule.isAMove(toSectionKey: target.section?.key, toNote: nil,
+                                       nowSectionKey: section?.key, nowNote: selectedNotePath)
+    }
+
+    private static var isPhoneDevice: Bool {
+        #if os(iOS)
+        return UIDevice.current.userInterfaceIdiom == .phone
+        #else
+        return false
+        #endif
+    }
+
+    /// Counts the changes of screen, so a record that waits is dropped when something newer
+    /// (a note opened, another screen) came first.
+    private var screenChangeToken = 0
+
+    /// Build 393 (his pick 10): a change of sidebar screen with no note open is a visit too.
+    /// Judged a few turns later, when `show(section:notePath:)` has also had its say: arriving
+    /// on a screen to open a note there is the note's visit, not two.
+    private func noteScreenChange(from previous: SidebarSection?) {
+        guard !Self.isPhoneDevice, vault != nil else { return }
+        screenChangeToken &+= 1
+        let token = screenChangeToken
+        afterUpdate { self.afterUpdate { self.afterUpdate {
+            guard token == self.screenChangeToken else { return }
+            self.recordScreenVisit(from: previous)
+        } } }
+    }
+
+    private func recordScreenVisit(from previous: SidebarSection?) {
+        let here = currentVisit.flatMap { $0.path == nil ? $0.section?.key : nil }
+        guard ScreenVisitRule.counts(sectionKey: section?.key, previousKey: here,
+                                     noteOpen: selectedNotePath != nil, onPhone: Self.isPhoneDevice) else { return }
+        // The very first change since the app started: the screen it started on is the place
+        // Back returns to.
+        if currentVisit == nil, let previous, previous != .work {
+            currentVisit = Visit(section: previous, path: nil)
+        }
+        let visit = Visit(section: section, path: nil)
+        guard visit != currentVisit else { return }
+        if let currentVisit { backStack.append(currentVisit) }
+        if backStack.count > Self.historyLimit {
+            backStack.removeFirst(backStack.count - Self.historyLimit)
+        }
+        currentVisit = visit
+        if !forwardStack.isEmpty { forwardStack.removeAll() }
+    }
+
     private func go(to visit: Visit) {
         currentVisit = visit
+        screenChangeToken &+= 1
         // Only a move that will really happen needs the guard: arming it for a note already
         // on screen would leave it set, and it would eat the next genuine visit there.
-        expectedVisit = selectedNotePath == visit.path ? nil : visit.path
+        expectedVisit = (visit.path == nil || selectedNotePath == visit.path) ? nil : visit.path
         expectedVisitToken += 1
         let token = expectedVisitToken
         // The Inbox's own middle column clears the selection as it appears, so a note
         // remembered while that section was open is shown in the list it belongs to instead.
-        let remembered = visit.section == .inbox ? note(at: visit.path).map { sidebarSection(for: $0) } : visit.section
+        let remembered: SidebarSection?
+        if visit.section == .inbox, let path = visit.path {
+            remembered = note(at: path).map { sidebarSection(for: $0) }
+        } else {
+            remembered = visit.section
+        }
         if let target = remembered {
             show(section: target, notePath: visit.path)
         } else {
@@ -2582,6 +2662,9 @@ final class AppModel: ObservableObject {
         if stopsWhileUpdating(note, "was not archived") { return }
         do {
             let archived = try vault.archive(note)
+            logPutAway(.archived, title: note.displayTitle, notePath: archived.relativePath, noteTitle: note.displayTitle,
+                       originalPath: note.relativePath, originalKind: note.kind.rawValue,
+                       originalStatus: note.frontmatter.string("status"))
             reload()
             if selectedNotePath == note.relativePath { selectedNotePath = archived.relativePath }
             flash("\u{201C}\(note.displayTitle)\u{201D} archived.", showing: .section(.kind(.archive)))
@@ -2601,6 +2684,8 @@ final class AppModel: ObservableObject {
         if stopsWhileUpdating(note, "was not deleted") { return }
         do {
             try vault.trash(note)
+            logPutAway(.deleted, title: note.displayTitle, notePath: note.relativePath, noteTitle: note.displayTitle,
+                       originalPath: note.relativePath, originalKind: note.kind.rawValue)
             log("deleted \(note.relativePath)")
             if selectedNotePath == note.relativePath { selectedNotePath = nil }
             reload()
@@ -2759,6 +2844,7 @@ final class AppModel: ObservableObject {
     func toggle(_ ref: TaskRef) {
         flushPendingEdits()
         guard var note = note(at: ref.notePath) else { return }
+        var completing = false
         if ref.task.isDone {
             var task = ref.task
             task.markOpen()
@@ -2767,6 +2853,7 @@ final class AppModel: ObservableObject {
             // Build 318 (review): a second press on a row that is still fading away finds the
             // task ticked already and does nothing — no second "next time" for a repeat.
             guard !note.holdsDone(ref.task) else { return }
+            completing = true
             // Build 303: a gentle tap you can feel (iPhone and iPad only).
             Haptics.done()
             var said: [String] = []
@@ -2781,7 +2868,11 @@ final class AppModel: ObservableObject {
             }
             if !said.isEmpty { flash(said.joined(separator: " ")) }
         }
-        saveSettling(note)
+        // Build 393 (pick 24): a task ticked is put away; the log keeps where it was.
+        if saveSettling(note), completing {
+            logPutAway(.done, title: ref.task.title, notePath: note.relativePath, noteTitle: note.displayTitle,
+                       taskID: ref.task.id)
+        }
     }
 
     /// Finds a dragged task again in its note (by line, then by title).
@@ -2949,7 +3040,11 @@ final class AppModel: ObservableObject {
         guard var note = note(at: ref.notePath) else { return }
         let task = ref.task.settingSomeday(on)
         guard task != ref.task, note.replace(task: task, previousTitle: ref.task.title) else { return }
-        if saveSettling(note), on { flash("Put aside for someday.", showing: .section(.allActions)) }
+        if saveSettling(note), on {
+            flash("Put aside for someday.", showing: .section(.allActions))
+            logPutAway(.someday, title: ref.task.title, notePath: note.relativePath, noteTitle: note.displayTitle,
+                       taskID: ref.task.id)
+        }
     }
 
     /// Build 330: drops one task from a row (the Weekly review's loose tasks): the line stays in
@@ -2960,7 +3055,10 @@ final class AppModel: ObservableObject {
         var task = ref.task
         task.status = .cancelled
         guard note.replace(task: task) else { return }
-        saveSettling(note)
+        if saveSettling(note) {
+            logPutAway(.dropped, title: ref.task.title, notePath: note.relativePath, noteTitle: note.displayTitle,
+                       taskID: ref.task.id)
+        }
     }
 
     func makeNextAction(_ ref: TaskRef) {
