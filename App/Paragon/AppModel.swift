@@ -162,7 +162,7 @@ enum AppSheet: String, Identifiable {
 
 /// Bumped on every push so the running build can be told apart from an older one.
 enum BuildStamp {
-    static let number = 393
+    static let number = 394
 }
 
 @MainActor
@@ -1053,9 +1053,9 @@ final class AppModel: ObservableObject {
     /// A remembered place can be stepped to: a note that is still there and not on screen
     /// already, or (build 393) a screen that is not the one on screen now. Work stays hidden.
     private func canStep(to target: Visit) -> Bool {
-        if let path = target.path { return note(at: path) != nil && path != selectedNotePath }
         guard !isWorkVisit(target) else { return false }
-        return ScreenVisitRule.isAMove(toSectionKey: target.section?.key, toNote: nil,
+        if let path = target.path, note(at: path) == nil { return false }
+        return ScreenVisitRule.isAMove(toSectionKey: target.section?.key, toNote: target.path,
                                        nowSectionKey: section?.key, nowNote: selectedNotePath)
     }
 
@@ -1085,15 +1085,18 @@ final class AppModel: ObservableObject {
     }
 
     private func recordScreenVisit(from previous: SidebarSection?) {
-        let here = currentVisit.flatMap { $0.path == nil ? $0.section?.key : nil }
+        // Build 394: the screen of the place we are at, whether or not a note is open on it.
+        let here = currentVisit?.section?.key
         guard ScreenVisitRule.counts(sectionKey: section?.key, previousKey: here,
                                      noteOpen: selectedNotePath != nil, onPhone: Self.isPhoneDevice) else { return }
         // The very first change since the app started: the screen it started on is the place
         // Back returns to.
         if currentVisit == nil, let previous, previous != .work {
-            currentVisit = Visit(section: previous, path: nil)
+            currentVisit = Visit(section: previous, path: selectedNotePath)
         }
-        let visit = Visit(section: section, path: nil)
+        // Build 394: the note still open beside the new screen belongs to the place (the Mac
+        // keeps it open), so Back returns to this screen with that note.
+        let visit = Visit(section: section, path: selectedNotePath)
         guard visit != currentVisit else { return }
         if let currentVisit { backStack.append(currentVisit) }
         if backStack.count > Self.historyLimit {
@@ -6129,6 +6132,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var syncWaitsForCloud = false
     /// Set by a press on the sync line (build 285): Settings scrolls to Reminders sync once.
     @Published var settingsJumpToSync = false
+    /// Build 394: words a Jump row asks Settings to put in its search field. Settings takes them once.
+    @Published var settingsSearchRequest: String?
     /// Build 300: the iPhone sync button's "Sync settings…" asks the tab in front to push Settings.
     @Published var phoneSyncSettingsRequests = 0
 

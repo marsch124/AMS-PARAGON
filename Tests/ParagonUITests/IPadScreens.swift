@@ -39,9 +39,12 @@ final class IPadScreens: XCTestCase {
                                    "Map", "All actions", "Aspirations", "Goals", "Projects",
                                    "Areas", "Resources", "Search"]
 
-    /// The middle column's title where it is not the row's name: Time Blocks draws
-    /// `PlannerView`, titled "Plan" since round 3 (the row's identifier kept its old name).
-    private static let titles = ["Time Blocks": "Plan"]
+    /// The middle column's title where it is not the row's name. Build 394: **All actions** is
+    /// titled "Actions" since build 393 (pick 12; the row's identifier kept its old name).
+    /// Time Blocks has no fixed title on the iPad: its middle column is the planner's day
+    /// (`PlannerActionsView`, titled with the date), so it is known by its words instead
+    /// (`showsTheDay`).
+    private static let titles = ["All actions": "Actions"]
 
     /// The test vault's project, as `TestVault` names it.
     private static let project = "note.Projects/Plan the Kungsleden trip.md"
@@ -103,11 +106,13 @@ final class IPadScreens: XCTestCase {
             for attempt in 1...3 where !landed {
                 hideTheKeyboard()
                 press(reveal("sidebar.\(section)", name))
-                landed = showsTitle(title, within: attempt == 3 ? 20 : 8)
+                landed = section == "Time Blocks"
+                    ? showsTheDay(within: attempt == 3 ? 20 : 8)
+                    : showsTitle(title, within: attempt == 3 ? 20 : 8)
                 if !landed { print("NOTE \(name): press \(attempt) on \(section) changed nothing.") }
             }
             check(landed,
-                  "\(section) was pressed, but the middle column is not titled \(title). On screen: \(visibleTexts())",
+                  "\(section) was pressed, but the middle column is not \(section == "Time Blocks" ? "the planner's day" : "titled \(title)"). On screen: \(visibleTexts())",
                   name)
             settle()
             snap(name)
@@ -211,6 +216,20 @@ final class IPadScreens: XCTestCase {
         let deadline = Date().addingTimeInterval(timeout)
         repeat {
             if app.navigationBars[title].exists || app.navigationBars.staticTexts[title].exists {
+                return true
+            }
+            Thread.sleep(forTimeInterval: 0.5)
+        } while Date() < deadline
+        return false
+    }
+
+    /// Build 394: the planner's day on the iPad is titled with the date, so the row is proved by
+    /// the day's own words: the "Schedule" label or the "Block time" button.
+    private func showsTheDay(within timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        repeat {
+            if app.staticTexts["Schedule"].exists || app.buttons["Block time"].exists
+                || app.staticTexts["Block time"].exists {
                 return true
             }
             Thread.sleep(forTimeInterval: 0.5)

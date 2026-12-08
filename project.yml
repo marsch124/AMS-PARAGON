@@ -25,7 +25,7 @@ packages:
   # Build 381: the shared All keys window (⌘?), pinned to one commit (the one Seedboard pins).
   AMSKeys:
     url: https://github.com/marsch124/AMS-Keys
-    revision: 9bbb982df069d26b6475975205c8dc9305683685
+    revision: d638c7b25dedabc5e3786a5d6316324b617a94ec  # 1.1.2 (build 394): fits narrow iPad/iPhone
 
 targets:
   Paragon:

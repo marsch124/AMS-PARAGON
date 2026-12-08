@@ -252,6 +252,8 @@ extension Theme {
     static let fallbackTint = Color("FallbackTint")
     /// Hairlines and the night border round a panel.
     static let line = Color(day: 0xE2E6EB, night: 0x2E333A)
+    /// Build 394: the fill of a field that must be seen as a place to type (the iPhone Jump page).
+    static let fieldFill = Color(day: 0xE9ECF1, night: 0x2A2F36)
     /// "Look at this" — orange, never red (build 182's rule).
     static let attention = Color(day: 0xD4640A, night: 0xFFA23A)
     /// **PARAGON coral** (build 387, his pick of 7 Dec 2026): the signature colour of the app

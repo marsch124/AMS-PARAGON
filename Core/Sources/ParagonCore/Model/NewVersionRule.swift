@@ -1,12 +1,11 @@
 import Foundation
 
 /// **"New in this version" on the start screen** (build 393). After an update the start screen
-/// carries one line that opens What's new. It shows until it is pressed, or until the app has
-/// been started three times with the new build. A first install never shows it: nothing was
+/// carries one line that opens What's new. It shows until it is pressed (build 394: no
+/// longer gone after three starts — his try-out of 393 used them up before he saw it). A first install never shows it: nothing was
 /// stored, so there is no "new" to tell.
 public enum NewVersionRule {
-    /// How many starts of one build the line shows for.
-    public static let startsShown = 3
+    /// Build 394: the line stays until pressed; starts are still counted, only for the record.
 
     /// What is kept on the device between starts.
     public struct Stored: Equatable, Sendable {
@@ -42,7 +41,7 @@ public enum NewVersionRule {
         if stored.pressed { return (stored, false) }
         var next = stored
         next.starts += 1
-        return (next, next.starts <= startsShown)
+        return (next, true)
     }
 
     /// The line was pressed: it is gone from then on.

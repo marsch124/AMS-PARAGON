@@ -26,7 +26,7 @@ struct PutAwayView: View {
                                 PutAwayRow(row: row)
                             }
                         } footer: {
-                            Text("What you put away on this device. Done, Someday and Dropped tasks stay in their note; notes wait in the Archive and in Deleted.")
+                            Text("What you put away on this device. Done, Someday and Dropped tasks stay in their note; notes wait in the Archive and in Deleted. Put back returns it to where it was and leaves this list; the message names the place, and Show opens it.")
                                 .font(Txt.label)
                         }
                     }
@@ -49,7 +49,7 @@ struct PutAwayRow: View {
     private var markName: String {
         switch row.kind {
         case .done: return SidebarSection.done.markName
-        case .someday: return "hourglass"
+        case .someday: return "pause.circle"  // build 394: the task menu's Someday mark
         case .dropped: return "xmark.circle"
         case .archived: return SidebarSection.kind(.archive).markName
         case .deleted: return SidebarSection.deleted.markName

@@ -174,7 +174,7 @@ struct ContentView: View {
                 }
                 .environmentObject(model)
             case .jump:
-                // Build 393 (pick 1): Go › Jump to… (⌘K).
+                // Build 393 (pick 1): Go › Jump to… (⌘J).
                 JumpField(style: .panel, close: { model.activeSheet = nil })
                     .environmentObject(model)
                     .environment(\.focusBarShown, false)

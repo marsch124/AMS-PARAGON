@@ -92,10 +92,17 @@ struct MapView: View {
                     .frame(minWidth: page.size.width, minHeight: 0, alignment: .top)
                     #endif
                 }
+                // Build 394: on iOS 18 / macOS 15 and later the page is moved by its offset, so
+                // the box asked for lands in the middle at any zoom (the id-based scroll below
+                // landed beside it after the Map had grown to 100 %).
+                .mapCentring(on: focusMarker.map { CGPoint(x: $0.point.x + 28, y: $0.point.y + 28) },
+                             count: focusMarker?.count ?? 0, page: page.size)
                 .onChange(of: focusMarker) { _, marker in
                     guard marker != nil else { return }
-                    // A turn later, once the mark has been drawn where it belongs.
-                    DispatchQueue.main.async { reader.scrollTo("map.focus", anchor: .center) }
+                    // Once the mark has been drawn where it belongs. Build 394: a little later
+                    // (0.35 s, was the next turn) — the Map may have just grown to 100 %, and a
+                    // scroll asked before the bigger page is laid out lands beside the box.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { reader.scrollTo("map.focus", anchor: .center) }
                 }
                 .onAppear {
                     var shown = zoom
@@ -183,9 +190,17 @@ struct MapView: View {
         guard let focus = model.mapFocus, focus.count != focusHandled,
               Date().timeIntervalSince(focus.at) < 8 else { return }
         focusHandled = focus.count
-        let layout = MapLayout(map: map, zoom: shown, pinned: model.pinnedMapPositions)
+        // Build 394 (his 393 try-out): on the iPhone the Map starts fitted to the page, so the
+        // box asked for was too small to see. It is shown at full size (100 %) at least.
+        let readable = max(shown, 1)
+        if readable != zoom { zoom = readable }
+        let layout = MapLayout(map: map, zoom: readable, pinned: model.pinnedMapPositions)
         guard let item = layout.items.first(where: { $0.id == focus.path }) else { return }
         focusMarker = FocusMarker(point: CGPoint(x: item.frame.midX, y: item.frame.midY), count: focus.count)
+        // Build 394: the box is also CHOSEN, as if tapped (its neighbours lit, the rest pale,
+        // its name in the footer), so it stays plain which one it is after a zoom or a scroll.
+        // The note itself is not opened again: it is the one he came from.
+        if map.node(focus.path) != nil { selectedID = focus.path }
         glowID = focus.path
         let path = focus.path
         Task { @MainActor in
@@ -963,5 +978,42 @@ struct MapFooter: View {
         var titles = sorted.prefix(10).map(\.title)
         if sorted.count > 10 { titles.append("and \(sorted.count - 10) more") }
         return titles
+    }
+}
+
+
+// MARK: - Build 394: centring a box by the page's offset
+
+@available(iOS 18, macOS 15, *)
+private struct MapCentring: ViewModifier {
+    let target: CGPoint?
+    let count: Int
+    let page: CGSize
+    @State private var position = ScrollPosition()
+
+    func body(content: Content) -> some View {
+        content
+            .scrollPosition($position)
+            .onChange(of: count) { _, _ in
+                guard let target else { return }
+                // After the id-based scroll (0.35 s), so this one has the last word.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                    withAnimation(Motion.scroll) {
+                        position.scrollTo(point: CGPoint(x: max(0, target.x - page.width / 2),
+                                                         y: max(0, target.y - page.height / 2)))
+                    }
+                }
+            }
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func mapCentring(on target: CGPoint?, count: Int, page: CGSize) -> some View {
+        if #available(iOS 18, macOS 15, *) {
+            modifier(MapCentring(target: target, count: count, page: page))
+        } else {
+            self
+        }
     }
 }

@@ -3,7 +3,7 @@ import XCTest
 
 /// Build 393: the three small rules behind "New in this version", the path line and the swipe line.
 final class NavigationRulesTests: XCTestCase {
-    func testNewVersionShowsAfterAnUpdateForThreeStartsOrUntilPressed() {
+    func testNewVersionShowsAfterAnUpdateUntilPressed() {
         let first = NewVersionRule.start(stored: nil, running: 393)
         // Nothing stored on a device that has run PARAGON before = an update from an older build.
         let updated = NewVersionRule.start(stored: nil, running: 393, knownDevice: true)
@@ -20,7 +20,7 @@ final class NavigationRulesTests: XCTestCase {
             kept = step.stored
             if step.shows { shown += 1 }
         }
-        XCTAssertEqual(shown, 3)
+        XCTAssertEqual(shown, 6) // build 394: every start until pressed
         let again = NewVersionRule.Stored(build: 393, starts: 1, pressed: false)
         XCTAssertFalse(NewVersionRule.start(stored: NewVersionRule.pressed(again), running: 393).shows)
     }
@@ -53,5 +53,12 @@ final class NavigationRulesTests: XCTestCase {
         let circle = NoteIndex(notes: try vault.allNotes())
         let ringA = try XCTUnwrap(circle.notes.first { $0.title == "Ring A" })
         XCTAssertEqual(PathRule.steps(for: ringA, in: circle).map(\.name), ["Ring B", "Ring A"])
+    }
+
+    /// Build 394: a picture line in How it works is its own block; a link inside words is not.
+    func testAPictureLineIsAPicture() {
+        let blocks = HelpBlock.parse("Words before.\n![The Jump page](guide-jump)\nSee ![x](y) here.")
+        XCTAssertEqual(blocks, [.paragraph("Words before."), .picture(name: "guide-jump", caption: "The Jump page"),
+                                .paragraph("See ![x](y) here.")])
     }
 }

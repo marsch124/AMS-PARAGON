@@ -16,7 +16,7 @@ When PARAGON opens, a calm start screen shows the day and what is waiting. Tap i
 
 - The line with what is due goes to **Today**; the **Inbox** line goes to the **Inbox**. Each ends with a small chevron (since build 393).
 - A tap anywhere else (any key on the Mac) still just goes in.
-- After an update, one coral line says **New in build 393 — tap to read**. It opens **What's new** and is then gone. It never shows on a first install and goes by itself after 3 starts.
+- After an update, one coral line says **New in build 394 — tap to read**. It opens **What's new**. It stays until you tap it, then it is gone. It never shows on a first install.
 
 ## 2. Catch a thought
 
@@ -119,10 +119,12 @@ Tick a task by its circle, or swipe it from the left edge. On the iPhone and iPa
 
 Since build 393 the menu has **Focus on this** first, then four groups with a heading each. It still has 24 entries; nothing is lost.
 
-- **When:** **Reschedule**, **Deadline**, **Repeat**, **Block time for this…**.
+- **When:** **Reschedule**, **Someday** (or **Not someday any more**, with the pause mark; since build 394 here, before at the foot of **What kind**), **Deadline**, **Repeat**, **Block time for this…**.
 - **Who and where:** **Waiting for…** or **Not waiting any more**, **Who does it**, **Person…**, **Remind me at a place…**.
-- **What kind:** **Energy**, **How long**, **Make this the next action** or **Clear next action**, **Someday** or **Not someday any more**.
+- **What kind:** **Energy**, **How long**, **Make this the next action** or **Clear next action**.
 - **Move and change:** **Rename…**, **Add subtask…**, **Move to**, the **Do it now**, **Split it**, **Drop it** choices, and **Open** the note.
+
+![The task menu: Someday second under When](guide-task-menu)
 
 ### Dates and times
 
@@ -164,7 +166,7 @@ Also on the menu: **Rename…**, **Move to** (Inbox, a project or an area), **Bl
 
 ### Someday
 
-A task you want to keep but not do now: choose **Someday** on the task menu. It loses its date and steps out of **Actions**, until you tick the **Someday** box there. **Not someday any more** on the same menu brings it back. It is the word #someday on the task's line, so you can also type it.
+A task you want to keep but not do now: choose **Someday** on the task menu (in the **When** group, with the pause mark). It loses its date and steps out of **Actions**, until you tick the **Someday** box there. **Not someday any more** on the same menu brings it back. It is the word #someday on the task's line, so you can also type it.
 
 ## 6. Notes
 
@@ -204,7 +206,9 @@ For goals about a number, like weight or distance: **Set a number…** asks for 
 
 ## 8. Weekly review
 
-A walk down one screen, once a week. Since build 393 a strip at the top says **Step 3 of 10** and shows ten small numbered chips. Press a chip to jump to that step. A chip filled with colour and a white figure means nothing is left to do there (steps 3, 8, 9 and 10 never fill). The bold figure is where you are. The top says how many tasks you finished in the last seven days, with one capsule for each thing that wants a look, or one green capsule, **Nothing needs attention**, when nothing does. **Due for a look** lists notes whose review rhythm has come round: aspirations every 6 months, goals with a date every 3 months, projects every week, areas every month (changeable in **Settings › Review rhythm**). Right-click a row for **I looked at it today**, **Put on hold**, **Mark done**, **Mark missed**, **Mark dropped** or **Archive**.
+A walk down one screen, once a week. Since build 393 a strip at the top says **Step 3 of 10**, since build 394 with the step's name on a second line (for example **Empty the inbox**), and shows ten small numbered chips under it. Press a chip to jump to that step. A chip filled with colour and a white figure means nothing is left to do there (steps 3, 8, 9 and 10 never fill). The bold figure is where you are. The top says how many tasks you finished in the last seven days, with one capsule for each thing that wants a look, or one green capsule, **Nothing needs attention**, when nothing does. **Due for a look** lists notes whose review rhythm has come round: aspirations every 6 months, goals with a date every 3 months, projects every week, areas every month (changeable in **Settings › Review rhythm**). Right-click a row for **I looked at it today**, **Put on hold**, **Mark done**, **Mark missed**, **Mark dropped** or **Archive**.
+
+![The step strip after a press on 8](guide-review-strip)
 
 The steps:
 
@@ -237,10 +241,19 @@ Since build 368, a project can be linked to an event in **Finance Steward** (nee
 
 - **Pinned (since build 393):** up to 5 notes you keep close. On the Mac and iPad: a group **Pinned** above **Do** in the sidebar, only when a note is pinned. On the iPhone: under the search field in **Browse**. **Pin** and **Unpin** are in the note's menu and its row menu. Work notes cannot be pinned.
 - **Find (since build 393):** a group with **Tags**, **Map** and **Recent** in the sidebar (and a **Search** row on the iPad). In **Browse** on the iPhone it holds **Tags** and **Map**. The old **Plan** group of **Browse** is now **Look back**.
-- **Jump (Mac and iPad, since build 393):** press **Command-K** (or **Go › Jump to…**). A small panel asks **Jump to a screen or a note**. Type a few letters, press the arrow keys, then Return. With nothing typed it shows the 5 notes opened last. The last row always searches all notes. Escape closes it.
-- **Round search button (iPhone, since build 393):** beside the four tabs, on every tab. It opens **Browse** (before: a fifth tab with a folder). The field **Search or jump to…** at the top of Browse opens the same jump page. Its last row searches all notes.
-- **Show on the Map (since build 393):** in a note's **…** menu on the iPhone, in the menu of a row (right-click, or hold), and under **Go › Show on the Map** on the Mac and iPad. The Map opens with that box in the middle, lit softly for about 2 seconds.
-- **Where did it go?** (under **Look back**; since build 393): the last 20 things you put away on this device, newest first: ticked, put aside for someday, dropped, archived or deleted. Each row has **Put back**. Press the row to see where it is now. Empty, it says "Nothing put away on this device yet." Things ticked in a widget or on another device are not listed.
+- **Jump (Mac and iPad, since build 393):** press **Command-J** (or **Go › Jump to…**; before build 394 the key was Command-K). A small panel asks **Jump to a screen or a note**. Type a few letters, press the arrow keys, then Return. With nothing typed it shows the 5 notes opened last. The last row always searches all notes. It also finds the parts of Settings (grey word **Setting**): type "sync" and **Reminders sync** is a row; choose it and Settings opens with only that part. Escape closes it.
+- **Round search button (iPhone, since build 393):** beside the four tabs, on every tab. It opens **Browse** (before: a fifth tab with a folder). The field **Search or jump to…** at the top of Browse opens the same jump page. Since build 394 its field is a grey rounded box like a search field, with one line under it: "Type a name: a screen (Today), a note, or a part of Settings (sync). Or tap a row below." Its last row searches all notes.
+
+![The Jump page: "sync" finds a part of Settings](guide-jump)
+
+- **Show on the Map (since build 393):** in a note's **…** menu on the iPhone, in the menu of a row (right-click, or hold), and under **Go › Show on the Map** on the Mac and iPad. The Map opens at full size at least, with that box in the middle, lit softly for about 2 seconds. Since build 394 the box then stays chosen (its links lit, the rest pale, its name in the line at the foot), so you still see which one it is after you zoom or scroll.
+
+![Show on the Map: the box big and chosen](guide-show-on-map)
+
+- **Where did it go?** (under **Look back**; since build 393): the last 20 things you put away on this device, newest first: ticked, put aside for someday, dropped, archived or deleted. Each row has **Put back**. Press the row to see where it is now. Since build 394 **Put back** on a ticked, dropped or someday task says which note it is open again in, with a **Show** button. Empty, it says "Nothing put away on this device yet." Things ticked in a widget or on another device are not listed.
+
+![Put back says where the task is open again](guide-put-back)
+
 - **Search:** on the iPhone, **Search or jump to…** at the top of **Browse**, then the row **Search all notes**; on the Mac, the toolbar field (Shift-Command-F). Type a word, then narrow it with tick boxes for tasks, kinds of note and tags. Writing "done" looks for the word; ticking **Done** asks for finished tasks.
 - **Map:** what serves what, goals at the top, then areas, projects and open tasks. A star is an aspiration, a target a goal with a date, a flag a project, four squares an area, books a resource. Click a box to open its note. On the Mac it has its own window (Shift-Command-M).
 - **Calendar:** **Day**, **Week**, **Month** and **Notes** (every daily and weekly note you have written). **Week** shows what is due each day; tasks without a date wait in **Not planned yet**, and you drag one onto a day.
@@ -366,15 +379,15 @@ In Safari, Photos, Files, Mail and others, press **Share** and choose PARAGON. I
 
 ## 13. Keys on the Mac
 
-- **Shift-Command-?** opens **All keys**, a window with every key. Type to search. **Tab** goes to **Help**. **Return** or **Escape** closes it.
+- **Shift-Command-?** opens **All keys**, a window with every key. Type to search. **Tab** goes to **Help**. **Return** or **Escape** closes it. Since build 394 **Command-K** opens it too, as in the other apps. It fits an upright iPad and an iPhone (one column that scrolls).
 - **Command-N** new note; **Shift-Command-N** quick capture.
 - **Shift-Command-F** search everywhere.
 - **Shift-Command-R** sync with Reminders.
 - **Command-1** to **Command-7** go to Inbox, Today, Plan, Actions, Aspirations, Projects and Weekly review. Since build 393 each key shows faint grey in front of its count in the sidebar.
 - **Help menu › About This Screen** (iPad: **About this screen**) opens this guide at the part for the screen you are on. On the iPhone and iPad the contents list starts with **About** and the screen's name.
 - **Shift-Command-P** Plan in its own window; **Shift-Command-M** the Map.
-- **Command-K** jumps to a screen or a note (since build 393).
-- **Control-Command-Left Arrow** and **Right Arrow** go back and forward between notes, and since build 393 between screens too (Today, Map, Search and so on; not Work).
+- **Command-J** jumps to a screen, a note or a part of Settings (since build 393; Command-J since build 394). **Command-K** opens **All keys**.
+- **Control-Command-Left Arrow** and **Right Arrow** go back and forward between notes, and since build 393 between screens too (Today, Map, Search and so on; not Work). Since build 394 it also works while a note is open beside the list.
 - **Escape** is Cancel in any window where you change something; **Command-S** saves.
 
 Every detail is in Settings › Every detail.

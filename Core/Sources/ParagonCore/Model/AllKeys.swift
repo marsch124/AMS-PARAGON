@@ -42,7 +42,7 @@ public enum AllKeys {
             l("close", "Close Note", "\u{2303}\u{2318}\u{2191}"),
         ]),
         Card(title: "Find", lines: [
-            l("jump", "Jump to\u{2026}", "\u{2318}K"),
+            l("jump", "Jump to\u{2026}", "\u{2318}J"),
             l("search", "Search Everywhere", "\u{21E7}\u{2318}F"),
             l("find", "Find in Note", "\u{2318}F"),
             l("next", "Find Next", "\u{2318}G"),
@@ -65,7 +65,7 @@ public enum AllKeys {
         Card(title: "Everything else", lines: [
             l("sync", "Sync with Reminders", "\u{21E7}\u{2318}R"),
             l("diagnostics", "Copy Diagnostics", "\u{2303}\u{2318}D"),
-            l("all-keys", "All Keys", "\u{21E7}\u{2318}?"),
+            l("all-keys", "All Keys", "\u{2318}K"),
         ]),
     ]
 }

@@ -584,9 +584,18 @@ struct SettingsView: View {
         .onAppear {
             model.refreshBackups()
             jumpToSync(proxy)
+            takeSearchRequest()
         }
+        .onChange(of: model.settingsSearchRequest) { _, _ in takeSearchRequest() }
         .onChange(of: model.settingsJumpToSync) { _, jump in if jump { jumpToSync(proxy) } }
         }
+    }
+
+    /// Build 394: a Jump row for a Settings part — its name goes into the search field.
+    private func takeSearchRequest() {
+        guard let words = model.settingsSearchRequest else { return }
+        query = words
+        model.settingsSearchRequest = nil
     }
 
     private func jumpToSync(_ proxy: ScrollViewProxy) {

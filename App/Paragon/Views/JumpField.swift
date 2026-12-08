@@ -2,7 +2,7 @@ import SwiftUI
 import ParagonCore
 
 /// Build 393 (his pick 1): **Jump to…** — one small field that goes to a screen or a note by
-/// its name. A panel over the window on the Mac and the iPad (Go › Jump to…, ⌘K), a whole page
+/// its name. A panel over the window on the Mac and the iPad (Go › Jump to…, ⌘J), a whole page
 /// behind the search button of the iPhone's tab bar.
 ///
 /// The rows are `JumpRule`'s (Core): the part's mark in its colour, the name, and a small grey
@@ -43,6 +43,7 @@ struct JumpField: View {
     var body: some View {
         VStack(spacing: 0) {
             fieldLine
+            if style == .page { pageHint }
             Divider()
             ScrollView {
                 VStack(spacing: 2) {
@@ -92,8 +93,30 @@ struct JumpField: View {
                     .accessibilityIdentifier("jump.cancel")
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .padding(.horizontal, style == .page ? 10 : 12)
+        .padding(.vertical, style == .page ? 8 : 10)
+        // Build 394 (his 393 try-out: "I did not understand where to type"): on the iPhone page
+        // the field is a filled, rounded box, like the system's search fields, with a line
+        // under it that says what to type.
+        .background {
+            if style == .page {
+                RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.fieldFill)
+            }
+        }
+        .padding(.horizontal, style == .page ? 16 : 0)
+        .padding(.top, style == .page ? 10 : 0)
+    }
+
+    /// Build 394: the one line under the iPhone field.
+    private var pageHint: some View {
+        Text("Type a name: a screen (Today), a note, or a part of Settings (sync). Or tap a row below.")
+            .font(Txt.label)
+            .foregroundStyle(.soft)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 20)
+            .padding(.top, 6)
+            .padding(.bottom, 4)
+            .accessibilityIdentifier("jump.hint")
     }
 
     private func move(_ step: Int) {

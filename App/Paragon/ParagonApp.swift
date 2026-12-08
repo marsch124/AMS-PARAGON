@@ -19,6 +19,11 @@ struct ParagonApp: App {
     @AppStorage("showMenuBarItem") private var showMenuBarItem = true
     @AppStorage("showSyncMenuBarItem") private var showSyncMenuBarItem = true
     static let plannerWindowID = "planner"
+    /// Build 394: the picture run asks for night; only together with the test vault.
+    static let picturesAtNight: Bool = {
+        let args = ProcessInfo.processInfo.arguments
+        return args.contains("-paragon-night") && args.contains("-paragon-test-vault")
+    }()
     /// The main window's name, so the menu bar clock's **Show PARAGON** can open a fresh one when
     /// it was closed (build 257's review).
     static let mainWindowID = "main"
@@ -36,6 +41,12 @@ struct ParagonApp: App {
                 .modifier(SystemSearchLink(model: model))
                 // Build 381: the All keys window (AllKeysWindow.swift).
                 .modifier(AllKeysHost())
+                // Build 394: the How it works pictures by night (`-paragon-night`, test vault only).
+                .preferredColorScheme(ParagonApp.picturesAtNight ? .dark : nil)
+                #if os(macOS)
+                // The Mac's windows follow the app's appearance, not the colour scheme asked for.
+                .onAppear { if ParagonApp.picturesAtNight { NSApp.appearance = NSAppearance(named: .darkAqua) } }
+                #endif
                 #if !os(macOS)
                 // Build 393: the sheet that Help › About this screen opens.
                 .modifier(HelpAboutHost())
@@ -75,9 +86,9 @@ struct ParagonApp: App {
             // toolbar buttons only exist while a note is open.
             CommandMenu("Go") {
                 // Build 393 (pick 1): one small field that goes to a screen or a note by name.
-                // ⌘K: not in any menu of the app, not macOS's, and on a Swedish keyboard too.
+                // Build 394 (his pick): ⌘J — J for Jump. ⌘K is All Keys, as in his other apps.
                 Button("Jump to\u{2026}") { model.toggleJump() }
-                    .keyboardShortcut("k", modifiers: [.command])
+                    .keyboardShortcut("j", modifiers: [.command])
                     .disabled(model.vault == nil)
                 Divider()
                 #if os(macOS)
@@ -157,8 +168,9 @@ struct ParagonApp: App {
                     .accessibilityIdentifier("help.aboutThisScreen")
                 #endif
                 // Build 382: ⇧⌘? (caught in AllKeysHost, the system keeps it for its own Help menu otherwise) opens the All keys window (it was How PARAGON Works's key).
+                // Build 394: ⌘K, as in his other apps; ⇧⌘? still opens it (caught in AllKeysHost).
                 Button("All Keys") { KeysDesk.shared.showKeys = true }
-                    .keyboardShortcut("?", modifiers: [.command, .shift])
+                    .keyboardShortcut("k", modifiers: [.command])
                 Button("Copy Diagnostics") { model.copyDiagnostics() }
                     // Not ⌥⌘D: that is macOS's own "hide the Dock" and never reaches the app.
                     .keyboardShortcut("d", modifiers: [.command, .control])

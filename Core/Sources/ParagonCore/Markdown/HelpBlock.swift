@@ -11,6 +11,10 @@ public enum HelpBlock: Equatable, Sendable {
     case paragraph(String)
     case bullets([String])
     case code(String)
+    /// Build 394: a picture of the real screen, written on a line of its own as
+    /// `![What it shows](name)`. The app shows `name-day.png` or `name-night.png` from the
+    /// bundle, by the device's look, and a press shows it bigger.
+    case picture(name: String, caption: String)
 
     /// Splits a document into blocks. It knows `#`, `##` and `###` headings, bullets that start
     /// with `- `, paragraphs and fenced code, which is all the documents use.
@@ -53,6 +57,7 @@ public enum HelpBlock: Equatable, Sendable {
             }
             if line.hasPrefix("```") { flush(); code = []; continue }
             if line.isEmpty { flush(); continue }
+            if let picture = picture(in: line) { flush(); blocks.append(picture); continue }
             if line.hasPrefix("# ") { flush(); blocks.append(.title(String(line.dropFirst(2)))); continue }
             if line.hasPrefix("### ") { flush(); blocks.append(.subheading(String(line.dropFirst(4)))); continue }
             if line.hasPrefix("## ") { flush(); blocks.append(.heading(String(line.dropFirst(3)))); continue }
@@ -76,6 +81,16 @@ public enum HelpBlock: Equatable, Sendable {
         if let open = code { blocks.append(.code(open.joined(separator: "\n"))) }
         flush()
         return blocks
+    }
+
+    /// Build 394: `![caption](name)` filling the whole line, or nil.
+    private static func picture(in line: String) -> HelpBlock? {
+        guard line.hasPrefix("!["), line.hasSuffix(")"),
+              let middle = line.range(of: "](") else { return nil }
+        let caption = String(line[line.index(line.startIndex, offsetBy: 2)..<middle.lowerBound])
+        let name = String(line[middle.upperBound..<line.index(before: line.endIndex)])
+        guard !name.isEmpty, !name.contains(" ") else { return nil }
+        return .picture(name: name, caption: caption)
     }
 
     /// How far a line is indented, counted in columns. A tab counts as four, which is what an
@@ -102,6 +117,8 @@ public enum HelpBlock: Equatable, Sendable {
             return text
         case .bullets(let items):
             return items.joined(separator: "\n")
+        case .picture(_, let caption):
+            return caption
         }
     }
 }

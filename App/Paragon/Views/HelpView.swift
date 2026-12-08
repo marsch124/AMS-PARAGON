@@ -226,6 +226,8 @@ struct HelpDocument: View {
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 6))
+        case .picture(let name, let caption):
+            GuidePicture(name: name, caption: caption)
         }
     }
 
@@ -341,3 +343,56 @@ struct HelpAboutHost: ViewModifier {
     }
 }
 #endif
+
+
+/// Build 394: a picture of the real screen in How it works — the day or the night picture by
+/// the device's look, at most 300 points tall, its words under it. A press shows it bigger,
+/// with Done (Escape on the Mac).
+struct GuidePicture: View {
+    let name: String
+    let caption: String
+    @Environment(\.colorScheme) private var scheme
+    @State private var big = false
+
+    private var image: Image? {
+        let file = name + (scheme == .dark ? "-night" : "-day")
+        guard let url = Bundle.main.url(forResource: file, withExtension: "png") else { return nil }
+        #if os(macOS)
+        return NSImage(contentsOf: url).map { Image(nsImage: $0) }
+        #else
+        return UIImage(contentsOfFile: url.path).map { Image(uiImage: $0) }
+        #endif
+    }
+
+    var body: some View {
+        if let image {
+            VStack(alignment: .leading, spacing: 4) {
+                Button { big = true } label: {
+                    image.resizable().scaledToFit()
+                        .frame(maxHeight: 300)
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Theme.line))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(caption + ". Press to see it bigger.")
+                .accessibilityIdentifier("guide.picture.\(name)")
+                Text(caption + " \u{00B7} press to see it bigger").font(Txt.label).foregroundStyle(.soft)
+            }
+            .padding(.vertical, 4)
+            .sheet(isPresented: $big) {
+                NavigationStack {
+                    image.resizable().scaledToFit().padding()
+                        .navigationTitle(caption)
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Done") { big = false }.keyboardShortcut(.cancelAction)
+                            }
+                        }
+                }
+                #if os(macOS)
+                .frame(minWidth: 520, minHeight: 640)
+                #endif
+            }
+        }
+    }
+}

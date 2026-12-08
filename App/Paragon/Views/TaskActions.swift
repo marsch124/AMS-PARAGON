@@ -137,6 +137,16 @@ struct TaskContextMenu: View {
         } label: {
             MarkLabel("Reschedule", "calendar")
         }
+        // Build 330: one task put aside, as On hold does for a whole project. Build 394: here,
+        // second in When, with On hold's pause mark — he could not find it at the foot of
+        // What kind, where it shared the hourglass with How long.
+        if ref.task.isSomeday {
+            Button { model.setSomeday(ref, false) } label: { MarkLabel("Not someday any more", "arrow.turn.left.up") }
+                .accessibilityIdentifier("task.menu.someday")
+        } else {
+            Button { model.setSomeday(ref, true) } label: { MarkLabel("Someday", "pause.circle") }
+                .accessibilityIdentifier("task.menu.someday")
+        }
         // Build 316: the day it must be finished by, besides the day he plans to do it.
         // Round 9: every line of this menu has its hand-drawn mark (only Focus on this had
         // one), and the two removals are red, as removals are everywhere else.
@@ -239,12 +249,6 @@ struct TaskContextMenu: View {
                 // `#next` off the project's real next action and put it where nothing reads it.
                 Button { model.makeNextAction(ref) } label: { MarkLabel("Make this the next action", "bookmark") }
             }
-        }
-        // Build 330: one task put aside, as On hold does for a whole project.
-        if ref.task.isSomeday {
-            Button { model.setSomeday(ref, false) } label: { MarkLabel("Not someday any more", "arrow.turn.left.up") }
-        } else {
-            Button { model.setSomeday(ref, true) } label: { MarkLabel("Someday", "hourglass") }
         }
     }
 

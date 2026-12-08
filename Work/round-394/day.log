@@ -1,0 +1,11 @@
+Test Case '-[ParagonUITests.GuidePictures394 testJumpPage]' skipped (0.073 seconds).
+Test Case '-[ParagonUITests.GuidePictures394 testReviewStrip]' skipped (0.059 seconds).
+Test Case '-[ParagonUITests.GuidePictures394 testShowOnTheMap]' skipped (0.058 seconds).
+Test Case '-[ParagonUITests.GuidePictures394 testTaskMenuSomedayAndPutBack]' skipped (0.067 seconds).
+/Users/martinschabbauer/Developer/AMS-PARA/Tests/ParagonUITests/ScreenTests.swift:2703: error: -[ParagonUITests.ScreenTests testSettingsHasTheSafetyLineAndItsDetails] : XCTAssertTrue failed - Settings has no Safety line (settings.safety.summary). On screen: Settings | Help | Safety | How it works | Words in PARAGON | What’s new | Every detail | Safety | Notes folder | Tasks | Reminders sync | Backups | Calendar | Reminders each day | Quick capture | Voice | Siri and search | Home and Work | Health | Review rhythm
+Test Case '-[ParagonUITests.ScreenTests testSettingsHasTheSafetyLineAndItsDetails]' failed (33.100 seconds).
+Test Case '-[ParagonUITests.ScreenTests testTheJumpPageHasAHintAndFindsASettingsPart]' passed (16.025 seconds).
+/Users/martinschabbauer/Developer/AMS-PARA/Tests/ParagonUITests/ScreenTests.swift:2606: error: -[ParagonUITests.ScreenTests testTheReviewHasAStepStripThatOpensAStep] : XCTAssertEqual failed: ("XCTWaiterResult(rawValue: 2)") is not equal to ("XCTWaiterResult(rawValue: 1)") - Chip 8 was pressed and the strip does not name step 8 "Look back at a week". It says: Write the goal for the week
+Test Case '-[ParagonUITests.ScreenTests testTheReviewHasAStepStripThatOpensAStep]' failed (37.241 seconds).
+Test Case '-[ParagonUITests.ScreenTests testTheTaskMenuHasSomeday]' passed (81.322 seconds).
+** TEST FAILED **

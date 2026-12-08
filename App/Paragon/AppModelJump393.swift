@@ -105,14 +105,18 @@ extension AppModel {
     /// any more (`setSomeday`), out of the Archive, back from Deleted (`putBack`).
     func putBackFromLog(_ entry: PutAwayEntry) {
         switch entry.kind {
+        // Build 394 (his 393 try-out: "the row just went away, where did it go?"): the message
+        // names the note the task is open in again, and its Show button opens that note.
         case .done, .dropped:
             guard let ref = putAwayTask(for: entry) else { return }
             toggle(ref)
-            flash("\u{201C}\(entry.title)\u{201D} is open again")
+            flash("\u{201C}\(entry.title)\u{201D} is open again in \(noteName(entry.notePath))",
+                  showing: .note(entry.notePath))
         case .someday:
             guard let ref = putAwayTask(for: entry) else { return }
             setSomeday(ref, false)
-            flash("\u{201C}\(entry.title)\u{201D} is not someday any more")
+            flash("\u{201C}\(entry.title)\u{201D} is open again in \(noteName(entry.notePath))",
+                  showing: .note(entry.notePath))
         case .archived:
             // The row stays when the note could not be moved (changed on another device, say).
             guard takeOutOfArchive(entry) else { return }
@@ -121,6 +125,11 @@ extension AppModel {
             putBack(deleted)
         }
         forgetPutAway(entry)
+    }
+
+    /// The title of the note at this path, for a message.
+    private func noteName(_ path: String) -> String {
+        note(at: path).map { "\u{201C}\($0.displayTitle)\u{201D}" } ?? "its note"
     }
 
     private func takeOutOfArchive(_ entry: PutAwayEntry) -> Bool {
@@ -202,15 +211,34 @@ extension AppModel {
     /// The rows under the field for what is typed (`JumpRule`, Core).
     func jumpTargets(typed: String) -> [JumpRule.Target] {
         let wanted = typed.trimmingCharacters(in: .whitespacesAndNewlines)
-        return JumpRule.targets(typed: typed, screens: jumpScreens,
-                                notes: wanted.isEmpty ? [] : notes.map(jumpTarget),
-                                recent: recentNotes.map(jumpTarget))
+        let found = JumpRule.targets(typed: typed, screens: jumpScreens,
+                                     notes: wanted.isEmpty ? [] : notes.map(jumpTarget),
+                                     recent: recentNotes.map(jumpTarget))
+        // Build 394 (his 393 try-out: "sync" found nothing): the parts of Settings are places
+        // too. Up to three, after the screens and notes, each with the grey word "Setting".
+        guard !wanted.isEmpty else { return found }
+        let settings = SettingsFinder.found(wanted).prefix(3).map {
+            JumpRule.Target(id: Self.jumpSettingPrefix + $0.id, title: $0.title, kindWord: "Setting", isScreen: true)
+        }
+        return found + settings
     }
+
+    /// Build 394: a Settings part as a Jump row ("setting:sync").
+    static let jumpSettingPrefix = "setting:"
 
     /// Goes to the row: a screen through `openSection`, a note through `show`.
     func jump(to target: JumpRule.Target) {
         if target.isScreen {
-            if target.id == Self.jumpSettingsKey {
+            if target.id.hasPrefix(Self.jumpSettingPrefix) {
+                // Build 394: Settings opens with that part's name in its search field, so only
+                // that part is on the page.
+                settingsSearchRequest = target.title
+                #if os(macOS)
+                NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+                #else
+                activeSheet = .settings
+                #endif
+            } else if target.id == Self.jumpSettingsKey {
                 #if os(macOS)
                 NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
                 #else
@@ -232,7 +260,7 @@ extension AppModel {
 }
 
 extension AppModel {
-    /// Go › Jump to… (⌘K). Opens the field as a small panel; asked again, it closes. Never over
+    /// Go › Jump to… (⌘J). Opens the field as a small panel; asked again, it closes. Never over
     /// another sheet: two sheets at once is what SwiftUI cannot do.
     func toggleJump() {
         guard vault != nil else { return }

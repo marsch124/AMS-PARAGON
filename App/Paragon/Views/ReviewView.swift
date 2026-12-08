@@ -34,6 +34,14 @@ struct ReviewView: View {
     @State private var visitStarted = false
     /// The numbered step he is at (1 to 10), for the strip at the top (build 393).
     @State private var atStep = 1
+    /// Build 394: where the strip ends on screen, the line a heading has to reach to be "here".
+    @State private var stripBottom: CGFloat = 0
+    /// Build 394: a press on a chip settles the step for a moment, while the list scrolls there.
+    @State private var jumpedAt = Date.distantPast
+    /// Build 394: where the headings stood once the list had come to rest after a chip press.
+    /// The step chosen holds until the list moves away from there (he scrolls himself).
+    @State private var restingTops: [String: CGFloat]?
+    @State private var holdingChosen = false
 
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -314,9 +322,23 @@ struct ReviewView: View {
         .accessibilityIdentifier("review.list")
         .onAppear { startVisit() }
         // Build 393 (pick 18): the step strip, always in reach at the top.
-        .coordinateSpace(name: ReviewStepStrip.space)
+        // Build 394 (his 393 try-out: "one step too low after a jump"): the headings and the
+        // strip are measured on the same (whole-screen) scale, and a heading counts as "here"
+        // once it reaches the strip's lower edge. Before, a fixed 90 points from the top of the
+        // list was used, which on the iPhone lies above the strip, so the step jumped to read
+        // as the one before it.
         .onPreferenceChange(ReviewHeadingTops.self) { tops in
-            let at = ReviewStepStrip.stepAt(tops: tops, before: atStep)
+            guard Date().timeIntervalSince(jumpedAt) > 0.9 else { return }
+            if holdingChosen {
+                // The first report after the scroll is where it came to rest; the chosen step
+                // stays until a heading has moved more than 30 points from there.
+                guard let rest = restingTops else { restingTops = tops; return }
+                let moved = tops.contains { key, top in rest[key].map { abs($0 - top) > 30 } ?? false }
+                guard moved else { return }
+                holdingChosen = false
+                restingTops = nil
+            }
+            let at = ReviewStepStrip.stepAt(tops: tops, line: stripBottom + 24, before: atStep)
             if at != atStep { atStep = at }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
@@ -327,12 +349,19 @@ struct ReviewView: View {
                 goTo(part, proxy)
             }
         }
+        // After the strip's inset: only from out here is the strip a child whose edge is heard.
+        .onPreferenceChange(ReviewStripBottom.self) { bottom in
+            if bottom != stripBottom { stripBottom = bottom }
+        }
         }
     }
 
     /// A press on a chip of the strip: the step opens when it is folded, and the list scrolls to it.
     private func goTo(_ part: String, _ proxy: ScrollViewProxy) {
         atStep = ReviewStepStrip.steps.firstIndex(of: part).map { $0 + 1 } ?? atStep
+        jumpedAt = Date()
+        holdingChosen = true
+        restingTops = nil
         openBinding(part).wrappedValue = true
         // After the step has opened and laid itself out, or the scroll lands short.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
@@ -499,7 +528,7 @@ struct ReviewPartHeading: View {
         .accessibilityIdentifier("review.part.\(part)")
         .background(GeometryReader { geometry in
             Color.clear.preference(key: ReviewHeadingTops.self,
-                                   value: [part: geometry.frame(in: .named(ReviewStepStrip.space)).minY])
+                                   value: [part: geometry.frame(in: .global).minY])
         })
         .id(ReviewStepStrip.scrollID(part))
         #if os(macOS)
@@ -1101,6 +1130,12 @@ struct ReviewDueRow: View {
 }
 
 /// Where each heading of the review is, measured in the list's own space (build 393).
+/// Build 394: the strip's lower edge on screen.
+struct ReviewStripBottom: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
 struct ReviewHeadingTops: PreferenceKey {
     static let defaultValue: [String: CGFloat] = [:]
     static func reduce(value: inout [String: CGFloat], nextValue: () -> [String: CGFloat]) {
@@ -1123,7 +1158,10 @@ struct ReviewStepStrip: View {
 
     /// The numbered steps, in the order of the review.
     static let steps = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]
-    static let space = "review.space"
+    /// Build 394 (his ask): the name of each step, shown in the strip beside its number.
+    static let names = ["Empty the inbox", "Reschedule or drop overdue tasks", "Thin out the loose tasks",
+                        "Read the aspirations again", "Check the goals with a date", "Give every project a next action",
+                        "Look over the areas", "Look back at a week", "Write the goal for the week", "Events ahead"]
     static func scrollID(_ part: String) -> String { "review.scroll." + part }
 
     /// The step he is at: the last numbered step whose heading has reached the top of the list;
@@ -1131,12 +1169,12 @@ struct ReviewStepStrip: View {
     /// The list is lazy: a heading scrolled away is not drawn and has no place. Inside a long
     /// step, then, no heading is at the top; the step is the one before the first heading that
     /// can be seen. With no heading on screen at all the step stays as it was.
-    static func stepAt(tops: [String: CGFloat], before: Int = 1) -> Int {
+    static func stepAt(tops: [String: CGFloat], line: CGFloat = 90, before: Int = 1) -> Int {
         var at: Int?
         var firstSeen: Int?
         for (index, part) in steps.enumerated() {
             guard let top = tops[part] else { continue }
-            if top <= 90 { at = index + 1 } else if firstSeen == nil { firstSeen = index + 1 }
+            if top <= line { at = index + 1 } else if firstSeen == nil { firstSeen = index + 1 }
         }
         if let at { return at }
         if let firstSeen { return max(1, firstSeen - 1) }
@@ -1149,15 +1187,33 @@ struct ReviewStepStrip: View {
 
     private var tint: Color { SidebarSection.review.tint }
 
+    /// Build 394: a bigger square to press on the iPhone (28, was 22); the Mac keeps 22.
+    #if os(macOS)
+    static let square: CGFloat = 22
+    #else
+    static let square: CGFloat = 28
+    #endif
+
     var body: some View {
-        HStack(spacing: 8) {
-            Text("Step \(current) of \(steps.count)")
-                .font(Txt.label.weight(.semibold))
-                .foregroundStyle(tint.ink)
-                .fixedSize()
-                .accessibilityIdentifier("review.strip.words")
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 4) {
+        VStack(alignment: .leading, spacing: 4) {
+            // Build 394: the step's name under its number, so the strip is the step's heading.
+            HStack(spacing: 6) {
+                Text("Step \(current) of \(steps.count)")
+                    .font(Txt.label.weight(.semibold))
+                    .foregroundStyle(tint.ink)
+                    .fixedSize()
+                    .accessibilityIdentifier("review.strip.words")
+                Text(Self.names.indices.contains(current - 1) ? Self.names[current - 1] : "")
+                    .font(Txt.label)
+                    .foregroundStyle(Color.primary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .accessibilityIdentifier("review.strip.name")
+            }
+            // Build 394: a plain row, not a sideways-scrolling one. On the iPhone a press on a
+            // square inside the scrolling row did not reach the square it was on (square 8
+            // opened nothing, and the list showed step 9). Ten squares fit an iPhone's width.
+            HStack(spacing: 4) {
                     ForEach(Array(steps.enumerated()), id: \.element.id) { index, chip in
                         let isHere = index + 1 == current
                         Button { go(chip.part) } label: {
@@ -1165,7 +1221,7 @@ struct ReviewStepStrip: View {
                                 .font(isHere ? Txt.label.weight(.bold) : Txt.label)
                                 .monospacedDigit()
                                 .foregroundStyle(chip.finished ? Color.white : Color.primary)
-                                .frame(width: 22, height: 22)
+                                .frame(width: Self.square, height: Self.square)
                                 .background(chip.finished ? tint.deep : tint.opacity(isHere ? 0.30 : 0.14),
                                             in: RoundedRectangle(cornerRadius: 6))
                                 .contentShape(RoundedRectangle(cornerRadius: 6))
@@ -1174,13 +1230,15 @@ struct ReviewStepStrip: View {
                         .accessibilityLabel("Step \(index + 1)" + (chip.finished ? ", nothing left to do" : ""))
                         .accessibilityIdentifier("review.step.\(index + 1)")
                     }
-                }
             }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 5)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.surface)
+        .background(GeometryReader { geometry in
+            Color.clear.preference(key: ReviewStripBottom.self, value: geometry.frame(in: .global).maxY)
+        })
         .overlay(alignment: .bottom) { Rectangle().fill(Theme.line).frame(height: 1) }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("review.strip")

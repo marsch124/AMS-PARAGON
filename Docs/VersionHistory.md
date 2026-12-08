@@ -1,6 +1,34 @@
 # Version history
 
-The version is shown as 1.0 (393) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (394) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 394 · 8 December 2026
+
+**Fixes from the try-out of build 393: the start line stays, Someday has its own place and mark, the Map box stays chosen, the review strip names the step, Jump is on the J key and finds Settings, Put back says where, Back works with a note open, and All keys fits the iPad and iPhone.**
+
+### Changed
+- **The start-screen line stays (pick 25).** Before: **New in build 393 — tap to read** went by itself after 3 starts, so you could miss it. Now: the line (**New in build 394 — tap to read**) stays until you tap it. It still never shows on a first install.
+- **Someday in the task menu (iPhone, iPad, Mac).** Before: **Someday** sat at the foot of **What kind** and had the same hourglass as **How long**. Now: it is in the **When** group, the second line right after **Reschedule**, with the pause mark (the same mark as a project that is On hold). **Not someday any more** is in the same place. On **Where did it go?** a Someday row has the pause mark too.
+- **Show on the Map (pick 6).** Before: on the iPhone the Map could open so small that the box was hard to see, and after a zoom or a scroll you could not tell which box it was. Now: the Map opens at full size (100 %) at least, and the box stays chosen as if you had tapped it: its links lit, the rest pale, its name and what it serves in the line at the foot. The short glow stays.
+- **Jump on the Mac (pick 1).** Before: the key was **Command-K**. Now: **Command-J** (your choice). **Command-K** now opens **All keys**, as in your other apps; **Shift-Command-?** still opens it too. The **All keys** list says ⌘J for **Jump to…** and ⌘K for **All Keys**.
+- **Jump on the iPhone (pick 1).** Before: a plain field with no help. Now: the field is a filled grey rounded box like a search field, and one line under it says: "Type a name: a screen (Today), a note, or a part of Settings (sync). Or tap a row below."
+- **Jump finds Settings (pick 1).** Before: Jump found screens and notes only. Now: it also finds the parts of Settings, up to 3 rows with the grey word "Setting" (type "sync" and you get **Reminders sync**). Choose one and Settings opens with that name in its search field, so only that part shows.
+- **Weekly review strip (pick 18).** Before: the strip said "Step 3 of 10" and had the ten squares. Now: two lines, "Step 3 of 10" and under it the step's name (for example **Empty the inbox**), then the row of squares.
+
+### Fixed
+- **Weekly review strip after a press (pick 18).** Before: after you pressed a step square, the strip could show one step too low, and on the iPhone a press on a square sometimes did not reach it at all. Now: the step you pressed opens and stays named until you scroll yourself, and the squares are bigger on the iPhone (28 points, were 22) in a plain row.
+- **Put back on Done, Dropped and Someday (pick 24).** Before: the row just left the list and you did not see where the task went. Now: a message names the note it is open again in ("“Buy rope” is open again in “Plan the Kungsleden trip”") with a **Show** button that opens that note. The row still leaves the list. The page's foot says so too. (Put back on Archive and Deleted already opened the note.)
+- **Back and Forward through screens (pick 10).** Before: on the Mac and iPad a change of screen counted only when no note was open, and on the Mac a note usually stays open, so ⌃⌘← did nothing. Now: it works also with a note open beside the list. A place is now the screen plus the note open on it.
+- **All keys page.** Before: it was held 680 points wide, so on an upright iPad beside the sidebar and on the iPhone it was cut. Now: it uses the shared keys page 1.1.2: it fits the iPad and the iPhone (one column, scrolls, **Done** whole).
+
+### New
+- **Pictures in How it works.** Before: How it works was words only. Now: the parts changed in this build have a picture of the real iPhone screen, by day or by night as your device is set: the task menu, the Weekly review strip, the Jump page, Show on the Map and Put back. Press a picture to see it bigger; **Done** closes it.
+
+### Not changed
+- Settings switch **Show Work** (pick 14) and the plain circle signs (pick 19): you said "not now".
+
+### Not proven yet
+- Seen on the iPhone simulator by day and by night (all six fixes) and on the Mac (Back with a note open, the strip with step names, How it works pictures, by day and night). Not yet seen on your own iPhone, iPad and Mac; the start-screen line after an update cannot be shown on a test copy.
 
 ## Build 393 · 8 December 2026
 

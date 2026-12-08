@@ -2386,6 +2386,53 @@ final class ScreenTests: XCTestCase {
                       "⌃⌘← was pressed and the editor did not go back to the project. It shows: \(editorText(editor))")
     }
 
+    /// Build 394: ⌃⌘← goes back through **screens**, not only notes. Today, then Actions, then
+    /// the key: Today is back (its Start button is there).
+    func testControlCommandLeftGoesBackToThePreviousScreen() {
+        go(to: .today)
+        XCTAssertTrue(element("today.startDay").waitForExistence(timeout: 20),
+                      "Today has no Start button. On screen: \(visibleTexts())")
+        go(to: .allActions)
+        XCTAssertTrue(element("actions.fold").waitForExistence(timeout: 20),
+                      "Actions did not open. On screen: \(visibleTexts())")
+        app.typeKey(.leftArrow, modifierFlags: [.command, .control])
+        XCTAssertTrue(element("today.startDay").waitForExistence(timeout: 20),
+                      "⌃⌘← was pressed and Today did not come back. On screen: \(visibleTexts())")
+    }
+
+    /// Build 394: with a note open from Projects, a change of screen in the sidebar and then
+    /// ⌃⌘← bring back the Projects screen.
+    func testControlCommandLeftBringsBackTheProjectsScreenAfterANote() {
+        go(to: .projects)
+        let project = element("note.Projects/Plan the Kungsleden trip.md")
+        XCTAssertTrue(project.waitForExistence(timeout: 20), "The Projects list does not show the test project.")
+        project.press()
+        XCTAssertTrue(element("note.editor").waitForExistence(timeout: 20), "The project did not open.")
+        go(to: .today)
+        XCTAssertTrue(element("today.startDay").waitForExistence(timeout: 20),
+                      "Today did not open. On screen: \(visibleTexts())")
+        app.typeKey(.leftArrow, modifierFlags: [.command, .control])
+        XCTAssertTrue(element("note.Projects/Plan the Kungsleden trip.md").waitForExistence(timeout: 20),
+                      "⌃⌘← was pressed and the Projects screen did not come back. On screen: \(visibleTexts())")
+        XCTAssertFalse(element("today.startDay").exists, "Today is still on screen after ⌃⌘←.")
+    }
+
+    /// Build 394: ⌘J opens the jump panel and ⌘K opens All keys (the AMS-Keys window, whose
+    /// Done button is `keys-done`).
+    func testCommandJOpensTheJumpPanelAndCommandKOpensAllKeys() {
+        go(to: .today)
+        app.typeKey("j", modifierFlags: [.command])
+        XCTAssertTrue(element("jump.panel").waitForExistence(timeout: 20),
+                      "⌘J was pressed and the jump panel did not open. On screen: \(visibleTexts())")
+        app.typeKey(.escape, modifierFlags: [])
+        expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: element("jump.panel"))
+        waitForExpectations(timeout: 10)
+        app.typeKey("k", modifierFlags: [.command])
+        XCTAssertTrue(element("keys-done").waitForExistence(timeout: 20),
+                      "⌘K was pressed and All keys did not open (keys-done). On screen: \(visibleTexts())")
+        app.typeKey(.escape, modifierFlags: [])
+    }
+
     /// ⌘Z after leaving a note (build 252). Up to build 251 the typing went into the window's
     /// undo history, which outlives the editor — every note opens a fresh one — so ⌘Z in the
     /// next note asked a text view that was already gone, and PARAGON crashed (16 October).
@@ -2549,7 +2596,16 @@ final class ScreenTests: XCTestCase {
         let chip = element("review.step.8")
         XCTAssertTrue(chip.exists, "The strip has no chip for step 8 (review.step.8). On screen: \(visibleTexts())")
         chip.press()
-        XCTAssertTrue(reveal("review.lookBack").exists,
+        // Build 394: the strip holds 0.9 s after a press, then names the step it is at
+        // (`review.strip.name`); the list is scrolled to step 8 with the reveal helper.
+        let name = element("review.strip.name")
+        XCTAssertTrue(name.waitForExistence(timeout: 10),
+                      "The strip does not show the step's name (review.strip.name). On screen: \(visibleTexts())")
+        let said = expectation(for: NSPredicate(format: "label == %@ OR value == %@", "Look back at a week", "Look back at a week"),
+                               evaluatedWith: name)
+        XCTAssertEqual(XCTWaiter().wait(for: [said], timeout: 20), .completed,
+                       "Chip 8 was pressed and the strip does not name step 8 \"Look back at a week\". It says: \(name.label)")
+        XCTAssertTrue(reveal("review.lookBack", tries: 14).exists,
                       "Chip 8 was pressed and step 8 did not open. On screen: \(visibleTexts())")
     }
 
@@ -2571,6 +2627,40 @@ final class ScreenTests: XCTestCase {
         XCTAssertTrue(help.waitForExistence(timeout: 20),
                       "Settings does not open with How it works (settings.howItWorks). On screen: \(visibleTexts())")
         XCTAssertTrue(help.isHittable, "How it works is not on the first screen of Settings.")
+    }
+
+    /// Build 394: the task's menu has **Someday** (`task.menu.someday`), second in its When group.
+    func testTheTaskMenuHasSomeday() {
+        go(to: .projects)
+        let row = element("note.Projects/Plan the Kungsleden trip.md")
+        XCTAssertTrue(row.waitForExistence(timeout: 20), "The Projects list does not show the test project.")
+        row.press()
+        XCTAssertTrue(element("note.editor").waitForExistence(timeout: 20), "The note opened without its editor.")
+        let task = element("task.Book the night train")
+        XCTAssertTrue(task.waitForExistence(timeout: 10),
+                      "The note's task box has no row for the test task. On screen: \(visibleTexts())")
+        task.press(forDuration: 1.2)
+        XCTAssertTrue(element("task.menu.someday").waitForExistence(timeout: 10),
+                      "The task's menu has no Someday (task.menu.someday). On screen: \(visibleTexts())")
+    }
+
+    /// Build 394: the Jump page (the field at the top of Browse) says what to type
+    /// (`jump.hint`), and "sync" finds the Settings part "Reminders sync" (`jump.row.Reminders sync`).
+    func testTheJumpPageHasAHintAndFindsASettingsPart() {
+        let browse = element("tab.browse")
+        XCTAssertTrue(browse.waitForExistence(timeout: appears), "No Browse tab.")
+        browse.press()
+        let entry = element("browse.Search")
+        XCTAssertTrue(entry.waitForExistence(timeout: 20), "Browse has no search field. On screen: \(visibleTexts())")
+        entry.press()
+        XCTAssertTrue(element("jump.hint").waitForExistence(timeout: 20),
+                      "The Jump page has no hint under the field (jump.hint). On screen: \(visibleTexts())")
+        let field = element("jump.field")
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "The Jump page has no field (jump.field).")
+        field.press()
+        field.typeText("sync")
+        XCTAssertTrue(element("jump.row.Reminders sync").waitForExistence(timeout: 10),
+                      "\"sync\" was typed and there is no Reminders sync row (jump.row.Reminders sync). On screen: \(visibleTexts())")
     }
 
     /// Build 393 (pick 20): Settings opens with a search field (`settings.search`) and tiles
@@ -2605,7 +2695,13 @@ final class ScreenTests: XCTestCase {
         XCTAssertTrue(gear.waitForExistence(timeout: 20),
                       "Browse has no gear (browse.settings). On screen: \(visibleTexts())")
         gear.press()
+        // Build 394: since build 393 the search field and 14 tiles come first, so the Safety
+        // line lies below the first screen; it is scrolled to, as a person would.
         let summary = element("settings.safety.summary")
+        XCTAssertTrue(element("settings.search").waitForExistence(timeout: 20),
+                      "Settings did not open. On screen: \(visibleTexts())")
+        // The Form draws only what is near the screen: scroll first, then look.
+        _ = reveal(summary, tries: 12)
         XCTAssertTrue(summary.waitForExistence(timeout: 20),
                       "Settings has no Safety line (settings.safety.summary). On screen: \(visibleTexts())")
         // The lines are read off the main thread; until they are there the line cannot be pressed.
