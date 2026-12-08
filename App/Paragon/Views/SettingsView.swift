@@ -21,6 +21,10 @@ struct SettingsView: View {
     @AppStorage(OldNoteSetting.key) private var showOldNote = true
 
     @Environment(\.phoneLook) private var phoneLook
+    /// Build 393 (pick 20): the words typed in Search settings.
+    @State private var query = ""
+
+    private func shows(_ id: String) -> Bool { SettingsFinder.shows(id, query: query) }
 
     private var helpSection: some View {
         Section("Help") {
@@ -51,17 +55,9 @@ struct SettingsView: View {
         }
     }
 
-    var body: some View {
-        // Build 285: a press on the sync line opens Settings here, at Reminders sync.
-        ScrollViewReader { proxy in
-        Form {
-            // Round 6 (build 312): help is needed when you are lost, so on the iPhone it is
-            // the first thing in Settings. The Mac and the iPad keep it where it was.
-            if phoneLook { helpSection }
-            // Build 326: is everything safe? At the top of Settings on every device (on the
-            // iPhone straight under Help).
-            SafetySection()
-            Group {
+    @ViewBuilder
+    private var settingsPartFolder: some View {
+            if shows("folder") {
             Section("Notes folder") {
                 // Round 9 (build 316): the folder's name and where it is, in plain words.
                 // Before, the raw path. On the Mac the path is the row's hover tip, and
@@ -89,12 +85,28 @@ struct SettingsView: View {
                         .accessibilityIdentifier("settings.vault.show")
                 }
                 #endif
+                // Build 393 (pick 14): the same as the long press on "Goals and PARA" (Mac) or
+                // on the version line in Browse (iPhone); the long presses stay.
+                Toggle("Show Work", isOn: Binding(
+                    get: { model.workRevealed },
+                    set: { on in
+                        if on { model.refreshWorkNotes(); model.workRevealed = true } else { model.hideWork() }
+                    }
+                ))
+                .disabled(model.vault == nil)
+                .accessibilityIdentifier("settings.showWork")
+                Text("Work is a part of its own, kept apart on purpose: its notes stay out of Today, the Map, search and Reminders. Off, only its row is hidden; no note is touched.")
+                    .font(Txt.label)
+                    .foregroundStyle(.soft)
                 // On a line of its own (round 3): the red word sat right beside Choose folder.
                 if model.vault != nil {
                     Button("Close notes folder", role: .destructive) { model.closeVault() }
                 }
             }
+            .id("settings.block.folder")
+            }
 
+            if shows("tasks") {
             Section("Tasks") {
                 Toggle("Use task times", isOn: $useTaskTimes)
                     .accessibilityIdentifier("settings.useTaskTimes")
@@ -114,7 +126,10 @@ struct SettingsView: View {
                     .font(Txt.label)
                     .foregroundStyle(.soft)
             }
+            .id("settings.block.tasks")
+            }
 
+            if shows("sync") {
             Section("Reminders sync") {
                 #if os(macOS)
                 // Build 303: the sync ring in the menu bar.
@@ -171,9 +186,10 @@ struct SettingsView: View {
             }
             .id("settings.sync")
             .disabled(model.vault == nil)
+            }
 
             // Build 315: the lists he answered "Keep them apart" for. Hidden while there are none.
-            if !model.config.listsKeptApart.isEmpty {
+            if !model.config.listsKeptApart.isEmpty, shows("apart") {
                 Section {
                     ForEach(model.config.listsKeptApart) { list in
                         HStack {
@@ -192,6 +208,11 @@ struct SettingsView: View {
                 .accessibilityIdentifier("settings.keptApart")
             }
 
+    }
+
+    @ViewBuilder
+    private var settingsPartBackups: some View {
+            if shows("backups") {
             Section("Backups") {
                 Toggle("Save a copy of your notes before each sync", isOn: Binding(
                     get: { model.backsUpBeforeSync },
@@ -228,10 +249,13 @@ struct SettingsView: View {
                         .foregroundStyle(.soft)
                 }
             }
+            .id("settings.block.backups")
             .disabled(model.vault == nil)
+            }
 
             // Build 308 (hardening-13): the backups above sit inside the vault folder, so they
             // are lost with it. This one is kept somewhere else, and holds the pictures too.
+            if shows("backups") {
             Section("Second copy, outside your notes folder") {
                 LabeledContent("Kept") {
                     Text(model.outsideBackupFolderName.map { "in the folder \u{201C}\($0)\u{201D}" } ?? "on \(AppModel.thisDevice)")
@@ -299,7 +323,9 @@ struct SettingsView: View {
                     .foregroundStyle(.soft)
             }
             .disabled(model.vault == nil)
+            }
 
+            if shows("calendar") {
             Section("Apple Calendar") {
                 Toggle("Show the day's events in Today and in daily notes", isOn: Binding(
                     get: { model.showsCalendarEvents },
@@ -342,15 +368,22 @@ struct SettingsView: View {
                     .font(Txt.label)
                     .foregroundStyle(.soft)
             }
+            .id("settings.block.calendar")
+            }
 
+    }
+
+    @ViewBuilder
+    private var settingsPartDays: some View {
             // Round 6 (build 312): on the iPhone Help is the first group, above (see the top).
-            if !phoneLook { helpSection }
+            if !phoneLook, shows("help") { helpSection.id("settings.block.help") }
 
             // Morning first, the order of the day (build 267).
-            DayReminderSection(kind: .morning)
-            DayReminderSection(kind: .evening)
-            DayReminderSection(kind: .weeklyReview)
+            if shows("morning") { DayReminderSection(kind: .morning).id("settings.block.morning") }
+            if shows("evening") { DayReminderSection(kind: .evening).id("settings.block.evening") }
+            if shows("reviewReminder") { DayReminderSection(kind: .weeklyReview).id("settings.block.reviewReminder") }
 
+            if shows("capture") {
             Section("Quick capture") {
                 #if os(macOS)
                 Toggle("Show capture panel in the menu bar", isOn: $showMenuBarItem)
@@ -370,38 +403,48 @@ struct SettingsView: View {
                     .foregroundStyle(.soft)
                 #endif
             }
+            .id("settings.block.capture")
+            }
 
             // Round 350 (capture-inbox, pick 32): the place name on a capture. Off by default.
-            CapturePlaceSection()
+            if shows("place") { CapturePlaceSection().id("settings.block.place") }
             // Round 352: Home and Work for Remind me at a place.
-            ReminderPlacesSection()
+            if shows("places") { ReminderPlacesSection().id("settings.block.places") }
 
+    }
+
+    @ViewBuilder
+    private var settingsPartVoice: some View {
             // Build 317: Siri and Shortcuts (features-07), notes in the system search (features-21).
-            SiriShortcutsSection()
+            if shows("siri") { SiriShortcutsSection().id("settings.block.siri") }
             #if os(iOS)
             // Build 348: the language of Record a thought.
-            VoiceSection()
+            if shows("voice") { VoiceSection().id("settings.block.voice") }
             // Round 350: the health line in the daily note (off until switched on).
-            HealthLineSection()
+            if shows("health") { HealthLineSection().id("settings.block.health") }
             #else
             // Build 365: Record a Thought on the Mac has its own Voice part.
             if #available(macOS 26.0, *) {
-                MacVoiceSection()
+                if shows("voice") { MacVoiceSection().id("settings.block.voice") }
             }
             #endif
-            SystemSearchSection()
+            if shows("search") { SystemSearchSection().id("settings.block.search") }
 
+            if shows("review") {
             Section("Weekly review") {
                 Stepper("Flag projects unchanged for \(model.config.staleProjectDays) days", value: Binding(
                     get: { model.config.staleProjectDays },
                     set: { var c = model.config; c.staleProjectDays = $0; model.config = c }
                 ), in: 3...90)
             }
+            .id("settings.block.review")
             .disabled(model.vault == nil)
+            }
 
             // **Build 172: a rhythm per level.** The project number was already here under a
             // different name ("Review projects every N days") and is *the same setting* — one
             // number, never two for one thing. The other three are new.
+            if shows("rhythm") {
             Section {
                 ForEach(ReviewLevel.allCases, id: \.self) { level in
                     ReviewRhythmStepper(model: model, level: level)
@@ -413,7 +456,10 @@ struct SettingsView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .disabled(model.vault == nil)
+            .id("settings.block.rhythm")
+            }
 
+            if shows("lastSync") {
             Section("Last sync") {
                 if let report = model.lastReport {
                     Text(report.summary)
@@ -423,11 +469,18 @@ struct SettingsView: View {
                     Text("Not synced yet in this session").foregroundStyle(.soft)
                 }
             }
+            .id("settings.block.lastSync")
+            }
 
+    }
+
+    @ViewBuilder
+    private var settingsPartEnd: some View {
             // On both platforms since build 178: the Mac has a widget of its own now, and the
             // Mac's entitlements carry the team-prefixed App Group that goes with it.
-            WidgetStatusSection(first: model.widgetSnapshotOnDisk())
+            if shows("widget") { WidgetStatusSection(first: model.widgetSnapshotOnDisk()).id("settings.block.widget") }
 
+            if shows("about") {
             Section("About") {
                 // Build 315 (features-06): the version is here too, on every device.
                 LabeledContent("Version") {
@@ -470,6 +523,30 @@ struct SettingsView: View {
                         .foregroundStyle(.soft)
                 }
             }
+            .id("settings.block.about")
+            }
+    }
+
+    var body: some View {
+        // Build 285: a press on the sync line opens Settings here, at Reminders sync.
+        ScrollViewReader { proxy in
+        Form {
+            // Round 6 (build 312): help is needed when you are lost, so on the iPhone it is
+            // the first thing in Settings. The Mac and the iPad keep it where it was.
+            // Build 393 (pick 20): Search settings, and a tile for each main part.
+            SettingsSearchSection(query: $query) { target in
+                withAnimation(Motion.scroll) { proxy.scrollTo(target, anchor: .top) }
+            }
+            if phoneLook, shows("help") { helpSection.id("settings.block.help") }
+            // Build 326: is everything safe? At the top of Settings on every device (on the
+            // iPhone straight under Help).
+            if shows("safety") { SafetySection().id("settings.block.safety") }
+            Group {
+            settingsPartFolder
+            settingsPartBackups
+            settingsPartDays
+            settingsPartVoice
+            settingsPartEnd
             }
             // Review round 4: on the iPhone each row is a card in the part's colour.
             .phoneCard(Theme.fallbackTint)
@@ -514,6 +591,8 @@ struct SettingsView: View {
 
     private func jumpToSync(_ proxy: ScrollViewProxy) {
         guard model.settingsJumpToSync else { return }
+        // The sync block must be on the page to be scrolled to.
+        query = ""
         // After the page has laid itself out, or the scroll lands nowhere.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
             withAnimation(Motion.scroll) { proxy.scrollTo("settings.sync", anchor: .top) }

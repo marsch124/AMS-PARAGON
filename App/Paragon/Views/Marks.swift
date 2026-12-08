@@ -54,7 +54,7 @@ enum Marks {
         // Round 9 (build 316): a task's deadline has a mark of its own — a pennant on its pole,
         // standing on the finish line. The project keeps the waving flag.
         "deadline": .init(kind: .drawn(Marks.deadlinePath)),
-        // Build 332: One thing — a ring with the figure 1 in it.
+        // Build 332: One thing — the figure 1 (build 393: without the ring it first had).
         "one.thing": .init(kind: .drawn(Marks.oneThingPath)),
         // Round 350: a place a reminder rings at (a pin), and a person a task or note is about
         // (a head and shoulders, not the circled person of Waiting for).
@@ -185,7 +185,9 @@ enum Marks {
     /// Round 350: a microphone — a rounded body, the cradle round it, a stem and a foot.
     static let voicePath = "M12 3.5a3 3 0 0 1 3 3V12a3 3 0 0 1-6 0V6.5a3 3 0 0 1 3-3Z M6.5 11a5.5 5.5 0 0 0 11 0 M12 16.5V20.5 M9 20.5h6"
 
-    static let oneThingPath = "M12 3.5A8.5 8.5 0 1 0 12 20.5A8.5 8.5 0 1 0 12 3.5Z M10 9.8L12.6 8V16"
+    // Build 393: the figure 1 on its own (a stem, its flag and its foot). The ring that was round it is
+    // the sync mark's now, and nothing else's.
+    static let oneThingPath = "M8.8 8.4L13 5.5V18.5 M8.8 18.5H17.2"
 
     /// A goal's number: two axes and a line that climbs.
     static let chartPath = "M4.5 4.5V19.5H20 M8 15.5L11.5 11.5L14.5 13.5L19.5 7.5"

@@ -36,6 +36,10 @@ struct ParagonApp: App {
                 .modifier(SystemSearchLink(model: model))
                 // Build 381: the All keys window (AllKeysWindow.swift).
                 .modifier(AllKeysHost())
+                #if !os(macOS)
+                // Build 393: the sheet that Help › About this screen opens.
+                .modifier(HelpAboutHost())
+                #endif
         }
         .commands {
             // `replacing:`, not `after:`. A WindowGroup puts its own "New Window" in this
@@ -136,6 +140,10 @@ struct ParagonApp: App {
             CommandGroup(replacing: .help) {
                 #if os(macOS)
                 HelpMenuButtons()
+                #else
+                // Build 393 (pick 21): the iPad's keyboard menu; the part for the screen he is on.
+                Button("About this screen") { HelpDesk.shared.askAboutThisScreen() }
+                    .accessibilityIdentifier("help.aboutThisScreen")
                 #endif
                 // Build 382: ⇧⌘? (caught in AllKeysHost, the system keeps it for its own Help menu otherwise) opens the All keys window (it was How PARAGON Works's key).
                 Button("All Keys") { KeysDesk.shared.showKeys = true }
@@ -244,6 +252,12 @@ struct HelpMenuButtons: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
+        // Build 393 (pick 21): How it works with the part for the screen he is on open.
+        Button("About This Screen") {
+            HelpDesk.shared.askAboutThisScreen()
+            openWindow(id: "help", value: HelpView.Page.howItWorks)
+        }
+        .accessibilityIdentifier("help.aboutThisScreen")
         Button("How PARAGON Works") { openWindow(id: "help", value: HelpView.Page.howItWorks) }
         Button("Words in PARAGON") { openWindow(id: "help", value: HelpView.Page.words) }
         Button("What\u{2019}s New") { openWindow(id: "help", value: HelpView.Page.versionHistory) }

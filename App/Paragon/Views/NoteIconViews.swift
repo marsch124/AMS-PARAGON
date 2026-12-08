@@ -151,8 +151,8 @@ struct NoteIconChip: View {
             NoteIconTile(note: current, fallbackTint: current.tint, size: Self.chipTile,
                          defaultMark: defaultMark(for: current))
                 .padding(2)
-                .overlay(RoundedRectangle(cornerRadius: Self.chipTile * 0.28 + 2)
-                    .strokeBorder(note.tint.opacity(0.6), lineWidth: 1))
+                // Build 393: a soft filled square of the note's colour, not a ring round the tile.
+                .background(note.tint.opacity(0.16), in: RoundedRectangle(cornerRadius: Self.chipTile * 0.28 + 2))
                 .contentShape(RoundedRectangle(cornerRadius: Self.chipTile * 0.28 + 2))
         case .emoji(let emoji):
             framed(Text(emoji), isSet: true)

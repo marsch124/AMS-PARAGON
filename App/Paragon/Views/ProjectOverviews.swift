@@ -88,7 +88,9 @@ struct SmallProjectMark: View {
             if line.note.ownIcon.isIconOrColour {
                 NoteIconTile(note: line.note, fallbackTint: ProjectOverviewWords.tint(of: line), size: size)
             } else {
-                TintStripe(color: ProjectOverviewWords.tint(of: line))
+                // Build 393: the project's flag, not a dot (the dot is the part's colour).
+                MarkImage(SidebarSection.kind(.project).markName, size: 12)
+                    .foregroundStyle(ProjectOverviewWords.tint(of: line))
             }
         }
         // Build 346: the dot stands in the icon's column, so every name starts at one place.

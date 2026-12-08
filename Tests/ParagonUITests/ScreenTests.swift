@@ -2540,6 +2540,19 @@ final class ScreenTests: XCTestCase {
         XCTAssertTrue(found, "The version line does not read like 1.0 (280). It says: \(words)")
     }
 
+    /// Build 393 (pick 18): the Weekly review has a strip at the top with "Step N of 10" and ten
+    /// numbered chips (`review.strip`, `review.step.<n>`). A press on chip 8 opens step 8.
+    func testTheReviewHasAStepStripThatOpensAStep() {
+        go(to: .review)
+        XCTAssertTrue(element("review.strip").waitForExistence(timeout: appears),
+                      "The Weekly review has no step strip (review.strip). On screen: \(visibleTexts())")
+        let chip = element("review.step.8")
+        XCTAssertTrue(chip.exists, "The strip has no chip for step 8 (review.step.8). On screen: \(visibleTexts())")
+        chip.press()
+        XCTAssertTrue(reveal("review.lookBack").exists,
+                      "Chip 8 was pressed and step 8 did not open. On screen: \(visibleTexts())")
+    }
+
     #if os(iOS)
     /// Round 6 (build 312): Browse opens with the search field (`browse.Search`) and has a
     /// gear at the top right (`browse.settings`) that opens Settings, where Help is the first
@@ -2558,6 +2571,26 @@ final class ScreenTests: XCTestCase {
         XCTAssertTrue(help.waitForExistence(timeout: 20),
                       "Settings does not open with How it works (settings.howItWorks). On screen: \(visibleTexts())")
         XCTAssertTrue(help.isHittable, "How it works is not on the first screen of Settings.")
+    }
+
+    /// Build 393 (pick 20): Settings opens with a search field (`settings.search`) and tiles
+    /// (`settings.tile.<name>`); words typed keep only the blocks that hold them.
+    func testSettingsHasASearchFieldAndTiles() {
+        let browse = element("tab.browse")
+        XCTAssertTrue(browse.waitForExistence(timeout: appears), "No Browse tab.")
+        browse.press()
+        let gear = element("browse.settings")
+        XCTAssertTrue(gear.waitForExistence(timeout: 20), "Browse has no gear. On screen: \(visibleTexts())")
+        gear.press()
+        let search = element("settings.search")
+        XCTAssertTrue(search.waitForExistence(timeout: 20),
+                      "Settings has no search field (settings.search). On screen: \(visibleTexts())")
+        XCTAssertTrue(element("settings.tile.backups").exists,
+                      "Settings has no Backups tile (settings.tile.backups). On screen: \(visibleTexts())")
+        search.press()
+        search.typeText("xylophone")
+        XCTAssertTrue(element("settings.search.none").waitForExistence(timeout: 10),
+                      "A search with no match does not say so. On screen: \(visibleTexts())")
     }
 
     /// Build 326: Settings has **Safety** at the top (on the iPhone straight under Help): one

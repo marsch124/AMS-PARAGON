@@ -269,7 +269,14 @@ final class AppModel: ObservableObject {
     /// 10 s poll works it out again once the date has moved.
     @Published private(set) var sidebarCounts = SidebarCounts()
     @Published var section: SidebarSection? = .inbox {
-        didSet { if section != oldValue { log("section -> \(section.map(\.title) ?? "nil")"); tameSoon() } }
+        didSet {
+            if section != oldValue {
+                log("section -> \(section.map(\.title) ?? "nil")"); tameSoon()
+                // Build 393: Help › About this screen needs to know where he is.
+                HelpDesk.shared.screenKey = section?.key
+                HelpDesk.shared.screenName = section?.title
+            }
+        }
     }
     @Published var selectedNotePath: String? {
         didSet {
@@ -514,6 +521,8 @@ final class AppModel: ObservableObject {
     init() {
         log("launch build \(BuildStamp.number)")
         registerStartForNewVersion()
+        HelpDesk.shared.screenKey = section?.key
+        HelpDesk.shared.screenName = section?.title
         loadCaughtToday()
         // Before the vault is opened: opening it is what starts the watch.
         cloudWatcher.onChange = { [weak self] in self?.cloudFilesChanged() }

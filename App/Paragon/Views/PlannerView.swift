@@ -213,7 +213,9 @@ struct PlannerDayView: View {
         // The buttons are in the window's toolbar (1.0); the page keeps the day.
         titleBlock
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 12)
+            // Build 393 (pick 22): the day starts where the lanes' words start.
+            .padding(.leading, Self.laneContentStart)
+            .padding(.trailing, 12)
             .padding(.vertical, 8)
         #else
         ViewThatFits(in: .horizontal) {
@@ -227,10 +229,18 @@ struct PlannerDayView: View {
                 controls
             }
         }
-        .padding(.horizontal, 12)
+        .padding(.leading, Self.laneContentStart)
+        .padding(.trailing, 12)
         .padding(.vertical, 8)
         #endif
     }
+
+    /// Build 393 (pick 22): where the lanes' words start, measured from the page's left edge:
+    /// the hour column, then the lane title's own inset. The day header starts here too
+    /// (it was 12; "Calendar" 42; the hour labels end at 28).
+    private static let hoursWidth: CGFloat = 34
+    private static let laneLabelInset: CGFloat = 8
+    private static let laneContentStart: CGFloat = hoursWidth + laneLabelInset
 
     /// One line each, never two: `ViewThatFits` measures the single-line width, so the row is
     /// only chosen when the whole name fits beside the buttons — and when it does not, the name
@@ -394,7 +404,7 @@ struct PlannerDayView: View {
                     .padding(.trailing, 6)
             }
         }
-        .frame(width: 34)
+        .frame(width: Self.hoursWidth)
         .padding(.top, 26)
     }
 
@@ -410,7 +420,7 @@ struct PlannerDayView: View {
                       takesDrops: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             SectionLabel(title: title, count: nil, tint: tint)
-                .padding(.horizontal, 8)
+                .padding(.horizontal, Self.laneLabelInset)
                 .padding(.bottom, 6)
                 .frame(height: 26, alignment: .bottom)
             GeometryReader { geometry in

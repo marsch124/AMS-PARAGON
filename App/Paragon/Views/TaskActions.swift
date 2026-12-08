@@ -101,15 +101,10 @@ struct TaskContextMenu: View {
         RepeatRule(unit: .month), RepeatRule(count: 3, unit: .month), RepeatRule(unit: .year),
     ]
 
+    /// Build 393 (pick 16): the menu in four named groups after **Focus on this**, which stays
+    /// first and alone. Every line that was here is still here, with the same words,
+    /// conditions and identifiers; only the order and the headings changed.
     var body: some View {
-        // Round 350 (pick 48): a task moved to a later day five times is asked about first.
-        if ref.task.movedOften, let words = ref.task.movedText {
-            Text(words)
-            Button { model.doItNowAfterMoves(ref) } label: { MarkLabel("Do it now", "sun.max") }
-            Button { model.splitAfterMoves(ref) } label: { MarkLabel("Split it", "list.bullet.indent") }
-            Button(role: .destructive) { model.dropTask(ref) } label: { MarkLabel("Drop it", "xmark.circle") }
-            Divider()
-        }
         if offersFocus, model.canFocus(on: ref) {
             // First in the menu, as in the drawing (build 256): start the clock on this task.
             Button {
@@ -119,6 +114,16 @@ struct TaskContextMenu: View {
             }
             Divider()
         }
+        Section("When") { whenGroup }
+        Section("Who and where") { whoAndWhereGroup }
+        Section("What kind") { whatKindGroup }
+        Section("Move and change") { moveAndChangeGroup }
+    }
+
+    // MARK: The four groups
+
+    @ViewBuilder
+    private var whenGroup: some View {
         Menu {
             Button("Today") { model.setDueDate(ref, .today()) }
             Button("Tomorrow") { model.setDueDate(ref, DateOnly.today().adding(days: 1)) }
@@ -144,55 +149,6 @@ struct TaskContextMenu: View {
         } label: {
             MarkLabel("Deadline", "deadline")
         }
-        if useTaskTimes {
-            Menu {
-                ForEach(TaskTime.choices, id: \.self) { value in
-                    TickedChoice(title: TaskTime.label(value), chosen: ref.task.minutes == value) {
-                        model.setMinutes(ref, value)
-                    }
-                }
-                if ref.task.minutes != nil {
-                    Divider()
-                    Button("No time") { model.setMinutes(ref, nil) }
-                }
-            } label: {
-                MarkLabel("How long", "hourglass")
-            }
-        }
-        // Round 350 (pick 44): how much effort it takes, one of three tags.
-        if !ref.task.isDone {
-            Menu {
-                ForEach(TaskEnergy.allCases) { level in
-                    TickedChoice(title: level.label, chosen: ref.task.energy == level) {
-                        model.setEnergy(ref, level)
-                    }
-                }
-                Divider()
-                TickedChoice(title: "None", chosen: ref.task.energy == nil) {
-                    model.setEnergy(ref, nil)
-                }
-            } label: {
-                MarkLabel("Energy", "chart.line")
-            }
-        }
-        // Build 279: a line he has handed to somebody else. On a line that already waits the
-        // item reads the same and the window starts on the current person, so asking again
-        // who it is changes the name; the second item takes the line back out of the list.
-        if !ref.task.isDone {
-            Button { askingWho = true } label: { MarkLabel("Waiting for…", "person.crop.circle") }
-            if ref.task.isWaiting {
-                Button { model.stopWaiting(ref) } label: { MarkLabel("Not waiting any more", "arrow.turn.left.up") }
-            }
-        }
-        // Round 350: a place the reminder rings at, and the person the task is about.
-        if !ref.task.isDone {
-            Button { linking = .place } label: { MarkLabel("Remind me at a place…", "mappin") }
-                .accessibilityIdentifier("task.menu.place")
-        }
-        Button { linking = .person } label: { MarkLabel("Person…", "person.linked") }
-            .accessibilityIdentifier("task.menu.person")
-        // Build 361: in a shared project, who is responsible for this task.
-        WhoDoesItMenu(model: model, ref: ref)
         Menu {
             TickedChoice(title: "Does not repeat", chosen: ref.task.repeatRule == nil) { model.setRepeat(ref, nil) }
             Divider()
@@ -217,6 +173,64 @@ struct TaskContextMenu: View {
         } label: {
             MarkLabel("Repeat", "repeat")
         }
+        Button { model.blockTime(for: ref) } label: { MarkLabel("Block time for this…", "calendar.badge.clock") }
+    }
+
+    @ViewBuilder
+    private var whoAndWhereGroup: some View {
+        // Build 279: a line he has handed to somebody else. On a line that already waits the
+        // item reads the same and the window starts on the current person, so asking again
+        // who it is changes the name; the second item takes the line back out of the list.
+        if !ref.task.isDone {
+            Button { askingWho = true } label: { MarkLabel("Waiting for…", "person.crop.circle") }
+            if ref.task.isWaiting {
+                Button { model.stopWaiting(ref) } label: { MarkLabel("Not waiting any more", "arrow.turn.left.up") }
+            }
+        }
+        // Build 361: in a shared project, who is responsible for this task.
+        WhoDoesItMenu(model: model, ref: ref)
+        // Round 350: the person the task is about, and a place the reminder rings at.
+        Button { linking = .person } label: { MarkLabel("Person…", "person.linked") }
+            .accessibilityIdentifier("task.menu.person")
+        if !ref.task.isDone {
+            Button { linking = .place } label: { MarkLabel("Remind me at a place…", "mappin") }
+                .accessibilityIdentifier("task.menu.place")
+        }
+    }
+
+    @ViewBuilder
+    private var whatKindGroup: some View {
+        // Round 350 (pick 44): how much effort it takes, one of three tags.
+        if !ref.task.isDone {
+            Menu {
+                ForEach(TaskEnergy.allCases) { level in
+                    TickedChoice(title: level.label, chosen: ref.task.energy == level) {
+                        model.setEnergy(ref, level)
+                    }
+                }
+                Divider()
+                TickedChoice(title: "None", chosen: ref.task.energy == nil) {
+                    model.setEnergy(ref, nil)
+                }
+            } label: {
+                MarkLabel("Energy", "chart.line")
+            }
+        }
+        if useTaskTimes {
+            Menu {
+                ForEach(TaskTime.choices, id: \.self) { value in
+                    TickedChoice(title: TaskTime.label(value), chosen: ref.task.minutes == value) {
+                        model.setMinutes(ref, value)
+                    }
+                }
+                if ref.task.minutes != nil {
+                    Divider()
+                    Button("No time") { model.setMinutes(ref, nil) }
+                }
+            } label: {
+                MarkLabel("How long", "hourglass")
+            }
+        }
         if note?.kind == .project, !ref.task.isSubtask {
             if isNext {
                 Button { model.clearNextAction(ref) } label: { MarkLabel("Clear next action", "bookmark") }
@@ -232,7 +246,16 @@ struct TaskContextMenu: View {
         } else {
             Button { model.setSomeday(ref, true) } label: { MarkLabel("Someday", "hourglass") }
         }
-        Button { model.blockTime(for: ref) } label: { MarkLabel("Block time for this…", "calendar.badge.clock") }
+    }
+
+    @ViewBuilder
+    private var moveAndChangeGroup: some View {
+        if let onRename {
+            Button(action: onRename) { MarkLabel("Rename…", "pencil") }
+        }
+        if let onAddSubtask {
+            Button(action: onAddSubtask) { MarkLabel("Add subtask…", "list.bullet.indent") }
+        }
         if !ref.task.isSubtask {
             Menu {
                 if ref.notePath != inboxPath {
@@ -252,14 +275,14 @@ struct TaskContextMenu: View {
                 MarkLabel("Move to", "folder")
             }
         }
-        if let onRename {
-            Button(action: onRename) { MarkLabel("Rename…", "pencil") }
-        }
-        if let onAddSubtask {
-            Button(action: onAddSubtask) { MarkLabel("Add subtask…", "list.bullet.indent") }
+        // Round 350 (pick 48): a task moved to a later day five times is asked about first.
+        if ref.task.movedOften, let words = ref.task.movedText {
+            Text(words)
+            Button { model.doItNowAfterMoves(ref) } label: { MarkLabel("Do it now", "sun.max") }
+            Button { model.splitAfterMoves(ref) } label: { MarkLabel("Split it", "list.bullet.indent") }
+            Button(role: .destructive) { model.dropTask(ref) } label: { MarkLabel("Drop it", "xmark.circle") }
         }
         if showNote, let note {
-            Divider()
             Button { model.show(note) } label: { MarkLabel("Open \(note.displayTitle)", "arrow.up.right") }
         }
     }

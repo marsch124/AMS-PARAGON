@@ -781,7 +781,10 @@ struct ProjectTile: View {
             framedMark
                 .frame(width: 30, height: 30)
         } else {
-            TintStripe(color: tint)
+            // Build 393: a project with no icon shows its flag, not a dot: the dot is the part's colour.
+            MarkImage(SidebarSection.kind(.project).markName, size: 12)
+                .foregroundStyle(tint)
+                .frame(width: 8, height: 8)
         }
     }
 

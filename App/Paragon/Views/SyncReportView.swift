@@ -78,7 +78,7 @@ struct SyncReportView: View {
             row("Reminders deleted", report.remindersDeleted, "minus.circle", .red)
             row("Tasks added to notes", report.tasksCreated, "text.badge.plus", .green)
             row("Tasks updated in notes", report.tasksUpdated, "text.badge.checkmark", .blue)
-            row("Tasks cancelled in notes", report.tasksCancelled, "xmark.circle", .orange)
+            row("Tasks cancelled in notes", report.tasksCancelled, "xmark.circle", .secondary)
             row("Task markers assigned", report.idsAssigned, "tag", .secondary)
         }
     }
