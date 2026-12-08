@@ -1,0 +1,10 @@
+Preparing worktree (detached HEAD c0f0156)
+== Rule tests
+	 Executed 1275 tests, with 1 test skipped and 0 failures (0 unexpected) in 10.185 (10.304) seconds
+== GitHub's last test run
+!!! RED: GitHub's last test run (48040049032 failure a12fd45 2026-12-08T10:28) failed in:
+    - Screen tests (iPhone Simulator)
+    - Screen tests (iPad mini)
+!!! Tell Martin in the release message, and repair it (CLAUDE.md, "Red runs").
+== Launch check
+== iPhone simulator

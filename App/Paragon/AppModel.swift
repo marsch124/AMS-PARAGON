@@ -1122,6 +1122,9 @@ final class AppModel: ObservableObject {
         } else {
             remembered = visit.section
         }
+        // Build 394 (reviewer): the place is where the note is shown now — an Inbox note filed
+        // since opens in its new section, and that must not count as one more screen change.
+        currentVisit = Visit(section: remembered ?? visit.section, path: visit.path)
         if let target = remembered {
             show(section: target, notePath: visit.path)
         } else {
