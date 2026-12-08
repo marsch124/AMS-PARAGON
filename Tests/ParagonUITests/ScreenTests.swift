@@ -2988,6 +2988,12 @@ final class ScreenTests: XCTestCase {
     private func element(_ identifier: String) -> XCUIElement {
         #if os(iOS)
         if let title = Self.tabTitles[identifier] {
+            // Build 393: Browse is the round search button beside the four tabs. It is given the
+            // title "Browse"; should the system read its own word for a search tab, that counts too.
+            if identifier == "tab.browse" {
+                return app.tabBars.buttons
+                    .matching(NSPredicate(format: "label == %@ OR label == %@", title, "Search")).firstMatch
+            }
             return app.tabBars.buttons[title]
         }
         #endif
@@ -2995,7 +3001,8 @@ final class ScreenTests: XCTestCase {
     }
 
     #if os(iOS)
-    /// The five tabs' titles, spelled as `PhoneRootView.Tab.title` spells them.
+    /// The four tabs' titles and Browse's (the round search button), spelled as
+    /// `PhoneRootView.Tab.title` spells them.
     private static let tabTitles = ["tab.today": "Today", "tab.plan": "Plan",
                                     "tab.actions": "Actions", "tab.inbox": "Inbox",
                                     "tab.browse": "Browse"]

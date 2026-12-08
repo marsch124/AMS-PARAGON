@@ -25,8 +25,8 @@ struct PhoneRootView: View {
 
     enum Tab: Int, Hashable, CaseIterable, Identifiable {
         case today, plan, actions, inbox, browse
-        /// Apple's own search button, the round one beside the tab bar: the Jump field as a page.
-        /// **Not in the bar** (build 393: a sixth place folds Browse into "More"). Never in `regular`.
+        /// A page of its own for the Jump field. **Not in the bar** and unused since build 393:
+        /// Browse is the round search button, and a sixth place folds Browse into "More".
         case search
 
         var id: Int { rawValue }
@@ -54,7 +54,8 @@ struct PhoneRootView: View {
             case .plan: return SidebarSection.timeBlocks.markName
             case .actions: return SidebarSection.allActions.markName
             case .inbox: return "tray"
-            case .browse: return "folder"
+            // Build 393: Browse is the round search button, so it wears the magnifier.
+            case .browse: return SidebarSection.search.markName
             case .search: return SidebarSection.search.markName
             }
         }
@@ -101,9 +102,10 @@ struct PhoneRootView: View {
         }
     }
 
-    /// The tab bar: five tabs. From iOS 26 the form with `Tab { }`, older systems the `.tabItem`
-    /// form they always had. (`SwiftUI.Tab`, because this view has a `Tab` of its own.) The Jump
-    /// page (build 393) opens from the field at the top of Browse (`PhoneRoute.jump`).
+    /// The tab bar: four tabs and the round search button, which is Browse (build 393). From iOS 26
+    /// the form with `Tab { }`; older systems keep five `.tabItem` tabs. (`SwiftUI.Tab`, because
+    /// this view has a `Tab` of its own.) The Jump page opens from the field at the top of Browse
+    /// (`PhoneRoute.jump`).
     @ViewBuilder
     private var tabs: some View {
         if #available(iOS 26.0, *) {
@@ -117,11 +119,11 @@ struct PhoneRootView: View {
                 // Zero draws no badge, so only the Inbox ever shows a number.
                 SwiftUI.Tab(value: Tab.inbox) { tabBody(.inbox) } label: { tabLabel(.inbox) }
                     .badge(model.count(for: .inbox))
-                SwiftUI.Tab(value: Tab.browse) { tabBody(.browse) } label: { tabLabel(.browse) }
-                    .badge(0)
-                // No search-role tab here. Seen on screen (iOS 26.5 and 27): the iPhone's bar holds
-                // five places, the search button counts as one, and a sixth folds Browse and
-                // Search into a "More" tab. Which tab gives way for the round button is his call.
+                // Build 393 (his pick 3, his answer on 8 Dec: "Yes, Browse"): Browse IS Apple's round
+                // search button beside the bar — four tabs and the button. Never a sixth place:
+                // seen on screen (iOS 26.5 and 27), the bar holds five, the search button counts as
+                // one, and a sixth folds Browse and Search into a "More" tab.
+                SwiftUI.Tab(value: Tab.browse, role: .search) { tabBody(.browse) } label: { tabLabel(.browse) }
             }
         } else {
             TabView(selection: $tab) {

@@ -31,7 +31,8 @@ final class PutAwayScreenTests: XCTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: appears), "The sidebar has no Where did it go? row.")
         row.click()
         #else
-        let browse = app.tabBars.buttons["Browse"]
+        let browse = app.tabBars.buttons
+            .matching(NSPredicate(format: "label == %@ OR label == %@", "Browse", "Search")).firstMatch
         XCTAssertTrue(browse.waitForExistence(timeout: appears), "The Browse tab is not there.")
         browse.tap()
         let row = element("browse.Where did it go?")

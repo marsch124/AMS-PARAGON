@@ -158,7 +158,7 @@ PARAGON uses a few words of its own. Each one is explained here in one or two se
 - **Map** — a drawing of what serves what: aspirations at the top, then goals, areas and projects.
 - **Actions** — every open task in your notes, with tick boxes to narrow the list. The switch at the top, like **Actions 3 | Waiting for**, changes between your own actions and the lines you are waiting on. The number is how many there are.
 - **Filter** — the button beside that switch. It shows the tick boxes that narrow the list, and folds them away again. It is there only on the **Actions** half.
-- **Search** — find words, with tick boxes for the kind of note and the state of tasks. On the iPhone it opens from the field **Search or jump to…** at the very top of **Browse**: type the words, then press the row **Search all notes** (since build 393; before, the field was called **Search notes** and opened Search directly).
+- **Search** — find words, with tick boxes for the kind of note and the state of tasks. On the iPhone it opens from the field **Search or jump to…** at the very top of **Browse** (the round search button beside the tabs): type the words, then press the row **Search all notes** (since build 393; before, the field was called **Search notes** and opened Search directly).
 - **Saved search** — a search you kept, shown as a chip on the **Search** screen.
 - **Recent** — the notes you opened last. On the Mac it is a list in the sidebar. On the iPhone the newest ones, up to 5, are in one line at the top of **Browse**, and **All recent notes** under it opens the whole list (up to 40), with **Clear**.
 - **Done** (in the sidebar) — a diary of the last 12 weeks. For each day: the tasks you finished, the time on the focus timer, your line from **Close the day**, and what the work went towards. At the top, **Last 12 weeks** shows a small square for each day; the stronger the colour, the more was done. An empty square with an orange dashed edge is a day whose note is still coming from iCloud.
@@ -170,7 +170,7 @@ PARAGON uses a few words of its own. Each one is explained here in one or two se
 - **Step strip** — the row of ten numbered chips at the top of the **Weekly review**, with "Step 3 of 10". A filled chip means nothing is left to do in that step; a bold figure is where you are.
 - **Find** — a group in the sidebar with **Tags**, **Map** and **Recent**; on the iPhone **Browse** it holds **Tags** and **Map** (since build 393).
 - **Look back** — a group with **Calendar**, **Weekly review**, **Voice notes**, **Done**, **Where did it go?** and **Deleted**. On the iPhone it is the group in **Browse** that was called **Plan** until build 392.
-- **Jump** — **Command-K** on the Mac and iPad, or the field **Search or jump to…** at the top of **Browse** on the iPhone: a field where you type a screen or a note and go there at once.
+- **Jump** — **Command-K** on the Mac and iPad, or, on the iPhone, the round search button (it opens **Browse**) and then the field **Search or jump to…**: a field where you type a screen or a note and go there at once.
 - **Where did it go?** — a list of the last 20 things you put away on this device: ticked, put aside for someday, dropped, archived or deleted. **Put back** brings one back.
 - **Put back** — the button on a row of **Where did it go?** and in **Deleted**: it undoes putting away.
 
