@@ -80,15 +80,5 @@ final class Build395Tests: XCTestCase {
         let teal = hueAndSaturation([0x1F, 0xA3, 0xA3].map(Double.init))
         XCTAssertTrue(teal.hue >= 170 && teal.hue <= 195 && teal.saturation > 0.35)
     }
-
-    func testNewButtonIsNotOnPutAwayOrReview() throws {
-        let source = try String(contentsOf: url("App/Paragon/Views/ContentView.swift"), encoding: .utf8)
-        let lines = source.components(separatedBy: "\n")
-        guard let at = lines.firstIndex(where: { $0.contains("list.newNote") && $0.contains("capture.open") }) else {
-            return XCTFail("The list.newNote toolbar item is gone")
-        }
-        let guardLine = lines[max(0, at - 25)...at].last { $0.contains("if ") && $0.contains("shown != .putAway") }
-        XCTAssertNotNil(guardLine, "The + New toolbar item is no longer guarded by shown != .putAway")
-        XCTAssertTrue(guardLine?.contains("shown != .putAway, shown != .review") ?? false)
-    }
+    // The + guard moved to SidebarSection.withoutNewButton in build 396: see Build396Tests.
 }

@@ -12,6 +12,10 @@ import AppKit
 #endif
 
 enum SidebarSection: Hashable, Identifiable {
+    /// Build 395–396: screens whose toolbar has no "+" (New) — it only opened the general New
+    /// note sheet there, which adds nothing to these lists. ⌘N still works from anywhere.
+    static let withoutNewButton: [SidebarSection] = [.putAway, .review, .done, .deleted, .recent]
+
     case inbox
     case today
     case calendar
@@ -162,7 +166,7 @@ enum AppSheet: String, Identifiable {
 
 /// Bumped on every push so the running build can be told apart from an older one.
 enum BuildStamp {
-    static let number = 395
+    static let number = 396
 }
 
 @MainActor

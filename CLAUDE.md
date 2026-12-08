@@ -6015,3 +6015,10 @@ The shared "All keys" window (AMS-Keys package, fixed-keys form `KeysWindow(grou
 - The "+" (New) button at the top of Where did it go? and of the Weekly review is gone (iPhone, iPad, Mac). It opened the general New note sheet (note to the Inbox) and added nothing there. ⌘N and the round + on the iPhone tabs still make a note.
 - Back fix (ecf3d8c): Back to an Inbox note filed in the meantime keeps the Forward steps (before, Forward was lost).
 - Docs: VersionHistory (Build 395, header 1.0 (395)), Guide (indigo line + picture line `guide-review-indigo` in section 8, new "Signs in this app"), HowItWorks, Look. Pictures guide-review-indigo-day/-night.png made separately.
+
+## Build 396 — no + on five screens
+- `SidebarSection.withoutNewButton` (AppModel.swift) = `[.putAway, .review, .done, .deleted, .recent]` (395 had the first two, as `shown != .putAway, shown != .review`). ContentView's `list.newNote` toolbar item is guarded by `!SidebarSection.withoutNewButton.contains(where: { $0 == shown })`. ⌘N and the iPhone round + still make a note.
+- Four screen tests that checked old screen titles were fixed (ScreenTests / IPadScreens, by another helper).
+- Tests: `Build396Tests` (Core, reads source); `GuidePictures395.testDoneDeletedRecentHaveNoPlus` (not run).
+- Docs: VersionHistory (Build 396, header 1.0 (396)), Guide, HowItWorks, Look. In-app What's new reads VersionHistory.md.
+

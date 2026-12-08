@@ -1,6 +1,19 @@
 # Version history
 
-The version is shown as 1.0 (395) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (396) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 396 · 8 December 2026
+
+**The + is also gone from the top of Done, Deleted and Recent; four screen tests that checked old screen titles are fixed.**
+
+### Changed
+- **No + at the top of Done, Deleted and Recent (iPhone, iPad, Mac).** Before: build 395 took the **+** (New) button away from **Where did it go?** and the Weekly review only; Done, Deleted and Recent still had it. Now: all five screens have no **+**. Why: there it opened the general **New note** sheet, so the note went to the Inbox and added nothing to the list you were looking at. **Command-N** and the round **+** on the iPhone tabs still make a new note from anywhere.
+
+### Fixed
+- **Four screen tests that checked old screen titles.** Before: they looked for titles the screens no longer have and failed. Now: they check the current titles. Nothing changes in the app.
+
+### Not proven yet
+- Not yet seen on your own iPhone, iPad and Mac.
 
 ## Build 395 · 8 December 2026
 

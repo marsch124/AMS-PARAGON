@@ -488,3 +488,5 @@ Rules a later builder must keep.
 - **A path line**: names above the note are buttons in their colour, the note's own name is plain, "›" is faint, at most 4 names.
 - **A faint underline under words on a band** marks a button. **Show** is a second capsule after **Undo**.
 - **Grey keys in the Mac sidebar** are faint grey before the count, white at 65 % on the chosen row, and give way to the name.
+
+- **No + (New) in the top bar (since build 396).** Where did it go?, Weekly review, Done, Deleted and Recent (`SidebarSection.withoutNewButton`; two of them since build 395). Command-N and the iPhone round + still make a note.

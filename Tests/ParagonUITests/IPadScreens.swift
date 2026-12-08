@@ -224,12 +224,14 @@ final class IPadScreens: XCTestCase {
     }
 
     /// Build 394: the planner's day on the iPad is titled with the date, so the row is proved by
-    /// the day's own words: the "Schedule" label or the "Block time" button.
+    /// the day's own words: the "Schedule" label or the "Block time" button (on its side), or the "Time blocks" lane (upright).
     private func showsTheDay(within timeout: TimeInterval) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
         repeat {
+            // Upright, the day is the Plan screen (`PlannerView`): its lanes are "Calendar" and
+            // "Time blocks"; on its side it is the schedule (`DayScheduleView`).
             if app.staticTexts["Schedule"].exists || app.buttons["Block time"].exists
-                || app.staticTexts["Block time"].exists {
+                || app.staticTexts["Block time"].exists || app.staticTexts["Time blocks"].exists {
                 return true
             }
             Thread.sleep(forTimeInterval: 0.5)
@@ -259,6 +261,16 @@ final class IPadScreens: XCTestCase {
         let middle = CGPoint(x: frame.midX, y: frame.midY)
         let screen = app.frame
         guard screen.isEmpty || screen.contains(middle) else { return false }
+        // A sidebar row scrolled up under the sidebar's own header (gear, title) is drawn, but a
+        // press there lands on the header: on its side the press meant for Plan opened Settings.
+        let id = element.identifier
+        if id.hasPrefix("sidebar."), !["sidebar.gear", "sidebar.settings", "sidebar.version"].contains(id),
+           !id.hasPrefix("sidebar.fold."),
+           let gear = app.descendants(matching: .any).matching(identifier: "sidebar.gear")
+               .allElementsBoundByIndex.first(where: { !$0.frame.isEmpty }),
+           middle.y < gear.frame.maxY + 12 {
+            return false
+        }
         return middle.y < visibleBottom()
     }
 

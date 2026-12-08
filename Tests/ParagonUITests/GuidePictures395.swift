@@ -69,5 +69,16 @@ final class GuidePictures395: XCTestCase {
         XCTAssertFalse(element("list.newNote").exists, "The + is still on Where did it go?")
         look("10-where-no-plus")
     }
+
+    /// Recent is not a Browse row on the phone (it sits under All); the same toolbar guard
+    /// (`SidebarSection.withoutNewButton`) covers it, and it was seen without + on the Mac.
+    func testDoneAndDeletedHaveNoPlus() {
+        for id in ["browse.Done", "browse.Deleted"] {
+            browseRow(id)
+            sleep(2)
+            XCTAssertFalse(element("list.newNote").exists, "The + is still on \(id)")
+            app.navigationBars.buttons.firstMatch.tap()
+        }
+    }
 }
 #endif

@@ -210,7 +210,7 @@ A walk down one screen, once a week. Since build 393 a strip at the top says **S
 
 ![Weekly review in indigo](guide-review-indigo)
 
-Since build 395 **Weekly review** and **Done** are indigo (before, teal), and the top bar there has no **+** (use **Command-N** or the round **+** on the iPhone to make a note).
+Since build 395 **Weekly review** and **Done** are indigo (before, teal), and the top bar there has no **+**. Since build 396 the same goes for **Where did it go?**, **Done**, **Deleted** and **Recent**: five screens in all (use **Command-N** or the round **+** on the iPhone to make a note).
 
 ![The step strip after a press on 8](guide-review-strip)
 

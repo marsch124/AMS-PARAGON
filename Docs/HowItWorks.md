@@ -77,6 +77,7 @@ Each group in the Mac and iPad sidebar has a colour: Do is PARAGON coral, Goals 
 ## Signs in this app
 
 - **Indigo (since build 395; before, teal)** — Weekly review, Done and the Look back group in the sidebar. Orange still means only "needs a look".
+- **No + on five screens (since build 396; build 395 had two)** — **Where did it go?**, Weekly review, Done, Deleted and Recent have no **+** in the top bar, because it only made an Inbox note that these lists do not show. **Command-N** and the round **+** on the iPhone tabs still make a note.
 - **Ring means sync only (since build 393)** — the clock ring is the one ring that says something: when Reminders last synced. A task's own tick circle, the plain circle of an "N open" count, status **Active**, "not chosen" in a pick list and the Plan time cards stay as they were; about 10 screens use a plain circle and are not changed yet.
 - **Chevron at the end of a start-screen line (since build 393)** — a door. The line with what is due goes to **Today**, the **Inbox** line goes to the **Inbox**, and **New in build 394 — tap to read** opens **What's new**. A tap anywhere else still just goes in.
 - **Faint underline under the words on Today's band (since build 393)** — a button. "3 due today · 2 overdue": each part opens its section and scrolls to it.

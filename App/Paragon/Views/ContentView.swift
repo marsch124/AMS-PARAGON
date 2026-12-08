@@ -1212,7 +1212,9 @@ struct NoteListView: View {
             // Build 395 (his ask): not on Where did it go? or the Weekly review. There it opened
             // the general New note sheet, which adds nothing to either screen — a + with no job.
             // ⌘N and the round + on the iPhone tabs still make a new note from anywhere.
-            if !hasFloatingCapture, shown != .putAway, shown != .review {
+            // Build 396 (his yes): likewise not on Done, Deleted or Recent — lists of what was
+            // finished, removed or opened, where a new note does not go either.
+            if !hasFloatingCapture, !SidebarSection.withoutNewButton.contains(where: { $0 == shown }) {
             ToolbarItem(placement: .navigation) {
                 Button {
                     if shown == .work { makingWorkNote = true } else { model.activeSheet = .newNote }
