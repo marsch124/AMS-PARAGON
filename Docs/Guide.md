@@ -208,6 +208,10 @@ For goals about a number, like weight or distance: **Set a number…** asks for 
 
 A walk down one screen, once a week. Since build 393 a strip at the top says **Step 3 of 10**, since build 394 with the step's name on a second line (for example **Empty the inbox**), and shows ten small numbered chips under it. Press a chip to jump to that step. A chip filled with colour and a white figure means nothing is left to do there (steps 3, 8, 9 and 10 never fill). The bold figure is where you are. The top says how many tasks you finished in the last seven days, with one capsule for each thing that wants a look, or one green capsule, **Nothing needs attention**, when nothing does. **Due for a look** lists notes whose review rhythm has come round: aspirations every 6 months, goals with a date every 3 months, projects every week, areas every month (changeable in **Settings › Review rhythm**). Right-click a row for **I looked at it today**, **Put on hold**, **Mark done**, **Mark missed**, **Mark dropped** or **Archive**.
 
+![Weekly review in indigo](guide-review-indigo)
+
+Since build 395 **Weekly review** and **Done** are indigo (before, teal), and the top bar there has no **+** (use **Command-N** or the round **+** on the iPhone to make a note).
+
 ![The step strip after a press on 8](guide-review-strip)
 
 The steps:
@@ -389,5 +393,13 @@ In Safari, Photos, Files, Mail and others, press **Share** and choose PARAGON. I
 - **Command-J** jumps to a screen, a note or a part of Settings (since build 393; Command-J since build 394). **Command-K** opens **All keys**.
 - **Control-Command-Left Arrow** and **Right Arrow** go back and forward between notes, and since build 393 between screens too (Today, Map, Search and so on; not Work). Since build 394 it also works while a note is open beside the list.
 - **Escape** is Cancel in any window where you change something; **Command-S** saves.
+
+## Signs in this app
+
+- **Green** is Projects and Actions, **pink** is Areas and Tags, and **blue** is Resources, Recent, Templates and Search.
+- **Grey** is Archive, Deleted and Work, and **gold** is Goals and the Map.
+- **Leaf green** is the Inbox, and **purple** is Today, Calendar and Plan.
+- **Indigo** is Weekly review and Done, and the **Look back** group in the sidebar (since build 395; before, teal).
+- **Orange** only ever means "needs a look".
 
 Every detail is in Settings › Every detail.

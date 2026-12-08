@@ -435,7 +435,7 @@ struct DoneSquaresView: View {
             .contentShape(Rectangle())
     }
 
-    /// One colour family only — Done's own teal at four strengths, grey for nothing done. Not
+    /// One colour family only — Done's own indigo (teal until build 395) at four strengths, grey for nothing done. Not
     /// the Calendar grid's dots, where red means overdue.
     private func shade(for square: DoneSquare) -> Color {
         if isWaiting(square) { return Color.clear }

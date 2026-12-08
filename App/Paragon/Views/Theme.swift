@@ -34,7 +34,7 @@ enum Theme {
     ///
     /// A soft slate blue, and **deliberately not one of the nine tints**: purple is the
     /// Calendar lane drawn right beside it, orange the plan blocks, pink Areas, green
-    /// Projects, blue Resources, teal the review, gold Goals, grey the Archive. The time of
+    /// Projects, blue Resources, indigo the review (teal until 395), gold Goals, grey the Archive. The time of
     /// day is not one of those things, so it may not wear one of their colours.
     static let nowTint = Color("NowTint")
 

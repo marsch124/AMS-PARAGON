@@ -1209,7 +1209,10 @@ struct NoteListView: View {
             // Over the list it adds to, rather than away at the right by the search field.
             // Build 312: not on the phone's Actions and Inbox tabs (`fixed` is the phone's),
             // where the round + above the tabs has taken its place.
-            if !hasFloatingCapture {
+            // Build 395 (his ask): not on Where did it go? or the Weekly review. There it opened
+            // the general New note sheet, which adds nothing to either screen — a + with no job.
+            // ⌘N and the round + on the iPhone tabs still make a new note from anywhere.
+            if !hasFloatingCapture, shown != .putAway, shown != .review {
             ToolbarItem(placement: .navigation) {
                 Button {
                     if shown == .work { makingWorkNote = true } else { model.activeSheet = .newNote }

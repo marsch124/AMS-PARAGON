@@ -289,7 +289,7 @@ struct WeekLineBox: View {
     }
 
     private static let title = "How was the week?"
-    /// The review's own teal: looking back is the review's idea (build 223).
+    /// The review's own indigo (teal until build 395): looking back is the review's idea (build 223).
     private var tint: Color { SidebarSection.review.tint }
     private var hasLine: Bool { !line.isEmpty }
     /// The week's note is on its way from iCloud, so an empty line is not known to be empty.

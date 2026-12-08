@@ -70,7 +70,7 @@ Every part has one colour. It is the same everywhere the part shows: the icon in
 | Aspirations | deeper gold | #8A5A12 | #E0A83E |
 | Inbox, Snippets, Quick capture | leaf green | #5E7D12 (before build 310 amber #B0631A) | #B4D25A (before #E8A053) |
 | Calendar, Today, Plan, daily and weekly notes | purple | #6B4EA8 | #A98FE0 |
-| Weekly review, Done | teal | #1E7F84 | #5FC2C7 |
+| Weekly review, Done, Look back | indigo (since build 395; before teal #1E7F84 / #5FC2C7) | #4451B8 | #9AA6F2 |
 | Blocks in Plan and the focus timer | copper brown (since build 365; before orange #C05E0C / #F2A45C) | #8E4B2A | #E0946A |
 | Start (picking on Today), the Start the day colours | morning coral (since build 365; before orange #D4640A / #FFA23A) | #C8553D | #F08A74 |
 | PARAGON itself (`Theme.signature`, since build 387): the two Mac menu bar icons, the start screen's name rule and weekday line, the empty Inbox's tray mark, the Version line in Settings › About | PARAGON coral | #F24A58 (builds 387–388: #F2523F) | #FF7684 (builds 387–388: #FF7A6E; the menu bar pictures use #FF5663 (builds 387–388: #FF5A4F), as a picture cannot follow day and night) |
@@ -118,7 +118,7 @@ Some parts share one colour on purpose (decided in build 310, finding colours-15
 - Blue: Resources, Recent, Templates, Search.
 - Gold: Goals, Map. Aspirations are a deeper gold.
 - Green: Projects, Actions.
-- Teal: Weekly review, Done.
+- Indigo: Weekly review, Done (since build 395; before teal).
 - Pink: Areas, Tags.
 - Leaf green: Inbox, Snippets, Quick capture.
 - Grey: Archive, Deleted, Work.
@@ -361,7 +361,7 @@ Since build 282 (look A, chosen on 9 November 2026 from `Work/look-1.1/design/pr
 - **Small words.** The date or the facts, at the label size (12 points on the Mac), white at 85 % opacity. On **Today** the date is "Thursday 2026-11-12". On the Mac it has a line of its own under the title and the buttons, the whole width of the band, one line, shrinking to 80 % before it is ever cut (since build 309; before, it sat beside the buttons and was cut to "Thursday, 12 No…"). On the iPhone it stays in the one row beside the three buttons. Its identifier is `today.band.date`.
 - **Big number.** One per band: 34 points, bold, white (`Txt.bandNumber`; on the iPhone Apple's large title, bold). Today (since build 291) has no big number, only small round white buttons (build 304: the calendar button for today's note, then Start and Close the day). A project, area or resource note: "2 open tasks · 0 of 2 done". A goal's page: "40 %" with "of the way · Target 2027-08-15" under it.
 - **Buttons.** **Start** and **Close the day** keep their place, in the band's top row, drawn as white circles. The icon on a white circle is always the ground step, by day and at night (build 310): the calendar #6B4EA8, the cup #B35300, the moon #6E3A86. Before, at night they were the bright night shades on white (2.0 to 2.7 to 1). Since build 304 `today.note` is an icon-only `HeaderActionButton` (`markName` "calendar", `onBand`), first in `dayButtons`, before `today.startDay` and `today.closeDay`: three same-size round buttons in one row beside the date. It used to be a worded button on its own second row; the band is one row shorter. Its help text says "Today's note" or "Create today's note". Since build 312 each of the three has a tiny word under it: **Note**, **Start**, **Close** (section 18).
-- **Sidebar (Mac).** The chosen row is filled in the ground step of its part (the deep day shade: Projects #2E7D5B, Today #6B4EA8, Goals #8F6E10, Weekly review #1E7F84), with white words and a white count, by day and at night (build 310). Before, at night it was the bright night shade with white words (2.2 to 1). The count on a row that is not chosen is soft grey.
+- **Sidebar (Mac).** The chosen row is filled in the ground step of its part (the deep day shade: Projects #2E7D5B, Today #6B4EA8, Goals #8F6E10, Weekly review #4451B8; before build 395 #1E7F84), with white words and a white count, by day and at night (build 310). Before, at night it was the bright night shade with white words (2.2 to 1). The count on a row that is not chosen is soft grey.
 - **Under the band.** Everything is as in builds 280 and 281: tinted panels, 17-point coloured headings, 8-point dots, pop-ups, text sizes, icons. Nothing moves, no function changes, and the part colours are unchanged.
 - **For a new screen.** Open with a `Band`; never draw a title bar of your own and never pick a size or colour for it.
 
@@ -418,7 +418,7 @@ Since build 309 (review round 3). The list of the app's own words is `Docs/Words
 - **A label starts with a capital and says what it is.** "How long?", "Not synced" (since build 312; before, "Not synced yet"), "Changed today", "Not looked at yet", "Not planned yet", "No blocks yet", "Reminders list:".
 - **One and many are both right.** "1 open item", "2 open items". A number is not said twice ("Done · 1 this year").
 - **A "nothing here" line** follows section 6: label size, soft grey, no full stop.
-- **Colour names** are written in plain lower-case words, the same everywhere: green, leaf green, pink, blue, gold, deeper gold, purple, teal, orange, lilac, slate blue, grey, red. The Inbox is "leaf green", never "amber" (build 310).
+- **Colour names** are written in plain lower-case words, the same everywhere: green, leaf green, pink, blue, gold, deeper gold, purple, indigo, orange, lilac, slate blue, grey, red. The Inbox is "leaf green", never "amber" (build 310).
 - **Every picture button has a spoken name** (`accessibilityLabel`), the same words as its hover text on the Mac.
 
 ## 18. Captions, the round + button and the recent line

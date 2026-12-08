@@ -1,6 +1,24 @@
 # Version history
 
-The version is shown as 1.0 (394) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (395) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 395 · 8 December 2026
+
+**Weekly review and Done are indigo, no teal any more; the useless + is gone from the top of Where did it go? and the Weekly review; Back keeps Forward after a note was filed.**
+
+### Changed
+- **Weekly review, Done and the Look back group are indigo.** Before: teal (day #1E7F84, night #5FC2C7), which broke your rule of no teal. Now: indigo (day #4451B8, night #9AA6F2). It is the same colour everywhere these parts show: the band, the main button, the chips on the review strip, the sidebar group **Look back** on the Mac and iPad, the Command-7 row and the chosen row. You saw four choices in one picture (indigo, crimson, tangerine, wine). You first took tangerine, then indigo once we told you tangerine was nearly the orange that means only "needs a look" (#D4640A by day, #FFA23A at night).
+- **The Now colour stays.** Slate blue (#4B7F9E) for the Siri and Search tile and the Now line is a grey-blue, not teal, so it was not changed.
+- **The + at the top of Where did it go? and of the Weekly review is gone (iPhone, iPad, Mac).** Before: a **+** (New) button sat in the top bar of both screens. It opened the general **New note** sheet, so the note went to the Inbox and added nothing to those screens. Now: no button there. **Command-N** and the round **+** on the iPhone tabs still make a new note from anywhere.
+
+### Fixed
+- **Back to a filed Inbox note keeps Forward.** Before: if you went Back to an Inbox note that had been filed in the meantime, the Forward steps were lost. Now: Back still lands where it can and Forward stays.
+
+### Docs
+- How it works, the guide and the colour table now say indigo for Weekly review, Done and Look back. The guide has a new picture line for the Weekly review (pictures by day and night are made separately) and a **Signs in this app** part with the colours.
+
+### Not proven yet
+- Not yet seen on your own iPhone, iPad and Mac.
 
 ## Build 394 · 8 December 2026
 

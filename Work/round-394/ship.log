@@ -8,3 +8,653 @@ Preparing worktree (detached HEAD c0f0156)
 !!! Tell Martin in the release message, and repair it (CLAUDE.md, "Red runs").
 == Launch check
 == iPhone simulator
+  iPhone CPU 0 %
+  iPhone CPU 0 %
+  iPhone CPU 0 %
+OK   iPhone settled.
+== Mac
+  Mac CPU 0 %
+  Mac CPU 0 %
+  Mac CPU 0 %
+OK   Mac settled.
+Tools/launch-check.sh: line 87: 53167 Terminated: 15          "$BIN" -paragon-test-vault > /dev/null 2>&1
+LAUNCH CHECK PASSED
+2026-12-08 15:36:07.296 xcodebuild[53348:5557547] [MT] IDESchemeActionsInvocationRecord: Device <DVTiPhonePlaceholder: 0xb8be46580 (Any iOS Device | undefined_arch)> is missing operatingSystemVersion, operatingSystemVersionWithBuildNumber.
+error: the following command failed with exit code 0 but produced no further output
+SwiftCompile normal arm64 (in target 'Paragon' from project 'Paragon' at path '/tmp/paragon-ship-394/wt/Paragon.xcodeproj')
+/tmp/paragon-ship-394/wt/App/Paragon/Views/Attachments.swift:122:13: warning: 'init(traitsFrom:)' was deprecated in iOS 17.0: Use UITraitCollection.init(mutations:) and UITraitCollection.modifyingTraits(_:) to create and modify trait collections [#DeprecatedDeclaration]
+120 |         // too large on an iPhone (156 points high, cut off at the right edge).
+121 |         func traits(_ style: UIUserInterfaceStyle) -> UITraitCollection {
+122 |             UITraitCollection(traitsFrom: [UITraitCollection(userInterfaceStyle: style),
+    |             `- warning: 'init(traitsFrom:)' was deprecated in iOS 17.0: Use UITraitCollection.init(mutations:) and UITraitCollection.modifyingTraits(_:) to create and modify trait collections [#DeprecatedDeclaration]
+123 |                                            UITraitCollection(displayScale: UIScreen.main.scale)])
+124 |         }
+
+/tmp/paragon-ship-394/wt/App/Paragon/Views/MarkdownSyntaxEditor.swift:1455:89: warning: conformance of 'MarkdownTextViewRepresentable.Coordinator' to protocol 'UIEditMenuInteractionDelegate' crosses into main actor-isolated code and can cause data races; this is an error in the Swift 6 language mode [#ConformanceIsolation]
+1453 | 
+1454 |     @MainActor
+1455 |     final class Coordinator: NSObject, UITextViewDelegate, UIGestureRecognizerDelegate, UIEditMenuInteractionDelegate {
+     |                                                                                         |- warning: conformance of 'MarkdownTextViewRepresentable.Coordinator' to protocol 'UIEditMenuInteractionDelegate' crosses into main actor-isolated code and can cause data races; this is an error in the Swift 6 language mode [#ConformanceIsolation]
+     |                                                                                         |- note: isolate this conformance to the main actor with '@MainActor'
+     |                                                                                         `- note: turn data races into runtime errors with '@preconcurrency'
+1456 |         weak var boxTap: UIGestureRecognizer?
+1457 |         weak var boxPress: UIGestureRecognizer?
+     :
+1719 |         }
+1720 | 
+1721 |         func editMenuInteraction(_ interaction: UIEditMenuInteraction, menuFor configuration: UIEditMenuConfiguration,
+     |              |- note: main actor-isolated instance method 'editMenuInteraction(_:menuFor:suggestedActions:)' cannot satisfy nonisolated requirement
+     |              `- note: mark instance method 'editMenuInteraction(_:menuFor:suggestedActions:)' 'nonisolated'
+1722 |                                  suggestedActions: [UIMenuElement]) -> UIMenu? {
+1723 |             if configuration.identifier as? String == "picture", let (index, picture) = menuPicture {
+
+/tmp/paragon-ship-394/wt/App/Paragon/AppModel.swift:5825:20: warning: reference to captured var 'makeOneFirst' in concurrently-executing code; this is an error in the Swift 6 language mode [#SendableClosureCaptures]
+5823 |                 defer { if scoped { chosen?.stopAccessingSecurityScopedResource() } }
+5824 |                 guard let copyOfVault = try? Vault(rootURL: root, config: config) else { return [] }
+5825 |                 if makeOneFirst { _ = try? copyOfVault.makeOutsideCopy(in: place, reason: "daily") }
+     |                    `- warning: reference to captured var 'makeOneFirst' in concurrently-executing code; this is an error in the Swift 6 language mode [#SendableClosureCaptures]
+5826 |                 // Only this vault's copies, and the unmarked ones from before build 315.
+5827 |                 return copyOfVault.outsideCopiesForRestore(in: place)
+
+/tmp/paragon-ship-394/wt/App/Paragon/EventKitCalendarStore.swift:71:37: warning: 'weak' ownership of capture 'self' differs from implicitly-captured strong reference in outer scope [#ImplicitStrongCapture]
+ 68 | 
+ 69 |     init() {
+ 70 |         observer = NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: eventStore, queue: .main) { _ in
+    |                                                                                                                            |- note: 'self' implicitly strongly captured here
+    |                                                                                                                            `- note: add 'self' as a capture list item to silence
+ 71 |             Task { @MainActor [weak self] in self?.onChange?() }
+    |                                     |- warning: 'weak' ownership of capture 'self' differs from implicitly-captured strong reference in outer scope [#ImplicitStrongCapture]
+    |                                     `- note: explicitly assign the capture list item to silence
+ 72 |         }
+ 73 |     }
+
+/tmp/paragon-ship-394/wt/App/Paragon/FocusNotice.swift:72:56: warning: consider using asynchronous alternative function
+ 70 |                     // reminders' switches and Send one in 10 seconds ask for the same
+ 71 |                     // permission, so on a device where those were used no question comes.
+ 72 |                     UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { granted, _ in
+    |                                                        `- warning: consider using asynchronous alternative function
+ 73 |                         Task { @MainActor in
+ 74 |                             EveningReminder.shared.refreshPermission()
+
+/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.2.sdk/System/Library/Frameworks/UserNotifications.framework/Headers/UNUserNotificationCenter.h:53:1: note: 'requestAuthorization(options:)' declared here
+ 51 | 
+ 52 | // User authorization is required for applications to notify the user using UNUserNotificationCenter via both local and remote notifications.
+ 53 | - (void)requestAuthorizationWithOptions:(UNAuthorizationOptions)options completionHandler:(void (^)(BOOL granted, NSError *__nullable error))completionHandler;
+    | `- note: 'requestAuthorization(options:)' declared here
+ 54 | 
+ 55 | // Notification categories can be used to choose which actions will be displayed on which notifications.
+
+/tmp/paragon-ship-394/wt/App/Paragon/FocusNotice.swift:44:44: warning: capture of 'center' with non-Sendable type 'UNUserNotificationCenter' in a '@Sendable' closure [#SendableClosureCaptures]
+ 42 |         // Build 322: off the main thread, in the same line as the reminders (see
+ 43 |         // `EveningReminder.noticeLine`); the question below follows it in that line.
+ 44 |         EveningReminder.noticeLine.async { center.removePendingNotificationRequests(withIdentifiers: [requestID]) }
+    |                                            `- warning: capture of 'center' with non-Sendable type 'UNUserNotificationCenter' in a '@Sendable' closure [#SendableClosureCaptures]
+ 45 |         guard let session else {
+ 46 |             takeAwayDelivered()
+
+/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.2.sdk/System/Library/Frameworks/UserNotifications.framework/Headers/UNUserNotificationCenter.h:39:12: note: class 'UNUserNotificationCenter' does not conform to the 'Sendable' protocol
+ 37 | 
+ 38 | API_AVAILABLE(macos(10.14), ios(10.0), watchos(3.0), tvos(10.0))
+ 39 | @interface UNUserNotificationCenter : NSObject
+    |            `- note: class 'UNUserNotificationCenter' does not conform to the 'Sendable' protocol
+ 40 | 
+ 41 | // The delegate can only be set from an application
+
+/tmp/paragon-ship-394/wt/App/Paragon/FocusNotice.swift:2:1: warning: add '@preconcurrency' to suppress 'Sendable'-related warnings from module 'UserNotifications' [#AddPreconcurrencyImport]
+  1 | import Foundation
+  2 | import UserNotifications
+    | `- warning: add '@preconcurrency' to suppress 'Sendable'-related warnings from module 'UserNotifications' [#AddPreconcurrencyImport]
+  3 | import ParagonCore
+  4 | 
+
+/tmp/paragon-ship-394/wt/App/Paragon/FocusNotice.swift:44:103: warning: main actor-isolated static property 'requestID' can not be referenced from a Sendable closure
+ 24 | @MainActor
+ 25 | enum FocusNotice {
+ 26 |     static let requestID = "paragon.focus.timeUp"
+    |                `- note: static property declared here
+ 27 | 
+ 28 |     /// Counts the calls, so an answer from the system that arrives after a newer change (a
+    :
+ 42 |         // Build 322: off the main thread, in the same line as the reminders (see
+ 43 |         // `EveningReminder.noticeLine`); the question below follows it in that line.
+ 44 |         EveningReminder.noticeLine.async { center.removePendingNotificationRequests(withIdentifiers: [requestID]) }
+    |                                                                                                       `- warning: main actor-isolated static property 'requestID' can not be referenced from a Sendable closure
+ 45 |         guard let session else {
+ 46 |             takeAwayDelivered()
+
+/tmp/paragon-ship-394/wt/App/Paragon/FocusNotice.swift:53:44: warning: capture of 'center' with non-Sendable type 'UNUserNotificationCenter' in a '@Sendable' closure [#SendableClosureCaptures]
+ 51 |         let fireAt = now.addingTimeInterval(left)
+ 52 |         let ask = mayAsk
+ 53 |         EveningReminder.noticeLine.async { center.getNotificationSettings { settings in
+    |                                            `- warning: capture of 'center' with non-Sendable type 'UNUserNotificationCenter' in a '@Sendable' closure [#SendableClosureCaptures]
+ 54 |             let status = settings.authorizationStatus
+ 55 |             let silent = settings.alertSetting == .disabled || settings.alertStyle == UNAlertStyle.none
+
+/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.2.sdk/System/Library/Frameworks/UserNotifications.framework/Headers/UNUserNotificationCenter.h:39:12: note: class 'UNUserNotificationCenter' does not conform to the 'Sendable' protocol
+ 37 | 
+ 38 | API_AVAILABLE(macos(10.14), ios(10.0), watchos(3.0), tvos(10.0))
+ 39 | @interface UNUserNotificationCenter : NSObject
+    |            `- note: class 'UNUserNotificationCenter' does not conform to the 'Sendable' protocol
+ 40 | 
+ 41 | // The delegate can only be set from an application
+
+/tmp/paragon-ship-394/wt/App/Paragon/FocusNotice.swift:105:95: warning: main actor-isolated static property 'requestID' can not be referenced from a Sendable closure
+ 24 | @MainActor
+ 25 | enum FocusNotice {
+ 26 |     static let requestID = "paragon.focus.timeUp"
+    |                `- note: static property declared here
+ 27 | 
+ 28 |     /// Counts the calls, so an answer from the system that arrives after a newer change (a
+    :
+103 |     static func takeAwayDelivered() {
+104 |         EveningReminder.noticeLine.async {
+105 |             UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [requestID])
+    |                                                                                               `- warning: main actor-isolated static property 'requestID' can not be referenced from a Sendable closure
+106 |         }
+107 |     }
+
+/tmp/paragon-ship-394/wt/App/Paragon/OwnFolder.swift:574:37: warning: 'weak' ownership of capture 'self' differs from implicitly-captured strong reference in outer scope [#ImplicitStrongCapture]
+571 |         let backup = backupPlaceForMove()
+572 |         let placeName = toOwn ? VaultMove.ownFolderWords : (ownFolder.previousName ?? destination.lastPathComponent)
+573 |         let report: @Sendable (MoveProgress) -> Void = { progress in
+    |                                                        |- note: 'self' implicitly strongly captured here
+    |                                                        `- note: add 'self' as a capture list item to silence
+574 |             Task { @MainActor [weak self] in
+    |                                     |- warning: 'weak' ownership of capture 'self' differs from implicitly-captured strong reference in outer scope [#ImplicitStrongCapture]
+    |                                     `- note: explicitly assign the capture list item to silence
+575 |                 if case .working = self?.ownFolder.page { self?.ownFolder.progress = progress }
+576 |             }
+
+/tmp/paragon-ship-394/wt/App/Paragon/VoiceRecorder.swift:121:45: warning: main actor-isolated static property 'device' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode
+  35 | 
+  36 |     /// "iPhone" or "Mac", for the words that name the device.
+  37 |     static let device: String = {
+     |                `- note: static property declared here
+  38 |         #if os(iOS)
+  39 |         return "iPhone"
+     :
+ 119 |                 return "No microphone is free right now. Is a call or another recording on?"
+ 120 |             case .modelDownloading:
+ 121 |                 return "The \(VoiceRecorder.device) is getting Apple's speech model. Open PARAGON › Settings › Voice and press Get ready, or try again in a few minutes."
+     |                                             `- warning: main actor-isolated static property 'device' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode
+ 122 |             case .noLiveActivity(let why):
+ 123 |                 return "\(why) PARAGON records only while the recording shows on the Lock Screen, so it did not start. If Live Activities are off, turn them on in the Settings app › Apps › PARAGON. Then press again."
+
+[#AddPreconcurrencyImport]: <https://docs.swift.org/compiler/documentation/diagnostics/add-preconcurrency-import>
+[#ConformanceIsolation]: <https://docs.swift.org/compiler/documentation/diagnostics/conformance-isolation>
+[#DeprecatedDeclaration]: <https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration>
+[#ImplicitStrongCapture]: <https://docs.swift.org/compiler/documentation/diagnostics/implicit-strong-capture>
+[#SendableClosureCaptures]: <https://docs.swift.org/compiler/documentation/diagnostics/sendable-closure-captures>
+2026-12-08 15:39:27.031 xcodebuild[55206:5578678] [MT] IDEDistribution: -[IDEDistributionLogging _createLoggingBundleAtPath:]: Created bundle at path "/var/folders/_d/j50zr3rd5zb_ks_11bzj804w0000gn/T/Paragon_2026-12-08_15-39-27.030.xcdistributionlogs".
+2026-12-08 15:39:55.156 xcodebuild[55206:5578678] Starting upload
+2026-12-08 15:40:00.221 xcodebuild[55206:5578732] Progress 0 %: Making copy of ‘PARAGON.ipa’…
+2026-12-08 15:40:00.222 xcodebuild[55206:5578732] Progress 0 %: Making copy of ‘PARAGON.ipa’…
+2026-12-08 15:40:00.223 xcodebuild[55206:5578733] Progress 0 %: Preparing to upload ‘PARAGON.ipa’…
+2026-12-08 15:40:09.443 xcodebuild[55206:5578724] Progress 0 %: Analyzing package…
+2026-12-08 15:40:11.094 xcodebuild[55206:5578724] Progress 0 %: Sending analysis to App Store Connect…
+2026-12-08 15:40:11.686 xcodebuild[55206:5578733] Progress 0 %: Sending analysis to App Store Connect…
+2026-12-08 15:40:13.622 xcodebuild[55206:5578733] Progress 0 %: Waiting for App Store Connect analysis response…
+2026-12-08 15:40:14.267 xcodebuild[55206:5578724] Progress 0 %: Waiting for App Store Connect analysis response…
+2026-12-08 15:40:16.126 xcodebuild[55206:5578724] Progress 0 %: Waiting for App Store Connect analysis response…
+2026-12-08 15:40:16.518 xcodebuild[55206:5578724] Progress 0 %: Waiting for App Store Connect analysis response…
+2026-12-08 15:40:21.523 xcodebuild[55206:5578733] Progress 0 %: Waiting for App Store Connect analysis response…
+2026-12-08 15:40:21.902 xcodebuild[55206:5578724] Progress 0 %: Waiting for App Store Connect analysis response…
+2026-12-08 15:40:26.905 xcodebuild[55206:5578733] Progress 0 %: Waiting for App Store Connect analysis response…
+2026-12-08 15:40:27.330 xcodebuild[55206:5578724] Progress 0 %: Waiting for App Store Connect analysis response…
+2026-12-08 15:40:32.319 xcodebuild[55206:5578733] Progress 0 %: Waiting for App Store Connect analysis response…
+2026-12-08 15:40:33.380 xcodebuild[55206:5578724] Progress 0 %: Sending SPI analysis to App Store Connect…
+2026-12-08 15:40:33.960 xcodebuild[55206:5578724] Progress 0 %: Sending SPI analysis to App Store Connect…
+2026-12-08 15:40:35.199 xcodebuild[55206:5578724] Progress 0 %: Sending SPI analysis to App Store Connect…
+2026-12-08 15:40:36.354 xcodebuild[55206:5578733] Progress 0 %: Sending SPI analysis to App Store Connect…
+2026-12-08 15:40:36.473 xcodebuild[55206:5578724] Progress 0 %: Sending SPI analysis to App Store Connect…
+2026-12-08 15:40:37.094 xcodebuild[55206:5578733] Progress 0 %: Waiting for App Store Connect SPI analysis response…
+2026-12-08 15:40:37.700 xcodebuild[55206:5578724] Progress 0 %: Waiting for App Store Connect SPI analysis response…
+2026-12-08 15:40:39.695 xcodebuild[55206:5578724] Progress 0 %: Waiting for App Store Connect SPI analysis response…
+2026-12-08 15:40:40.110 xcodebuild[55206:5578724] Progress 0 %: Waiting for App Store Connect SPI analysis response…
+2026-12-08 15:40:45.114 xcodebuild[55206:5578733] Progress 0 %: Waiting for App Store Connect SPI analysis response…
+2026-12-08 15:40:45.536 xcodebuild[55206:5578733] Progress 0 %: Waiting for App Store Connect SPI analysis response…
+2026-12-08 15:40:50.540 xcodebuild[55206:5578733] Progress 0 %: Waiting for App Store Connect SPI analysis response…
+2026-12-08 15:40:50.934 xcodebuild[55206:5578733] Progress 0 %: Waiting for App Store Connect SPI analysis response…
+2026-12-08 15:40:55.937 xcodebuild[55206:5578724] Progress 0 %: Waiting for App Store Connect SPI analysis response…
+2026-12-08 15:40:56.345 xcodebuild[55206:5578733] Progress 0 %: Waiting for App Store Connect SPI analysis response…
+2026-12-08 15:41:01.349 xcodebuild[55206:5578733] Progress 0 %: Waiting for App Store Connect SPI analysis response…
+2026-12-08 15:41:01.812 xcodebuild[55206:5578724] Progress 0 %: Waiting for App Store Connect SPI analysis response…
+2026-12-08 15:41:06.815 xcodebuild[55206:5578724] Progress 0 %: Waiting for App Store Connect SPI analysis response…
+2026-12-08 15:41:07.236 xcodebuild[55206:5578724] Progress 0 %: Requesting upload instructions from App Store Connect…
+2026-12-08 15:41:08.771 xcodebuild[55206:5578733] Progress 0 %: Preparing file for upload to App Store Connect…
+2026-12-08 15:41:08.779 xcodebuild[55206:5578733] Progress 0 %: Preparing file for upload to App Store Connect…
+2026-12-08 15:41:09.404 xcodebuild[55206:5578724] Progress 0 %: Uploading to App Store Connect…
+2026-12-08 15:41:09.404 xcodebuild[55206:5578724] Progress 0 %: Uploading to App Store Connect…
+2026-12-08 15:41:09.404 xcodebuild[55206:5578724] Progress 0 %: Uploading to App Store Connect…
+2026-12-08 15:41:09.405 xcodebuild[55206:5578724] Progress 0 %: Uploading to App Store Connect…
+2026-12-08 15:41:10.011 xcodebuild[55206:5578724] Progress 10 %: Uploading to App Store Connect…
+2026-12-08 15:41:10.012 xcodebuild[55206:5578724] Progress 10 %: Uploading to App Store Connect…
+2026-12-08 15:41:11.052 xcodebuild[55206:5578724] Progress 29 %: Uploading to App Store Connect…
+2026-12-08 15:41:11.052 xcodebuild[55206:5578724] Progress 29 %: Uploading to App Store Connect…
+2026-12-08 15:41:11.743 xcodebuild[55206:5578733] Progress 37 %: Uploading to App Store Connect…
+2026-12-08 15:41:11.743 xcodebuild[55206:5578733] Progress 37 %: Uploading to App Store Connect…
+2026-12-08 15:41:12.352 xcodebuild[55206:5578733] Progress 76 %: Uploading to App Store Connect…
+2026-12-08 15:41:12.352 xcodebuild[55206:5578733] Progress 76 %: Uploading to App Store Connect…
+2026-12-08 15:41:17.605 xcodebuild[55206:5578724] Progress 90 %: Uploading to App Store Connect…
+2026-12-08 15:41:17.605 xcodebuild[55206:5578724] Progress 90 %: Uploading to App Store Connect…
+2026-12-08 15:41:19.066 xcodebuild[55206:5578724] Progress 95 %: Uploading to App Store Connect…
+2026-12-08 15:41:19.066 xcodebuild[55206:5578724] Progress 95 %: Uploading to App Store Connect…
+2026-12-08 15:41:19.875 xcodebuild[55206:5578733] Progress 100 %: Uploading to App Store Connect…
+2026-12-08 15:41:19.875 xcodebuild[55206:5578733] Progress 100 %: Uploading to App Store Connect…
+2026-12-08 15:41:21.596 xcodebuild[55206:5578733] Progress 0 %: Uploading to App Store Connect…
+2026-12-08 15:41:21.596 xcodebuild[55206:5578733] Progress 0 %: Getting upload status…
+2026-12-08 15:41:22.200 xcodebuild[55206:5578724] Progress 0 %: Completing upload…
+2026-12-08 15:41:24.153 xcodebuild[55206:5578724] Progress 0 %: Uploading “PARAGON.ipa” is complete.
+2026-12-08 15:41:24.153 xcodebuild[55206:5578724] Progress 0 %: Uploading “PARAGON.ipa” is complete.
+2026-12-08 15:41:24.153 xcodebuild[55206:5578724] Progress 100 %: Uploading “PARAGON.ipa” is complete.
+2026-12-08 15:41:24.153 xcodebuild[55206:5578724] Progress 100 %: Uploading “PARAGON.ipa” is complete.
+2026-12-08 15:41:24.154 xcodebuild[55206:5578724] Progress 100 %: Waiting for package to begin processing…
+2026-12-08 15:41:24.569 xcodebuild[55206:5578724] Progress 100 %: Uploaded package is processing.
+2026-12-08 15:41:24.572 xcodebuild[55206:5578724] Progress 100 %: Upload succeeded.
+Uploaded Paragon
+** EXPORT SUCCEEDED **
+
+UPLOADED iOS
+2026-12-08 15:41:25.814 xcodebuild[56400:5590628] [MT] IDESchemeActionsInvocationRecord: Device <IDEOSXSupportCore.IDEMacPlaceholder: 0x82d335400 (Any Mac | undefined_arch)> is missing operatingSystemVersion, operatingSystemVersionWithBuildNumber.
+error: the following command failed with exit code 0 but produced no further output
+SwiftCompile normal arm64 (in target 'Paragon' from project 'Paragon' at path '/tmp/paragon-ship-394/wt/Paragon.xcodeproj')
+/tmp/paragon-ship-394/wt/App/Paragon/Views/Theme.swift:421:17: warning: cannot use generic class 'Autoconnect' in a property declaration member of a type not marked '@_implementationOnly'; 'Combine' was not imported by this file
+ 419 |     /// for redraws without pause and the Mac app never opened.
+ 420 |     @State private var now = Date()
+ 421 |     private let minute = Timer.publish(every: 60, on: .main, in: .common).autoconnect()
+     |                 `- warning: cannot use generic class 'Autoconnect' in a property declaration member of a type not marked '@_implementationOnly'; 'Combine' was not imported by this file
+ 422 | 
+ 423 |     var body: some View {
+
+Combine.Publishers.Autoconnect:2:14: note: generic class declared here
+ 1 | enum Publishers {
+ 2 | public class Autoconnect<Upstream> : Publisher where Upstream : ConnectablePublisher {
+   |              `- note: generic class declared here
+ 3 |     public typealias Output = Upstream.Output
+ 4 |     public typealias Failure = Upstream.Failure
+
+/tmp/paragon-ship-394/wt/App/Paragon/Views/Theme.swift:421:17: warning: cannot use enum 'Publishers' in a property declaration member of a type not marked '@_implementationOnly'; 'Combine' was not imported by this file
+ 419 |     /// for redraws without pause and the Mac app never opened.
+ 420 |     @State private var now = Date()
+ 421 |     private let minute = Timer.publish(every: 60, on: .main, in: .common).autoconnect()
+     |                 `- warning: cannot use enum 'Publishers' in a property declaration member of a type not marked '@_implementationOnly'; 'Combine' was not imported by this file
+ 422 | 
+ 423 |     var body: some View {
+
+Combine.Publishers:2:13: note: enum declared here
+1 | @available(macOS 10.15, iOS 13.0, tvOS 13.0, watchOS 6.0, *)
+2 | public enum Publishers {
+  |             `- note: enum declared here
+3 | }
+
+/tmp/paragon-ship-394/wt/App/Paragon/AppModel.swift:5825:20: warning: reference to captured var 'makeOneFirst' in concurrently-executing code; this is an error in the Swift 6 language mode [#SendableClosureCaptures]
+5823 |                 defer { if scoped { chosen?.stopAccessingSecurityScopedResource() } }
+5824 |                 guard let copyOfVault = try? Vault(rootURL: root, config: config) else { return [] }
+5825 |                 if makeOneFirst { _ = try? copyOfVault.makeOutsideCopy(in: place, reason: "daily") }
+     |                    `- warning: reference to captured var 'makeOneFirst' in concurrently-executing code; this is an error in the Swift 6 language mode [#SendableClosureCaptures]
+5826 |                 // Only this vault's copies, and the unmarked ones from before build 315.
+5827 |                 return copyOfVault.outsideCopiesForRestore(in: place)
+
+/tmp/paragon-ship-394/wt/App/Paragon/EventKitCalendarStore.swift:71:37: warning: 'weak' ownership of capture 'self' differs from implicitly-captured strong reference in outer scope [#ImplicitStrongCapture]
+ 68 | 
+ 69 |     init() {
+ 70 |         observer = NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: eventStore, queue: .main) { _ in
+    |                                                                                                                            |- note: 'self' implicitly strongly captured here
+    |                                                                                                                            `- note: add 'self' as a capture list item to silence
+ 71 |             Task { @MainActor [weak self] in self?.onChange?() }
+    |                                     |- warning: 'weak' ownership of capture 'self' differs from implicitly-captured strong reference in outer scope [#ImplicitStrongCapture]
+    |                                     `- note: explicitly assign the capture list item to silence
+ 72 |         }
+ 73 |     }
+
+/tmp/paragon-ship-394/wt/App/Paragon/FocusNotice.swift:72:56: warning: consider using asynchronous alternative function
+ 70 |                     // reminders' switches and Send one in 10 seconds ask for the same
+ 71 |                     // permission, so on a device where those were used no question comes.
+ 72 |                     UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { granted, _ in
+    |                                                        `- warning: consider using asynchronous alternative function
+ 73 |                         Task { @MainActor in
+ 74 |                             EveningReminder.shared.refreshPermission()
+
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/UserNotifications.framework/Headers/UNUserNotificationCenter.h:53:1: note: 'requestAuthorization(options:)' declared here
+ 51 | 
+ 52 | // User authorization is required for applications to notify the user using UNUserNotificationCenter via both local and remote notifications.
+ 53 | - (void)requestAuthorizationWithOptions:(UNAuthorizationOptions)options completionHandler:(void (^)(BOOL granted, NSError *__nullable error))completionHandler;
+    | `- note: 'requestAuthorization(options:)' declared here
+ 54 | 
+ 55 | // Notification categories can be used to choose which actions will be displayed on which notifications.
+
+/tmp/paragon-ship-394/wt/App/Paragon/FocusNotice.swift:44:44: warning: capture of 'center' with non-Sendable type 'UNUserNotificationCenter' in a '@Sendable' closure [#SendableClosureCaptures]
+ 42 |         // Build 322: off the main thread, in the same line as the reminders (see
+ 43 |         // `EveningReminder.noticeLine`); the question below follows it in that line.
+ 44 |         EveningReminder.noticeLine.async { center.removePendingNotificationRequests(withIdentifiers: [requestID]) }
+    |                                            `- warning: capture of 'center' with non-Sendable type 'UNUserNotificationCenter' in a '@Sendable' closure [#SendableClosureCaptures]
+ 45 |         guard let session else {
+ 46 |             takeAwayDelivered()
+
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/UserNotifications.framework/Headers/UNUserNotificationCenter.h:39:12: note: class 'UNUserNotificationCenter' does not conform to the 'Sendable' protocol
+ 37 | 
+ 38 | API_AVAILABLE(macos(10.14), ios(10.0), watchos(3.0), tvos(10.0))
+ 39 | @interface UNUserNotificationCenter : NSObject
+    |            `- note: class 'UNUserNotificationCenter' does not conform to the 'Sendable' protocol
+ 40 | 
+ 41 | // The delegate can only be set from an application
+
+/tmp/paragon-ship-394/wt/App/Paragon/FocusNotice.swift:2:1: warning: add '@preconcurrency' to suppress 'Sendable'-related warnings from module 'UserNotifications' [#AddPreconcurrencyImport]
+  1 | import Foundation
+  2 | import UserNotifications
+    | `- warning: add '@preconcurrency' to suppress 'Sendable'-related warnings from module 'UserNotifications' [#AddPreconcurrencyImport]
+  3 | import ParagonCore
+  4 | 
+
+/tmp/paragon-ship-394/wt/App/Paragon/FocusNotice.swift:44:103: warning: main actor-isolated static property 'requestID' can not be referenced from a Sendable closure
+ 24 | @MainActor
+ 25 | enum FocusNotice {
+ 26 |     static let requestID = "paragon.focus.timeUp"
+    |                `- note: static property declared here
+ 27 | 
+ 28 |     /// Counts the calls, so an answer from the system that arrives after a newer change (a
+    :
+ 42 |         // Build 322: off the main thread, in the same line as the reminders (see
+ 43 |         // `EveningReminder.noticeLine`); the question below follows it in that line.
+ 44 |         EveningReminder.noticeLine.async { center.removePendingNotificationRequests(withIdentifiers: [requestID]) }
+    |                                                                                                       `- warning: main actor-isolated static property 'requestID' can not be referenced from a Sendable closure
+ 45 |         guard let session else {
+ 46 |             takeAwayDelivered()
+
+/tmp/paragon-ship-394/wt/App/Paragon/FocusNotice.swift:53:44: warning: capture of 'center' with non-Sendable type 'UNUserNotificationCenter' in a '@Sendable' closure [#SendableClosureCaptures]
+ 51 |         let fireAt = now.addingTimeInterval(left)
+ 52 |         let ask = mayAsk
+ 53 |         EveningReminder.noticeLine.async { center.getNotificationSettings { settings in
+    |                                            `- warning: capture of 'center' with non-Sendable type 'UNUserNotificationCenter' in a '@Sendable' closure [#SendableClosureCaptures]
+ 54 |             let status = settings.authorizationStatus
+ 55 |             let silent = settings.alertSetting == .disabled || settings.alertStyle == UNAlertStyle.none
+
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/UserNotifications.framework/Headers/UNUserNotificationCenter.h:39:12: note: class 'UNUserNotificationCenter' does not conform to the 'Sendable' protocol
+ 37 | 
+ 38 | API_AVAILABLE(macos(10.14), ios(10.0), watchos(3.0), tvos(10.0))
+ 39 | @interface UNUserNotificationCenter : NSObject
+    |            `- note: class 'UNUserNotificationCenter' does not conform to the 'Sendable' protocol
+ 40 | 
+ 41 | // The delegate can only be set from an application
+
+/tmp/paragon-ship-394/wt/App/Paragon/FocusNotice.swift:105:95: warning: main actor-isolated static property 'requestID' can not be referenced from a Sendable closure
+ 24 | @MainActor
+ 25 | enum FocusNotice {
+ 26 |     static let requestID = "paragon.focus.timeUp"
+    |                `- note: static property declared here
+ 27 | 
+ 28 |     /// Counts the calls, so an answer from the system that arrives after a newer change (a
+    :
+103 |     static func takeAwayDelivered() {
+104 |         EveningReminder.noticeLine.async {
+105 |             UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [requestID])
+    |                                                                                               `- warning: main actor-isolated static property 'requestID' can not be referenced from a Sendable closure
+106 |         }
+107 |     }
+
+/tmp/paragon-ship-394/wt/App/Paragon/OwnFolder.swift:574:37: warning: 'weak' ownership of capture 'self' differs from implicitly-captured strong reference in outer scope [#ImplicitStrongCapture]
+571 |         let backup = backupPlaceForMove()
+572 |         let placeName = toOwn ? VaultMove.ownFolderWords : (ownFolder.previousName ?? destination.lastPathComponent)
+573 |         let report: @Sendable (MoveProgress) -> Void = { progress in
+    |                                                        |- note: 'self' implicitly strongly captured here
+    |                                                        `- note: add 'self' as a capture list item to silence
+574 |             Task { @MainActor [weak self] in
+    |                                     |- warning: 'weak' ownership of capture 'self' differs from implicitly-captured strong reference in outer scope [#ImplicitStrongCapture]
+    |                                     `- note: explicitly assign the capture list item to silence
+575 |                 if case .working = self?.ownFolder.page { self?.ownFolder.progress = progress }
+576 |             }
+
+/tmp/paragon-ship-394/wt/App/Paragon/VoiceRecorder.swift:121:45: warning: main actor-isolated static property 'device' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode
+  35 | 
+  36 |     /// "iPhone" or "Mac", for the words that name the device.
+  37 |     static let device: String = {
+     |                `- note: static property declared here
+  38 |         #if os(iOS)
+  39 |         return "iPhone"
+     :
+ 119 |                 return "No microphone is free right now. Is a call or another recording on?"
+ 120 |             case .modelDownloading:
+ 121 |                 return "The \(VoiceRecorder.device) is getting Apple's speech model. Open PARAGON › Settings › Voice and press Get ready, or try again in a few minutes."
+     |                                             `- warning: main actor-isolated static property 'device' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode
+ 122 |             case .noLiveActivity(let why):
+ 123 |                 return "\(why) PARAGON records only while the recording shows on the Lock Screen, so it did not start. If Live Activities are off, turn them on in the Settings app › Apps › PARAGON. Then press again."
+
+[#AddPreconcurrencyImport]: <https://docs.swift.org/compiler/documentation/diagnostics/add-preconcurrency-import>
+[#ImplicitStrongCapture]: <https://docs.swift.org/compiler/documentation/diagnostics/implicit-strong-capture>
+[#SendableClosureCaptures]: <https://docs.swift.org/compiler/documentation/diagnostics/sendable-closure-captures>
+/tmp/paragon-ship-394/wt/App/Paragon/Views/Theme.swift:421:17: warning: cannot use generic class 'Autoconnect' in a property declaration member of a type not marked '@_implementationOnly'; 'Combine' was not imported by this file
+ 419 |     /// for redraws without pause and the Mac app never opened.
+ 420 |     @State private var now = Date()
+ 421 |     private let minute = Timer.publish(every: 60, on: .main, in: .common).autoconnect()
+     |                 `- warning: cannot use generic class 'Autoconnect' in a property declaration member of a type not marked '@_implementationOnly'; 'Combine' was not imported by this file
+ 422 | 
+ 423 |     var body: some View {
+
+Combine.Publishers.Autoconnect:2:14: note: generic class declared here
+ 1 | enum Publishers {
+ 2 | public class Autoconnect<Upstream> : Publisher where Upstream : ConnectablePublisher {
+   |              `- note: generic class declared here
+ 3 |     public typealias Output = Upstream.Output
+ 4 |     public typealias Failure = Upstream.Failure
+
+/tmp/paragon-ship-394/wt/App/Paragon/Views/Theme.swift:421:17: warning: cannot use enum 'Publishers' in a property declaration member of a type not marked '@_implementationOnly'; 'Combine' was not imported by this file
+ 419 |     /// for redraws without pause and the Mac app never opened.
+ 420 |     @State private var now = Date()
+ 421 |     private let minute = Timer.publish(every: 60, on: .main, in: .common).autoconnect()
+     |                 `- warning: cannot use enum 'Publishers' in a property declaration member of a type not marked '@_implementationOnly'; 'Combine' was not imported by this file
+ 422 | 
+ 423 |     var body: some View {
+
+Combine.Publishers:2:13: note: enum declared here
+1 | @available(macOS 10.15, iOS 13.0, tvOS 13.0, watchOS 6.0, *)
+2 | public enum Publishers {
+  |             `- note: enum declared here
+3 | }
+
+/tmp/paragon-ship-394/wt/App/Paragon/AppModel.swift:5825:20: warning: reference to captured var 'makeOneFirst' in concurrently-executing code; this is an error in the Swift 6 language mode [#SendableClosureCaptures]
+5823 |                 defer { if scoped { chosen?.stopAccessingSecurityScopedResource() } }
+5824 |                 guard let copyOfVault = try? Vault(rootURL: root, config: config) else { return [] }
+5825 |                 if makeOneFirst { _ = try? copyOfVault.makeOutsideCopy(in: place, reason: "daily") }
+     |                    `- warning: reference to captured var 'makeOneFirst' in concurrently-executing code; this is an error in the Swift 6 language mode [#SendableClosureCaptures]
+5826 |                 // Only this vault's copies, and the unmarked ones from before build 315.
+5827 |                 return copyOfVault.outsideCopiesForRestore(in: place)
+
+/tmp/paragon-ship-394/wt/App/Paragon/EventKitCalendarStore.swift:71:37: warning: 'weak' ownership of capture 'self' differs from implicitly-captured strong reference in outer scope [#ImplicitStrongCapture]
+ 68 | 
+ 69 |     init() {
+ 70 |         observer = NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: eventStore, queue: .main) { _ in
+    |                                                                                                                            |- note: 'self' implicitly strongly captured here
+    |                                                                                                                            `- note: add 'self' as a capture list item to silence
+ 71 |             Task { @MainActor [weak self] in self?.onChange?() }
+    |                                     |- warning: 'weak' ownership of capture 'self' differs from implicitly-captured strong reference in outer scope [#ImplicitStrongCapture]
+    |                                     `- note: explicitly assign the capture list item to silence
+ 72 |         }
+ 73 |     }
+
+/tmp/paragon-ship-394/wt/App/Paragon/FocusNotice.swift:72:56: warning: consider using asynchronous alternative function
+ 70 |                     // reminders' switches and Send one in 10 seconds ask for the same
+ 71 |                     // permission, so on a device where those were used no question comes.
+ 72 |                     UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { granted, _ in
+    |                                                        `- warning: consider using asynchronous alternative function
+ 73 |                         Task { @MainActor in
+ 74 |                             EveningReminder.shared.refreshPermission()
+
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/UserNotifications.framework/Headers/UNUserNotificationCenter.h:53:1: note: 'requestAuthorization(options:)' declared here
+ 51 | 
+ 52 | // User authorization is required for applications to notify the user using UNUserNotificationCenter via both local and remote notifications.
+ 53 | - (void)requestAuthorizationWithOptions:(UNAuthorizationOptions)options completionHandler:(void (^)(BOOL granted, NSError *__nullable error))completionHandler;
+    | `- note: 'requestAuthorization(options:)' declared here
+ 54 | 
+ 55 | // Notification categories can be used to choose which actions will be displayed on which notifications.
+
+/tmp/paragon-ship-394/wt/App/Paragon/FocusNotice.swift:44:44: warning: capture of 'center' with non-Sendable type 'UNUserNotificationCenter' in a '@Sendable' closure [#SendableClosureCaptures]
+ 42 |         // Build 322: off the main thread, in the same line as the reminders (see
+ 43 |         // `EveningReminder.noticeLine`); the question below follows it in that line.
+ 44 |         EveningReminder.noticeLine.async { center.removePendingNotificationRequests(withIdentifiers: [requestID]) }
+    |                                            `- warning: capture of 'center' with non-Sendable type 'UNUserNotificationCenter' in a '@Sendable' closure [#SendableClosureCaptures]
+ 45 |         guard let session else {
+ 46 |             takeAwayDelivered()
+
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/UserNotifications.framework/Headers/UNUserNotificationCenter.h:39:12: note: class 'UNUserNotificationCenter' does not conform to the 'Sendable' protocol
+ 37 | 
+ 38 | API_AVAILABLE(macos(10.14), ios(10.0), watchos(3.0), tvos(10.0))
+ 39 | @interface UNUserNotificationCenter : NSObject
+    |            `- note: class 'UNUserNotificationCenter' does not conform to the 'Sendable' protocol
+ 40 | 
+ 41 | // The delegate can only be set from an application
+
+/tmp/paragon-ship-394/wt/App/Paragon/FocusNotice.swift:2:1: warning: add '@preconcurrency' to suppress 'Sendable'-related warnings from module 'UserNotifications' [#AddPreconcurrencyImport]
+  1 | import Foundation
+  2 | import UserNotifications
+    | `- warning: add '@preconcurrency' to suppress 'Sendable'-related warnings from module 'UserNotifications' [#AddPreconcurrencyImport]
+  3 | import ParagonCore
+  4 | 
+
+/tmp/paragon-ship-394/wt/App/Paragon/FocusNotice.swift:44:103: warning: main actor-isolated static property 'requestID' can not be referenced from a Sendable closure
+ 24 | @MainActor
+ 25 | enum FocusNotice {
+ 26 |     static let requestID = "paragon.focus.timeUp"
+    |                `- note: static property declared here
+ 27 | 
+ 28 |     /// Counts the calls, so an answer from the system that arrives after a newer change (a
+    :
+ 42 |         // Build 322: off the main thread, in the same line as the reminders (see
+ 43 |         // `EveningReminder.noticeLine`); the question below follows it in that line.
+ 44 |         EveningReminder.noticeLine.async { center.removePendingNotificationRequests(withIdentifiers: [requestID]) }
+    |                                                                                                       `- warning: main actor-isolated static property 'requestID' can not be referenced from a Sendable closure
+ 45 |         guard let session else {
+ 46 |             takeAwayDelivered()
+
+/tmp/paragon-ship-394/wt/App/Paragon/FocusNotice.swift:53:44: warning: capture of 'center' with non-Sendable type 'UNUserNotificationCenter' in a '@Sendable' closure [#SendableClosureCaptures]
+ 51 |         let fireAt = now.addingTimeInterval(left)
+ 52 |         let ask = mayAsk
+ 53 |         EveningReminder.noticeLine.async { center.getNotificationSettings { settings in
+    |                                            `- warning: capture of 'center' with non-Sendable type 'UNUserNotificationCenter' in a '@Sendable' closure [#SendableClosureCaptures]
+ 54 |             let status = settings.authorizationStatus
+ 55 |             let silent = settings.alertSetting == .disabled || settings.alertStyle == UNAlertStyle.none
+
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/UserNotifications.framework/Headers/UNUserNotificationCenter.h:39:12: note: class 'UNUserNotificationCenter' does not conform to the 'Sendable' protocol
+ 37 | 
+ 38 | API_AVAILABLE(macos(10.14), ios(10.0), watchos(3.0), tvos(10.0))
+ 39 | @interface UNUserNotificationCenter : NSObject
+    |            `- note: class 'UNUserNotificationCenter' does not conform to the 'Sendable' protocol
+ 40 | 
+ 41 | // The delegate can only be set from an application
+
+/tmp/paragon-ship-394/wt/App/Paragon/FocusNotice.swift:105:95: warning: main actor-isolated static property 'requestID' can not be referenced from a Sendable closure
+ 24 | @MainActor
+ 25 | enum FocusNotice {
+ 26 |     static let requestID = "paragon.focus.timeUp"
+    |                `- note: static property declared here
+ 27 | 
+ 28 |     /// Counts the calls, so an answer from the system that arrives after a newer change (a
+    :
+103 |     static func takeAwayDelivered() {
+104 |         EveningReminder.noticeLine.async {
+105 |             UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [requestID])
+    |                                                                                               `- warning: main actor-isolated static property 'requestID' can not be referenced from a Sendable closure
+106 |         }
+107 |     }
+
+/tmp/paragon-ship-394/wt/App/Paragon/OwnFolder.swift:574:37: warning: 'weak' ownership of capture 'self' differs from implicitly-captured strong reference in outer scope [#ImplicitStrongCapture]
+571 |         let backup = backupPlaceForMove()
+572 |         let placeName = toOwn ? VaultMove.ownFolderWords : (ownFolder.previousName ?? destination.lastPathComponent)
+573 |         let report: @Sendable (MoveProgress) -> Void = { progress in
+    |                                                        |- note: 'self' implicitly strongly captured here
+    |                                                        `- note: add 'self' as a capture list item to silence
+574 |             Task { @MainActor [weak self] in
+    |                                     |- warning: 'weak' ownership of capture 'self' differs from implicitly-captured strong reference in outer scope [#ImplicitStrongCapture]
+    |                                     `- note: explicitly assign the capture list item to silence
+575 |                 if case .working = self?.ownFolder.page { self?.ownFolder.progress = progress }
+576 |             }
+
+/tmp/paragon-ship-394/wt/App/Paragon/VoiceRecorder.swift:121:45: warning: main actor-isolated static property 'device' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode
+  35 | 
+  36 |     /// "iPhone" or "Mac", for the words that name the device.
+  37 |     static let device: String = {
+     |                `- note: static property declared here
+  38 |         #if os(iOS)
+  39 |         return "iPhone"
+     :
+ 119 |                 return "No microphone is free right now. Is a call or another recording on?"
+ 120 |             case .modelDownloading:
+ 121 |                 return "The \(VoiceRecorder.device) is getting Apple's speech model. Open PARAGON › Settings › Voice and press Get ready, or try again in a few minutes."
+     |                                             `- warning: main actor-isolated static property 'device' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode
+ 122 |             case .noLiveActivity(let why):
+ 123 |                 return "\(why) PARAGON records only while the recording shows on the Lock Screen, so it did not start. If Live Activities are off, turn them on in the Settings app › Apps › PARAGON. Then press again."
+
+[#AddPreconcurrencyImport]: <https://docs.swift.org/compiler/documentation/diagnostics/add-preconcurrency-import>
+[#ImplicitStrongCapture]: <https://docs.swift.org/compiler/documentation/diagnostics/implicit-strong-capture>
+[#SendableClosureCaptures]: <https://docs.swift.org/compiler/documentation/diagnostics/sendable-closure-captures>
+2026-12-08 15:43:52.046 xcodebuild[57351:5601277] [MT] IDEDistribution: -[IDEDistributionLogging _createLoggingBundleAtPath:]: Created bundle at path "/var/folders/_d/j50zr3rd5zb_ks_11bzj804w0000gn/T/Paragon_2026-12-08_15-43-52.045.xcdistributionlogs".
+2026-12-08 15:44:33.020 xcodebuild[57351:5601277] Starting upload
+2026-12-08 15:44:36.998 xcodebuild[57351:5601320] Progress 0 %: Making copy of ‘PARAGON.pkg’…
+2026-12-08 15:44:36.998 xcodebuild[57351:5601320] Progress 0 %: Making copy of ‘PARAGON.pkg’…
+2026-12-08 15:44:36.999 xcodebuild[57351:5601320] Progress 0 %: Preparing to upload ‘PARAGON.pkg’…
+2026-12-08 15:44:48.647 xcodebuild[57351:5602497] Progress 0 %: Analyzing package…
+2026-12-08 15:44:49.818 xcodebuild[57351:5602497] Progress 0 %: Sending analysis to App Store Connect…
+2026-12-08 15:44:50.289 xcodebuild[57351:5601320] Progress 0 %: Sending analysis to App Store Connect…
+2026-12-08 15:44:51.441 xcodebuild[57351:5602497] Progress 0 %: Waiting for App Store Connect analysis response…
+2026-12-08 15:44:52.054 xcodebuild[57351:5602497] Progress 0 %: Waiting for App Store Connect analysis response…
+2026-12-08 15:44:54.032 xcodebuild[57351:5601320] Progress 0 %: Waiting for App Store Connect analysis response…
+2026-12-08 15:44:54.420 xcodebuild[57351:5602497] Progress 0 %: Waiting for App Store Connect analysis response…
+2026-12-08 15:44:59.422 xcodebuild[57351:5602497] Progress 0 %: Waiting for App Store Connect analysis response…
+2026-12-08 15:44:59.834 xcodebuild[57351:5601320] Progress 0 %: Waiting for App Store Connect analysis response…
+2026-12-08 15:45:04.839 xcodebuild[57351:5601320] Progress 0 %: Waiting for App Store Connect analysis response…
+2026-12-08 15:45:05.273 xcodebuild[57351:5601320] Progress 0 %: Waiting for App Store Connect analysis response…
+2026-12-08 15:45:10.278 xcodebuild[57351:5602497] Progress 0 %: Waiting for App Store Connect analysis response…
+2026-12-08 15:45:10.643 xcodebuild[57351:5602497] Progress 0 %: Waiting for App Store Connect analysis response…
+2026-12-08 15:45:15.645 xcodebuild[57351:5602497] Progress 0 %: Waiting for App Store Connect analysis response…
+2026-12-08 15:45:16.738 xcodebuild[57351:5601320] Progress 0 %: Sending SPI analysis to App Store Connect…
+2026-12-08 15:45:17.263 xcodebuild[57351:5602497] Progress 0 %: Sending SPI analysis to App Store Connect…
+2026-12-08 15:45:18.745 xcodebuild[57351:5601320] Progress 0 %: Sending SPI analysis to App Store Connect…
+2026-12-08 15:45:19.536 xcodebuild[57351:5601320] Progress 0 %: Sending SPI analysis to App Store Connect…
+2026-12-08 15:45:21.418 xcodebuild[57351:5601320] Progress 0 %: Sending SPI analysis to App Store Connect…
+2026-12-08 15:45:21.797 xcodebuild[57351:5602497] Progress 0 %: Sending SPI analysis to App Store Connect…
+2026-12-08 15:45:22.581 xcodebuild[57351:5602497] Progress 0 %: Waiting for App Store Connect SPI analysis response…
+2026-12-08 15:45:23.184 xcodebuild[57351:5602497] Progress 0 %: Waiting for App Store Connect SPI analysis response…
+2026-12-08 15:45:25.090 xcodebuild[57351:5601320] Progress 0 %: Waiting for App Store Connect SPI analysis response…
+2026-12-08 15:45:25.519 xcodebuild[57351:5602497] Progress 0 %: Waiting for App Store Connect SPI analysis response…
+2026-12-08 15:45:30.524 xcodebuild[57351:5601320] Progress 0 %: Waiting for App Store Connect SPI analysis response…
+2026-12-08 15:45:30.909 xcodebuild[57351:5602497] Progress 0 %: Waiting for App Store Connect SPI analysis response…
+2026-12-08 15:45:35.910 xcodebuild[57351:5601320] Progress 0 %: Waiting for App Store Connect SPI analysis response…
+2026-12-08 15:45:36.328 xcodebuild[57351:5601320] Progress 0 %: Waiting for App Store Connect SPI analysis response…
+2026-12-08 15:45:41.331 xcodebuild[57351:5601320] Progress 0 %: Waiting for App Store Connect SPI analysis response…
+2026-12-08 15:45:41.744 xcodebuild[57351:5602497] Progress 0 %: Waiting for App Store Connect SPI analysis response…
+2026-12-08 15:45:46.746 xcodebuild[57351:5601320] Progress 0 %: Waiting for App Store Connect SPI analysis response…
+2026-12-08 15:45:47.133 xcodebuild[57351:5601320] Progress 0 %: Requesting upload instructions from App Store Connect…
+2026-12-08 15:45:49.152 xcodebuild[57351:5601320] Progress 0 %: Preparing file for upload to App Store Connect…
+2026-12-08 15:45:49.157 xcodebuild[57351:5601320] Progress 0 %: Preparing file for upload to App Store Connect…
+2026-12-08 15:45:49.854 xcodebuild[57351:5601320] Progress 0 %: Uploading to App Store Connect…
+2026-12-08 15:45:49.855 xcodebuild[57351:5601320] Progress 0 %: Uploading to App Store Connect…
+2026-12-08 15:45:49.856 xcodebuild[57351:5601320] Progress 0 %: Uploading to App Store Connect…
+2026-12-08 15:45:49.856 xcodebuild[57351:5601320] Progress 0 %: Uploading to App Store Connect…
+2026-12-08 15:45:50.573 xcodebuild[57351:5601320] Progress 5 %: Uploading to App Store Connect…
+2026-12-08 15:45:50.573 xcodebuild[57351:5601320] Progress 5 %: Uploading to App Store Connect…
+2026-12-08 15:45:51.097 xcodebuild[57351:5601320] Progress 10 %: Uploading to App Store Connect…
+2026-12-08 15:45:51.097 xcodebuild[57351:5601320] Progress 10 %: Uploading to App Store Connect…
+2026-12-08 15:45:51.888 xcodebuild[57351:5601320] Progress 33 %: Uploading to App Store Connect…
+2026-12-08 15:45:51.889 xcodebuild[57351:5601320] Progress 33 %: Uploading to App Store Connect…
+2026-12-08 15:45:52.393 xcodebuild[57351:5601320] Progress 41 %: Uploading to App Store Connect…
+2026-12-08 15:45:52.393 xcodebuild[57351:5601320] Progress 41 %: Uploading to App Store Connect…
+2026-12-08 15:45:52.975 xcodebuild[57351:5602497] Progress 69 %: Uploading to App Store Connect…
+2026-12-08 15:45:52.976 xcodebuild[57351:5602497] Progress 69 %: Uploading to App Store Connect…
+2026-12-08 15:45:53.978 xcodebuild[57351:5602497] Progress 90 %: Uploading to App Store Connect…
+2026-12-08 15:45:53.978 xcodebuild[57351:5602497] Progress 90 %: Uploading to App Store Connect…
+2026-12-08 15:45:54.285 xcodebuild[57351:5602497] Progress 100 %: Uploading to App Store Connect…
+2026-12-08 15:45:54.286 xcodebuild[57351:5602497] Progress 100 %: Uploading to App Store Connect…
+2026-12-08 15:45:55.574 xcodebuild[57351:5601320] Progress 0 %: Uploading to App Store Connect…
+2026-12-08 15:45:55.574 xcodebuild[57351:5601320] Progress 0 %: Getting upload status…
+2026-12-08 15:45:56.151 xcodebuild[57351:5602497] Progress 0 %: Completing upload…
+2026-12-08 15:45:57.974 xcodebuild[57351:5602497] Progress 0 %: Uploading “PARAGON.pkg” is complete.
+2026-12-08 15:45:57.976 xcodebuild[57351:5602497] Progress 0 %: Uploading “PARAGON.pkg” is complete.
+2026-12-08 15:45:57.976 xcodebuild[57351:5602497] Progress 100 %: Uploading “PARAGON.pkg” is complete.
+2026-12-08 15:45:57.977 xcodebuild[57351:5602497] Progress 100 %: Uploading “PARAGON.pkg” is complete.
+2026-12-08 15:45:57.977 xcodebuild[57351:5602497] Progress 100 %: Waiting for package to begin processing…
+2026-12-08 15:45:58.381 xcodebuild[57351:5602497] Progress 100 %: Uploaded package is processing.
+2026-12-08 15:45:58.387 xcodebuild[57351:5602497] Progress 100 %: Upload succeeded.
+Uploaded Paragon
+** EXPORT SUCCEEDED **
+
+UPLOADED macOS
+Tue Dec  8 15:45:58 CET 2026
