@@ -648,10 +648,10 @@ struct SidebarView: View {
                         // the Search page is open the row is there, as the chosen one —
                         // before, the sidebar then showed no chosen row at all. It goes
                         // again when another row is chosen.
-                        if group.name == "Look back", model.section == .search { row(.search, group: group.name) }
+                        if group.name == "Find", model.section == .search { row(.search, group: group.name) }
                         #else
                         // The iPad has no such field, so its row stays.
-                        if group.name == "Look back" { row(.search, group: group.name) }
+                        if group.name == "Find" { row(.search, group: group.name) }
                         #endif
                     }
                 } header: {
@@ -763,6 +763,7 @@ struct SidebarView: View {
         switch name {
         case "Do": return Theme.signature
         case "Goals and PARA": return part("Goals")
+        case "Find": return part("Tags")
         case "Look back": return part("Weekly review")
         default: return Theme.soft
         }
@@ -1038,6 +1039,8 @@ struct NoteListView: View {
                 TagsView()
             } else if shown == .voiceNotes {
                 VoiceNotesView()
+            } else if shown == .putAway {
+                PutAwayView()
             } else if shown == .search {
                 SearchView()
             } else if shown == .aspirations, !searching {
@@ -1676,6 +1679,7 @@ extension SidebarSection {
         case .snippets: return Color("InboxTint")
         case .tags: return Color("AreaTint")
         case .voiceNotes: return Color("InboxTint")
+        case .putAway: return Color("ArchiveTint")
         case .review: return Color("ReviewTint")
         case .map: return Color("GoalTint")
         case .search: return Color("ResourceTint")

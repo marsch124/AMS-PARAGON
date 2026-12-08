@@ -19,10 +19,10 @@ final class WindowColumnsTests: XCTestCase {
     /// Four groups, every row once, the first five numbered; Tools starts folded and a press
     /// on a heading folds or opens just that group.
     func testTheSidebarGroupsFoldAndNumberTheFirstFive() {
-        XCTAssertEqual(SidebarGroups.all.map(\.name), ["Do", "Goals and PARA", "Look back", "Tools"])
+        XCTAssertEqual(SidebarGroups.all.map(\.name), ["Do", "Goals and PARA", "Find", "Look back", "Tools"])
         let rows = SidebarGroups.all.flatMap(\.rows)
-        XCTAssertEqual(rows.count, 20)
-        XCTAssertEqual(Set(rows).count, 20)
+        XCTAssertEqual(rows.count, 21)
+        XCTAssertEqual(Set(rows).count, 21)
         XCTAssertFalse(rows.contains("Search"))
         XCTAssertEqual(SidebarGroups.numbered, ["Inbox", "Today", "Time Blocks", "All actions", "Aspirations", "Projects", "Weekly review"])
         XCTAssertEqual(SidebarGroups.folded(in: nil), ["Tools"])

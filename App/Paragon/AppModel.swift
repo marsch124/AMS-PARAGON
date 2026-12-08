@@ -30,6 +30,9 @@ enum SidebarSection: Hashable, Identifiable {
     case search
     /// Round 350 (voice-controls): every note a recorded thought made, newest first.
     case voiceNotes
+    /// Build 393 (his pick 24): **Where did it go?** — the last things put away (done, someday,
+    /// dropped, archived, deleted), each with where it is now and a way back.
+    case putAway
     /// **The aspirations, in a room of their own (build 199).** They used to be what the
     /// row named Goals drew, which meant a dated goal had no list at all: you saw one only
     /// after picking the aspiration above it. His words: *"the aspirations still are the
@@ -67,6 +70,7 @@ enum SidebarSection: Hashable, Identifiable {
         case .tags: return "Tags"
         case .search: return "Search"
         case .voiceNotes: return "Voice notes"
+        case .putAway: return "Where did it go?"
         case .aspirations: return "Aspirations"
         case .work: return "Work"
         case .kind(let kind): return kind.displayName
@@ -93,6 +97,7 @@ enum SidebarSection: Hashable, Identifiable {
         case .tags: return "number"
         case .search: return "magnifyingglass"
         case .voiceNotes: return "voice"
+        case .putAway: return "questionmark.folder"
         // The north star you steer by. `ChainSymbol.aspiration` is the one place it is
         // spelled; this reads it back, so the row and every chip cannot drift (build 168).
         case .aspirations: return ChainSymbol.aspiration
@@ -114,12 +119,15 @@ enum SidebarSection: Hashable, Identifiable {
         }
     }
 
-    static let all: [SidebarSection] = [.inbox, .today, .calendar, .timeBlocks, .review, .map, .allActions, .recent, .voiceNotes, .done, .deleted, .templates, .snippets, .tags, .search, .aspirations, .kind(.goal), .kind(.project), .kind(.area), .kind(.resource), .kind(.archive)]
+    static let all: [SidebarSection] = [.inbox, .today, .calendar, .timeBlocks, .review, .map, .allActions, .recent, .voiceNotes, .done, .putAway, .deleted, .templates, .snippets, .tags, .search, .aspirations, .kind(.goal), .kind(.project), .kind(.area), .kind(.resource), .kind(.archive)]
 
     /// The three that are not notes: things you use *on* notes. Grouped in the sidebar under
     /// "Tools" since build 143 — his idea, and he threw out "Building blocks" for it with the
     /// right argument: a tag is not a building block, it is a way to filter and group.
-    static let tools: [SidebarSection] = [.templates, .snippets, .tags]
+    static let tools: [SidebarSection] = [.templates, .snippets]
+    /// Build 393 (his pick 13): the ways to find a thing, a group of their own. Tags came here
+    /// from Tools; on the phone Search is the round button and Recent the strip on Browse.
+    static let find: [SidebarSection] = [.tags, .map]
 }
 
 /// The sheets the main window can present.
@@ -1039,7 +1047,7 @@ final class AppModel: ObservableObject {
         case .calendar?: base = index.dailyNotes
         case .recent?: base = recentNotes
         // Sections that are not a list of notes at all: they draw their own middle column.
-        case .deleted?, .templates?, .snippets?, .tags?, .voiceNotes?: base = []
+        case .deleted?, .templates?, .snippets?, .tags?, .voiceNotes?, .putAway?: base = []
         case .work?: base = workNotes
         // Searching inside Aspirations searches the goal notes: the section's own list is the
         // aspirations, and a search falls through to the ordinary note list (build 199).
@@ -1056,7 +1064,7 @@ final class AppModel: ObservableObject {
         switch section {
         case .inbox: return note(at: vault?.config.inboxFile)?.awaitingTasks().count ?? 0
         case .today: return sidebarCounts.dueByToday + (todayNote?.openTasks.count ?? 0)
-        case .calendar, .map, .search, .voiceNotes: return 0
+        case .calendar, .map, .search, .voiceNotes, .putAway: return 0
         case .recent: return recentNotes.count
         case .deleted: return deletedNotes.count
         case .templates: return 0

@@ -548,6 +548,7 @@ extension AppModel {
         case .search: return "Notes, tasks and words"
         case .today: return DayWords.withWeekday(DateOnly.today())
         case .voiceNotes: return "Spoken notes, newest first"
+        case .putAway: return "The last things you put away"
         case .recent, .snippets, .tags, .work, .aspirations, .kind: return inAll()
         }
     }
@@ -586,7 +587,10 @@ struct PhoneBrowseView: View {
         // 183, and a second door into one room is what build 166 argued against.
         // Round 6 (build 312): Search is the field at the top of this screen and Recent is the
         // strip under it, so neither is a row down here any more.
-        ("Plan", [.calendar, .review, .map, .voiceNotes, .done, .deleted]),
+        // Build 393 (his picks 11, 13, 24): this group has the Mac's name, Look back (the phone
+        // also has a tab called Plan); Find is new; Where did it go? stands before Deleted.
+        ("Find", SidebarSection.find),
+        ("Look back", [.calendar, .review, .voiceNotes, .done, .putAway, .deleted]),
         ("Tools", SidebarSection.tools),
     ]
 

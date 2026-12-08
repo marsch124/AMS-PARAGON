@@ -55,9 +55,13 @@ public enum SidebarGroups {
         Group(name: "Do", rows: ["Inbox", "Today", "Time Blocks", "All actions"], foldedAtFirst: false),
         Group(name: "Goals and PARA",
               rows: ["Aspirations", "Goals", "Projects", "Areas", "Resources", "Archive"], foldedAtFirst: false),
+        // Build 393 (his picks 13 and 24): Find is new — Tags came from Tools, Map and Recent
+        // from Look back; Where did it go? stands before Deleted.
+        Group(name: "Find", rows: ["Tags", "Map", "Recent"], foldedAtFirst: false),
         Group(name: "Look back",
-              rows: ["Calendar", "Weekly review", "Map", "Recent", "Voice notes", "Done", "Deleted"], foldedAtFirst: false),
-        Group(name: "Tools", rows: ["Templates", "Snippets", "Tags"], foldedAtFirst: true),
+              rows: ["Calendar", "Weekly review", "Voice notes", "Done", "Where did it go?", "Deleted"],
+              foldedAtFirst: false),
+        Group(name: "Tools", rows: ["Templates", "Snippets"], foldedAtFirst: true),
     ]
 
     /// ⌘1 to ⌘5: the first five rows, top to bottom, where he placed them (round 7). Round 8
