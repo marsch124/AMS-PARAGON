@@ -5,14 +5,16 @@ public extension Vault {
     /// The note goes to the place it had (or beside it when that name is taken again), loses the
     /// `archived:` day and the `sync: false` that archiving wrote, and gets back the status word
     /// it had before (nil: it had none). An ending (Done, Missed, Dropped) is left as it is.
+    /// `syncWasOff`: the note had `sync: false` before it was archived, so the line stays and
+    /// its tasks do not start going to Reminders because of a Put back.
     @discardableResult
     func takeOutOfArchive(_ note: Note, backTo originalPath: String, kind: ParaKind,
-                          status: String?) throws -> Note {
+                          status: String?, syncWasOff: Bool = false) throws -> Note {
         guard note.kind == .archive, !originalPath.isEmpty else { return note }
         try stopIfNewerOnDisk(note)
         var back = note
         back.frontmatter.remove("archived")
-        back.frontmatter.remove("sync")
+        if !syncWasOff { back.frontmatter.remove("sync") }
         if back.frontmatter.string("status") == NoteStatus.archived.rawValue {
             if let status { back.frontmatter.set("status", status) } else { back.frontmatter.remove("status") }
         }

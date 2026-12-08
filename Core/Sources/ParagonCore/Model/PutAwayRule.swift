@@ -23,10 +23,14 @@ public struct PutAwayEntry: Codable, Equatable, Identifiable, Sendable {
     /// had (nil = none), so taking it out of the archive puts both back.
     public var originalKind: String?
     public var originalStatus: String?
+    /// Archived: the note already had `sync: false` before (nil or false = it did not), so
+    /// taking it out of the archive leaves that line alone and its tasks stay out of Reminders.
+    public var originalSyncOff: Bool?
 
     public init(id: String = UUID().uuidString, when: Date, kind: Kind, title: String,
                 notePath: String, noteTitle: String, taskID: String? = nil,
-                originalPath: String? = nil, originalKind: String? = nil, originalStatus: String? = nil) {
+                originalPath: String? = nil, originalKind: String? = nil, originalStatus: String? = nil,
+                originalSyncOff: Bool? = nil) {
         self.id = id
         self.when = when
         self.kind = kind
@@ -37,6 +41,7 @@ public struct PutAwayEntry: Codable, Equatable, Identifiable, Sendable {
         self.originalPath = originalPath
         self.originalKind = originalKind
         self.originalStatus = originalStatus
+        self.originalSyncOff = originalSyncOff
     }
 }
 

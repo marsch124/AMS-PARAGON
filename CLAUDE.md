@@ -5960,3 +5960,28 @@ The shared "All keys" window (AMS-Keys package, fixed-keys form `KeysWindow(grou
 - Smoother: recording page fades + tiny scale in/out; sorted cards slide in from top, out on skip; Reduce Motion respected.
 - NOT proven on a real iPhone: Swedish dictation model, orphan recovery, locked-phone and PARAGON-closed presses; locked iPhone asks Face ID before an app-opening action (iOS rule, untested).
 - Docs: VersionHistory (Build 386 entry, header 1.0 (386)), HowItWorks (new paragraph, Get ready, language line), Guide.
+
+## Build 393 — 25 navigation and clarity picks (docs only here; Swift type names were not in the facts files, see Work/round-393/)
+- Pick 1 jump field (Mac, iPad): Go › Jump to…, ⌘K, All keys card Find; 8 rows, last row "Search all notes". Not seen: the panel on a real Mac or iPad.
+- Pick 2 pinned notes: `pinned: true` in the settings block; sidebar group Pinned above Do; iPhone Browse Pinned under the search field; max 5; Work cannot be pinned. Not seen: the sidebar group, the iPhone strip.
+- Pick 3 iPhone search button (iOS 26), five tabs, opens the jump page. NOT seen on a real iPhone.
+- Pick 4 start screen doors with chevrons (Today line, Inbox line). Not seen on a real iPhone.
+- Pick 5 messages with Show, 6 seconds, new "X archived." message. Not seen: Show on each message, voice messages.
+- Pick 6 Show on the Map (iPhone note menu, row menus, Go menu on Mac/iPad); box lit about 2 s, no ring. Not seen on the Map window.
+- Pick 7 Today band "N due today · N overdue" as buttons; band one row taller. Not seen on a real iPhone.
+- Pick 8 grey ⌘1–⌘7 in the Mac sidebar, white at 65 % on the chosen row. Not seen: cut-off case.
+- Pick 9 path line under a note's title, at most 4 names; the plain "Serves <goal>" fact is gone. Not seen on a real iPhone.
+- Pick 10 Back/Forward counts screen changes (Mac, iPad); Work never a step. Not seen: iPad.
+- Pick 11 iPhone Browse group Plan renamed Look back; pick 13 sidebar groups Do, Goals and PARA, Find, Look back, Tools (5; before 4).
+- Pick 12 one name: Actions; All keys ⌘3 Plan, ⌘4 Actions. Kept: lane "Time blocks", "1 time block today", Settings "Time blocks go to".
+- Pick 14 Settings › Notes folder switch Show Work; greyed without a notes folder. Not seen on a device.
+- Pick 15 Browse tiles (iPhone): 2 rows of 3. Not seen on a real iPhone.
+- Pick 16 task menu: Focus on this + 4 headed groups, 24 entries before and after.
+- Pick 17 fold named Details (was "Settings block hidden").
+- Pick 18 weekly review step strip: chips 1…10, filled = nothing left (steps 3, 8, 9, 10 never fill). Not seen on a real iPhone.
+- Pick 19 signs: ring = sync only, dot = part's colour, orange = needs a look. About 10 screens still use a plain circle (offered, not changed).
+- Pick 20 Settings search + 14 tiles (15 with Health on iPhone/iPad). Pick 21 About This Screen (Help menu; contents row on iPhone/iPad).
+- Pick 22 band words 16 in (was 20); Plan day header 42 in (was 12). Pick 23 swipe hint under first task on Today.
+- Pick 24 Where did it go?: last 20 on this device, max 50 remembered; Put back; note out of the Archive. Not seen: Put back for each kind.
+- Pick 25 "New in build 393 — tap to read" line; Mac opens the Help window on What's new, iPhone/iPad a sheet with Done.
+- Docs: VersionHistory (Build 393 entry, header 1.0 (393)), Guide, HowItWorks, Words, Look. NOT done: new How it works pictures (day + night) for the changed screens.

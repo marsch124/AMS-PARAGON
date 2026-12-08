@@ -2664,7 +2664,8 @@ final class AppModel: ObservableObject {
             let archived = try vault.archive(note)
             logPutAway(.archived, title: note.displayTitle, notePath: archived.relativePath, noteTitle: note.displayTitle,
                        originalPath: note.relativePath, originalKind: note.kind.rawValue,
-                       originalStatus: note.frontmatter.string("status"))
+                       originalStatus: note.frontmatter.string("status"),
+                       originalSyncOff: note.frontmatter.string("sync") == "false")
             reload()
             if selectedNotePath == note.relativePath { selectedNotePath = archived.relativePath }
             flash("\u{201C}\(note.displayTitle)\u{201D} archived.", showing: .section(.kind(.archive)))

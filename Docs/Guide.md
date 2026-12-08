@@ -14,6 +14,10 @@ You do not have to fill in all of it. Start with a few projects and the Inbox, a
 
 When PARAGON opens, a calm start screen shows the day and what is waiting. Tap it (on the Mac, click it) to go in.
 
+- The line with what is due goes to **Today**; the **Inbox** line goes to the **Inbox**. Each ends with a small chevron (since build 393).
+- A tap anywhere else (any key on the Mac) still just goes in.
+- After an update, one coral line says **New in build 393 — tap to read**. It opens **What's new** and is then gone. It never shows on a first install and goes by itself after 3 starts.
+
 ## 2. Catch a thought
 
 Capture is for getting something down in seconds without deciding where it belongs. It lands in the **Inbox**, to be sorted later.
@@ -21,6 +25,9 @@ Capture is for getting something down in seconds without deciding where it belon
 - **iPhone:** the round **+** button at the bottom right of Today, Actions and Inbox. It opens the **New** page already set to **Inbox**. Since build 385 the Inbox on the iPhone has no capture field of its own; this button is how a new line gets in. The iPad and the Mac keep the field.
 - **Mac:** Shift-Command-N, or **Inbox** in **New** (Command-N). A capture panel also sits in the menu bar, behind a small coral tray icon with no words (since build 387; before, it had the words "PARAGON quick capture" beside it). Under **Settings › Quick capture** you can choose a key that opens a small capture panel over any app. It is off until you choose one. The key also starts dictating at once (since build 390).
 - **Siri** ("Add to PARAGON") and **Share** are in section 12.
+- **Show on messages (since build 393):** a message such as **Put aside for someday.** now has a second button, **Show**, after **Undo**. It stays 6 seconds.
+- **Show** takes you to where the thing went: **Actions**, the note, **Deleted**, **Plan**, **Archive**, **Inbox**, **Resources** or **Voice notes**.
+- **X is back**, a saved template, tags and sync messages have no **Show**.
 
 Under the capture field, small dashed chips show what PARAGON understood: a date, a priority, a tag. No chip means that part was not understood. You also choose where it goes (Inbox, today's note or a project) and whether it is a task or a note.
 
@@ -40,13 +47,15 @@ On the iPhone, **File it** lists the likely places first (since build 331). **Su
 
 **Today** is the screen you live in. It shows the day's calendar events, then what needs you now: overdue tasks, tasks due today, the one next action of each active project, and undated tasks marked important.
 
+Under the date, a line says "3 due today · 2 overdue" (since build 393). Each part is a button with a faint underline. Press one and its section opens and scrolls into view. A part with 0 is left out. It is not shown while you pick.
+
 Four round buttons sit at the top (since build 332; before, three): **One** opens the page One thing, **Note** opens today's note, **Start** turns Today into a picking list (since build 335; before, it opened a second page), **Close** opens Close the day.
 
 On **Today**, a small card **From your Resources** brings back one Resource note at least 30 days old, with **Open** and **Not today** (Settings › Tasks can turn it off). On the iPhone and iPad, **Settings › Health** can write one line a day into your daily note, like "Steps 8,412 · Walk 35 min" (off at start; PARAGON only reads, it never writes to Health).
 
 ### One thing
 
-A list asks you to choose. **One** shows only one task and nothing else. It is the small button with a ring and the figure 1, left of **Note**. It opens the page **One thing**: one task in large type, a small line that says why it is the one and which note it is in (for example "Overdue since Friday · Car"), and three buttons.
+A list asks you to choose. **One** shows only one task and nothing else. It is the small button with the figure 1 alone (since build 393; before, a ring with a 1), left of **Note**. It opens the page **One thing**: one task in large type, a small line that says why it is the one and which note it is in (for example "Overdue since Friday · Car"), and three buttons.
 
 Since build 334, when the task leads to an aspiration and you wrote a **Reason…** on it, your reason stands under the task as one quiet line in the aspiration's gold. It reminds you why the task matters. With no reason written there is no line.
 
@@ -57,6 +66,8 @@ Since build 334, when the task leads to an aspiration and you wrote a **Reason�
 A tiny line at the foot says "3 more after this", "1 more after this" or "The last one for now". **Close** (top left, Escape on the Mac) leaves everything as it is.
 
 Which task: first the one overdue longest. Then what is due today, with a time first. Then the next action of each project, as **Today** lists them. A task that is done, someday, waiting for someone or dated in the future is never shown. When nothing is left the page says "Nothing for now." If you set tasks aside it says how many and has **Show them again**.
+
+On the iPhone and iPad, under the first task on **Today**, one faint line says "Swipe right: done · swipe left: tomorrow" (since build 393). It goes away once you have used each swipe 3 times on this device. It is not shown while you pick.
 
 ## 4. Picking for the day, Plan, Focus, Close the day
 
@@ -106,6 +117,13 @@ One page you work down at the end of the day:
 
 Tick a task by its circle, or swipe it from the left edge. On the iPhone and iPad, swipe from the right to move it to tomorrow. Right-click a task (hold on the iPhone) for its menu.
 
+Since build 393 the menu has **Focus on this** first, then four groups with a heading each. It still has 24 entries; nothing is lost.
+
+- **When:** **Reschedule**, **Deadline**, **Repeat**, **Block time for this…**.
+- **Who and where:** **Waiting for…** or **Not waiting any more**, **Who does it**, **Person…**, **Remind me at a place…**.
+- **What kind:** **Energy**, **How long**, **Make this the next action** or **Clear next action**, **Someday** or **Not someday any more**.
+- **Move and change:** **Rename…**, **Add subtask…**, **Move to**, the **Do it now**, **Split it**, **Drop it** choices, and **Open** the note.
+
 ### Dates and times
 
 **Reschedule** offers Today, Tomorrow, Next Monday, In a week, **Pick a date** and Remove date. **Pick a date** opens the date window, with a line called **At** for a time of day. A task with a time is a fixed point in your day: Plan draws it at its hour and Apple Reminders rings then. **At** is when; **How long** is for how many minutes.
@@ -126,12 +144,12 @@ A task's date is when you plan to do it. Its **Deadline** is when it must be fin
 
 A task you have handed to somebody else: choose **Waiting for…** on the task menu and say **Who?**. The line reads "Waiting for Anna: the quote", gets a follow-up date a week away and remembers the day the waiting began.
 
-On the iPhone (since build 385) a tap on a project's heading in **All actions** folds its group (chevron up = open, down = folded); PARAGON remembers it. In **All actions**, the switch at the top has two halves, **Actions** and **Waiting for**. The second lists lines by person and says how long you have waited. **Follow up next week** moves a line's date a week on. **Not waiting any more** turns it back into an ordinary task. A waiting line is never your next action.
+On the iPhone (since build 385) a tap on a project's heading in **Actions** folds its group (chevron up = open, down = folded); PARAGON remembers it. In **Actions**, the switch at the top has two halves, **Actions** and **Waiting for**. The second lists lines by person and says how long you have waited. **Follow up next week** moves a line's date a week on. **Not waiting any more** turns it back into an ordinary task. A waiting line is never your next action.
 
 ### Small steps, energy, moves, places and people
 
 - **Small steps:** a task with subtasks shows a pie in its circle and "2/4". The pie is not a tick. When you tick the last open step, the task is ticked too, and PARAGON says so. Unticking a step does not untick the task.
-- **Energy** on the task menu: **Easy**, **Medium**, **Hard**. **All actions** has boxes for them.
+- **Energy** on the task menu: **Easy**, **Medium**, **Hard**. **Actions** has boxes for them. The screen is called **Actions** everywhere since build 393 (on the Mac and iPad it was **All actions**).
 - **Moved 5 times:** a task you keep moving to a later day gets this line and a menu: **Do it now**, **Split it**, **Drop it**.
 - **Remind me at a place…:** Apple Reminders rings when you arrive or leave. The task must be in a note that syncs. **Your places**, above the search field, offers **Home**, **Work** and the places you used before, with one press. Set Home and Work once in Settings › **Home and Work**.
 - **Person…** links a task or a note to someone in your Contacts. **Tags › People** lists everything about one person.
@@ -146,14 +164,16 @@ Also on the menu: **Rename…**, **Move to** (Inbox, a project or an area), **Bl
 
 ### Someday
 
-A task you want to keep but not do now: choose **Someday** on the task menu. It loses its date and steps out of **All actions**, until you tick the **Someday** box there. **Not someday any more** on the same menu brings it back. It is the word #someday on the task's line, so you can also type it.
+A task you want to keep but not do now: choose **Someday** on the task menu. It loses its date and steps out of **Actions**, until you tick the **Someday** box there. **Not someday any more** on the same menu brings it back. It is the word #someday on the task's line, so you can also type it.
 
 ## 6. Notes
 
 A note opens ready to write in. On the iPhone, a pencil button turns writing on and off. While you write, headings grow, bold and italic show as they will look, and finished tasks are struck through.
 
 - **Making a note:** **New** (Command-N) has six buttons: Aspiration, Goal, Project, Area, Resource and Inbox. Choose a kind, name it, and set what applies, such as the goal it serves, its area or its tags. On the Mac, Escape is Cancel and Return saves.
-- **The top of a note** has buttons: **Serves…** (which goal or aspiration it is for), **In area…**, **Tags…** and **Icon…** (a small picture of its own). The settings behind them are folded away; **Settings block hidden** above the text opens them.
+- **The top of a note** has buttons: **Serves…** (which goal or aspiration it is for), **In area…**, **Tags…** and **Icon…** (a small picture of its own). The settings behind them are folded away; The fold above the text, **Details** (since build 393; before, **Settings block hidden**), opens them: chevron right = folded, down = open.
+- **Path line (since build 393):** under the title, one line such as "Healthy body › Kungsleden 2027 › Buy boots". Each name above the note is a button in its colour that opens that note. The note's own name is plain. It goes up through the goal, a project's area and an area's parent, at most 4 names. A note that serves nothing has no line. It scrolls sideways when long.
+- **Pin and Unpin (since build 393):** **Pin** in the note's menu keeps it under **Pinned** (section 9). At most 5. Notes in Work cannot be pinned.
 - **Adding tasks:** the field at the foot says **Add a task…**.
 - **Renaming:** press the note's name; links to it follow.
 - **Archive** puts a note away. **Delete** moves it to **Deleted**; if it has open reminders, PARAGON asks once whether to remove them too.
@@ -184,7 +204,7 @@ For goals about a number, like weight or distance: **Set a number…** asks for 
 
 ## 8. Weekly review
 
-A walk down one screen, once a week. The top says how many tasks you finished in the last seven days, with one capsule for each thing that wants a look, or one green capsule, **Nothing needs attention**, when nothing does. **Due for a look** lists notes whose review rhythm has come round: aspirations every 6 months, goals with a date every 3 months, projects every week, areas every month (changeable in **Settings › Review rhythm**). Right-click a row for **I looked at it today**, **Put on hold**, **Mark done**, **Mark missed**, **Mark dropped** or **Archive**.
+A walk down one screen, once a week. Since build 393 a strip at the top says **Step 3 of 10** and shows ten small numbered chips. Press a chip to jump to that step. A chip filled with colour and a white figure means nothing is left to do there (steps 3, 8, 9 and 10 never fill). The bold figure is where you are. The top says how many tasks you finished in the last seven days, with one capsule for each thing that wants a look, or one green capsule, **Nothing needs attention**, when nothing does. **Due for a look** lists notes whose review rhythm has come round: aspirations every 6 months, goals with a date every 3 months, projects every week, areas every month (changeable in **Settings › Review rhythm**). Right-click a row for **I looked at it today**, **Put on hold**, **Mark done**, **Mark missed**, **Mark dropped** or **Archive**.
 
 The steps:
 
@@ -215,12 +235,19 @@ Since build 368, a project can be linked to an event in **Finance Steward** (nee
 
 ## 9. Finding things
 
+- **Pinned (since build 393):** up to 5 notes you keep close. On the Mac and iPad: a group **Pinned** above **Do** in the sidebar, only when a note is pinned. On the iPhone: under the search field in **Browse**. **Pin** and **Unpin** are in the note's menu and its row menu. Work notes cannot be pinned.
+- **Find (since build 393):** a group with **Tags**, **Map** and **Recent** in the sidebar (and a **Search** row on the iPad). In **Browse** on the iPhone it holds **Tags** and **Map**. The old **Plan** group of **Browse** is now **Look back**.
+- **Jump (Mac and iPad, since build 393):** press **Command-K** (or **Go › Jump to…**). A small panel asks **Jump to a screen or a note**. Type a few letters, press the arrow keys, then Return. With nothing typed it shows the 5 notes opened last. The last row always searches all notes. Escape closes it.
+- **Search button (iPhone, since build 393):** a round search button beside the tab bar, on all five tabs, opens the same jump page. **Browse** keeps its own **Search notes** field.
+- **Show on the Map (since build 393):** in a note's **…** menu on the iPhone, in the menu of a row (right-click, or hold), and under **Go › Show on the Map** on the Mac and iPad. The Map opens with that box in the middle, lit softly for about 2 seconds.
+- **Where did it go?** (under **Look back**; since build 393): the last 20 things you put away on this device, newest first: ticked, put aside for someday, dropped, archived or deleted. Each row has **Put back**. Press the row to see where it is now. Empty, it says "Nothing put away on this device yet." Things ticked in a widget or on another device are not listed.
 - **Search:** on the iPhone, **Search notes** at the top of **Browse**; on the Mac, the toolbar field (Shift-Command-F). Type a word, then narrow it with tick boxes for tasks, kinds of note and tags. Writing "done" looks for the word; ticking **Done** asks for finished tasks.
 - **Map:** what serves what, goals at the top, then areas, projects and open tasks. A star is an aspiration, a target a goal with a date, a flag a project, four squares an area, books a resource. Click a box to open its note. On the Mac it has its own window (Shift-Command-M).
 - **Calendar:** **Day**, **Week**, **Month** and **Notes** (every daily and weekly note you have written). **Week** shows what is due each day; tasks without a date wait in **Not planned yet**, and you drag one onto a day.
 - **Recent:** the notes you opened last. On the Mac it is in the sidebar. On the iPhone the newest 5 are at the top of **Browse**, and **All recent notes** under them opens the whole list, with **Clear**.
 - **Done:** a diary of the last 12 weeks.
 - **Your year:** in **Done**, one page with what you finished in a year. **Share as PDF** is on it.
+- **Look back (since build 393):** Calendar, Weekly review, Voice notes, Done, **Where did it go?** and Deleted.
 - **Deleted:** deleted notes, kept for 30 days. **Put back** restores one.
 - **Outside PARAGON:** your notes also appear in your device's own search, while **System search** is on in Settings.
 
@@ -235,8 +262,8 @@ What goes across:
 - Tasks in daily and weekly notes go to a list called Daily Notes.
 - Ticking, renaming, dating and deleting on either side carries over. A task with a time gets an alarm.
 - Goals stay out, because they are direction, not to-dos.
-- In **All actions**, the **Mine** box in the row **WHO** (since build 362) shows how many actions are yours, for example **Mine 12** (since build 365). Colours (since build 365): orange means only "needs a look"; plan blocks and the focus timer are copper brown; the morning (**Start** on **Today**) is coral.
-- A project can be shared with another person (since build 361): press **Reminders list:** on its page and choose **Share this list…**. Each task then has **Who does it**, and the name shows in small grey words at the right end of its row. See **Sharing a project** in How it works. Since build 362, the box **Mine** under **WHO** in **All actions** shows only your own tasks (yours by name, or with no name).
+- In **Actions**, the **Mine** box in the row **WHO** (since build 362) shows how many actions are yours, for example **Mine 12** (since build 365). Colours (since build 365): orange means only "needs a look"; plan blocks and the focus timer are copper brown; the morning (**Start** on **Today**) is coral.
+- A project can be shared with another person (since build 361): press **Reminders list:** on its page and choose **Share this list…**. Each task then has **Who does it**, and the name shows in small grey words at the right end of its row. See **Sharing a project** in How it works. Since build 362, the box **Mine** under **WHO** in **Actions** shows only your own tasks (yours by name, or with no name).
 
 Sync runs by itself every few minutes. On the Mac, click the **sync ring** at the foot of the sidebar for **Sync now**, **Show me what would change…** and the last report. On the iPhone, a tap on the sync button at the top right syncs at once; press and hold it for the same choices. The ring is a small clock: green when the last sync is within the hour, yellow after that or while it waits for iCloud, red after conflicts, and, since build 383 on the iPhone, orange before any sync (on the Mac and iPad, grey). The iPhone ring has no word under it. On the Mac, Shift-Command-R also syncs.
 
@@ -252,6 +279,10 @@ When you delete a task on this device, PARAGON starts one quiet sync by itself a
 - **Sync stopped to ask you:** a new note has the same name as a Reminders list you already had. **Do it** joins the two, **Cancel** changes nothing, **Keep them apart** leaves both as they are and stops asking.
 
 ## 11. Your notes are safe
+
+**Settings has a search field (since build 393).** It reads **Search settings**. While empty, 14 equal coloured tiles show: Safety, Notes folder, Tasks, Reminders sync, Backups, Calendar, Reminders, Quick capture, Voice, Siri, Places, Review rhythm, Help and About (and Health on the iPhone and iPad). Press a tile and the screen scrolls to that block. Type, and only blocks with every word you typed stay. With none it says "No setting with these words."
+
+**Show Work (since build 393).** In **Settings › Notes folder** a switch **Show Work** shows or hides the Work row in the sidebar. Off hides only the row; no note is touched. Work stays apart: its notes stay out of Today, the Map, search and Reminders.
 
 **Where they live.** Your notes are ordinary files in one folder you choose once in Settings, which says in plain words where it is (iCloud Drive, Dropbox or on the device). On the iPhone and iPad, **Show in Files** opens it; on the Mac, **Show in Finder**.
 
@@ -324,7 +355,7 @@ Since build 348. iPhone and iPad with iOS 26 or newer (the Mac records too since
 - **Pause and Mark** are buttons on the Lock Screen card. **Mark** marks the moment; that sentence is shown in bold under **Marked**.
 - **Check after filing** (Settings › Voice, on): the thought is filed at once, and then a card lets you change the title and switch tasks off. **Throw it away** moves the note to **Deleted** for 30 days.
 - **The live page (since build 366; iPhone and iPad).** When a recording runs and PARAGON is in front, a large dark page shows the time, up to 3 key points, your words in large letters and the buttons **Mark**, **Pause**, **Stop to Today** and **Stop**. The screen stays on while it records. After **Stop** the page stays: the title (you can change it), the summary, the key points and the tasks found, each with a switch, and **Open the note**, **Throw it away** and **Done**. It stays until you press one of them. You reach it by pressing the Lock Screen card or the red dot at the top of the screen, by opening PARAGON, or with the action **Record a Thought on Screen**. **Hide** takes it away while the recording goes on. The Lock Screen card itself cannot be larger and a locked screen cannot be kept lit: both are iOS's own rules.
-- **Voice notes** (under **Look back** on the Mac, in **Browse › Plan** on the iPhone) lists every recording. Each row can **Read aloud**, **Write it up again** (on the Mac too since build 365) or be thrown away.
+- **Voice notes** (under **Look back** on the Mac, in **Browse › Look back** on the iPhone) lists every recording. Each row can **Read aloud**, **Write it up again** (on the Mac too since build 365) or be thrown away.
 - **Record a thought on the Mac (since build 365; macOS 26 or newer).** **File** menu › **Record a Thought** (Option-Command-R; it reads **Stop Recording** while it records), **File** menu › **Record into Today's Note**, or the button **Record a thought** in PARAGON's menu bar window. A small dark card floats at the top right of the screen with a red dot (recording now), "Listening · Inbox", the time, the last words, up to 3 key points and the buttons **Mark**, **Pause**, **Stop to Today** (or **Stop to Inbox**) and **Stop**. You can drag it. After **Stop** it says "Saved to Inbox" (or "Saved to today's note") with the title, the tasks found and the summary, and **Open** and **Close**; it stays 5 minutes. What is made is the same as on the iPhone. **Settings › Voice** is on the Mac now (language, key points, check after filing, read aloud, **Get ready**). Not on the Mac: **Words it mishears**, **Summary in English**, Siri, Shortcuts, the Control Center buttons and the Lock Screen card. The words are written on the Mac; the title, summary and tasks need Apple Intelligence.
 - **Words it mishears** (Settings › Voice) teaches PARAGON your names. **Read the summary aloud** and **Summary in English** are in Settings › Voice too.
 - **Control Center:** you can add **Capture** and **Record a Thought** as buttons. They open PARAGON, so the phone must be unlocked.
@@ -339,9 +370,11 @@ In Safari, Photos, Files, Mail and others, press **Share** and choose PARAGON. I
 - **Command-N** new note; **Shift-Command-N** quick capture.
 - **Shift-Command-F** search everywhere.
 - **Shift-Command-R** sync with Reminders.
-- **Command-1** to **Command-7** go to Inbox, Today, Plan, All actions, Aspirations, Projects and Weekly review.
+- **Command-1** to **Command-7** go to Inbox, Today, Plan, Actions, Aspirations, Projects and Weekly review. Since build 393 each key shows faint grey in front of its count in the sidebar.
+- **Help menu › About This Screen** (iPad: **About this screen**) opens this guide at the part for the screen you are on. On the iPhone and iPad the contents list starts with **About** and the screen's name.
 - **Shift-Command-P** Plan in its own window; **Shift-Command-M** the Map.
-- **Control-Command-Left Arrow** and **Right Arrow** go back and forward between notes.
+- **Command-K** jumps to a screen or a note (since build 393).
+- **Control-Command-Left Arrow** and **Right Arrow** go back and forward between notes, and since build 393 between screens too (Today, Map, Search and so on; not Work).
 - **Escape** is Cancel in any window where you change something; **Command-S** saves.
 
 Every detail is in Settings › Every detail.

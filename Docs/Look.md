@@ -62,7 +62,7 @@ Every part has one colour. It is the same everywhere the part shows: the icon in
 
 | Part | Colour | Day | Night |
 |------|--------|-----|-------|
-| Projects, All actions | green | #2E7D5B | #5FBF92 |
+| Projects, Actions | green | #2E7D5B | #5FBF92 |
 | Areas, Tags | pink | #C2417C | #F07FB2 |
 | Resources, Recent, Templates, Search | blue | #2C6FB5 | #6FAEE8 |
 | Archive, Deleted, Work | grey | #6E6E73 | #9A9AA2 |
@@ -117,7 +117,7 @@ Some parts share one colour on purpose (decided in build 310, finding colours-15
 - Purple: Today, Calendar, Plan (Time Blocks), daily and weekly notes.
 - Blue: Resources, Recent, Templates, Search.
 - Gold: Goals, Map. Aspirations are a deeper gold.
-- Green: Projects, All actions.
+- Green: Projects, Actions.
 - Teal: Weekly review, Done.
 - Pink: Areas, Tags.
 - Leaf green: Inbox, Snippets, Quick capture.
@@ -186,7 +186,7 @@ Since build 291: the part's icon sits in a soft circle of the part's colour, abo
 
 **One way forward on every empty screen (since build 315).** Under the icon and the title there is exactly one of two things, never both and never more:
 
-- **One button**, where you can start something from the empty screen. It is the filled main button in the part's colour (`.filled`), described above. Its words say what it does and end with "…" when it opens a screen: **Make a line wait…** (**Waiting for**), **Capture something…** (**Inbox**), **Capture an action…** (**All actions**), **New goal…** (**Map**), **New aspiration…** (**Aspirations** with **All of them** on), **New template…** (**Templates**), **New…** (any other empty list of notes). **Open today's note** and **Start this day's note** (**Calendar**) have no "…", because they open the note at once.
+- **One button**, where you can start something from the empty screen. It is the filled main button in the part's colour (`.filled`), described above. Its words say what it does and end with "…" when it opens a screen: **Make a line wait…** (**Waiting for**), **Capture something…** (**Inbox**), **Capture an action…** (**Actions**), **New goal…** (**Map**), **New aspiration…** (**Aspirations** with **All of them** on), **New template…** (**Templates**), **New…** (any other empty list of notes). **Open today's note** and **Start this day's note** (**Calendar**) have no "…", because they open the note at once.
 - **One hint line**, where the screen fills by itself and a button would have nothing to do: **Deleted**, **Archive**, **Recent**, **Tags**, **Snippets**. It is the label size (12 points on the Mac, Footnote on the iPhone), soft grey (`.soft`), one line of plain words with no full stop, like "Open any note and it is listed here". It says how something gets there.
 
 A warning page (for example "Still coming from iCloud") shows no hint line. A search with no result ("Nothing matches") and the "Pick a …" panels on the Mac get neither. In code: `EmptyStateView` with `actionTitle` or `hint`; the identifiers are `empty.action` (or the screen's own, like `waiting.empty.start`) and `empty.hint`. A new empty screen must have one of the two.
@@ -238,8 +238,8 @@ One mark, one meaning. Before build 311 the ring, the four squares, the hourglas
 
 | Mark | Means | Before build 311 |
 |------|-------|------------------|
-| Ring | An open task; also the status Active and a choice not picked. "3 open" in the Weekly review. | Also All actions |
-| Ticked list | Actions (iPhone tab), All actions (Mac sidebar) | The ring |
+| Ring | An open task; also the status Active and a choice not picked. "3 open" in the Weekly review. | Also Actions |
+| Ticked list | Actions (iPhone tab), Actions (Mac sidebar) | The ring |
 | Four squares | Areas | Also the Browse tab |
 | Folder | Browse (iPhone tab) | Four squares |
 | Calendar page | Calendar, a date, the weekly note (Create / Open weekly note) | Unchanged |
@@ -285,8 +285,8 @@ Apple's own back arrow, the small arrows at the end of a row, the fold triangles
 
 - On the Mac the note's header, the panels and the text stop at 680 points (`Theme.readingWidth`) and sit centred in the column. On a wide window the rest is calm margin.
 - The sidebar column is at least 180 points wide, normally 200. The list column is 220 to 280 points; the Map list is 420 to 720.
-- **Full width until a note is open (build 314, Mac).** A screen that is only a list (**Today**, **Weekly review**, **All actions**, **Search**, **Done**, **Deleted**, **Recent**, **Tags**, **Projects**, **Areas**, **Resources**, **Archive**, **Work**) fills the whole window width, with no empty "New…" panel beside it. When a note is open the list is a column 300 points wide (his to drag, 220 to 480) and the note sits beside it. **Inbox**, **Calendar**, **Plan**, **Templates**, **Snippets**, **Aspirations** and **Goals** always show their two parts side by side. The note's toolbar has a **Close** button (the hand-drawn cross, spoken name "Close note"); **Go › Close Note** is ⌃⌘↑. Closing the note returns the list to full width.
-- **The sidebar groups (build 314, Mac).** Four groups in this order: **Do** (Inbox, Today, Plan, All actions), **Goals and PARA** (Aspirations, Goals, Projects, Areas, Resources, Archive; the long press that reveals Work is on this heading), **Look back** (Calendar, Weekly review, Map, Recent, Done, Deleted), **Tools** (Templates, Snippets, Tags). Each heading is a button with a small fold arrow; the folded state is remembered between launches. **Tools** starts folded. No **Search** row on the Mac (the iPad keeps it). Go menu: ⌘1 Inbox, ⌘2 Today, ⌘3 Plan, ⌘4 All actions, ⌘5 Aspirations.
+- **Full width until a note is open (build 314, Mac).** A screen that is only a list (**Today**, **Weekly review**, **Actions**, **Search**, **Done**, **Deleted**, **Recent**, **Tags**, **Projects**, **Areas**, **Resources**, **Archive**, **Work**) fills the whole window width, with no empty "New…" panel beside it. When a note is open the list is a column 300 points wide (his to drag, 220 to 480) and the note sits beside it. **Inbox**, **Calendar**, **Plan**, **Templates**, **Snippets**, **Aspirations** and **Goals** always show their two parts side by side. The note's toolbar has a **Close** button (the hand-drawn cross, spoken name "Close note"); **Go › Close Note** is ⌃⌘↑. Closing the note returns the list to full width.
+- **The sidebar groups (build 314, Mac).** Four groups in this order: **Do** (Inbox, Today, Plan, Actions), **Goals and PARA** (Aspirations, Goals, Projects, Areas, Resources, Archive; the long press that reveals Work is on this heading), **Look back** (Calendar, Weekly review, Map, Recent, Done, Deleted), **Tools** (Templates, Snippets, Tags). Each heading is a button with a small fold arrow; the folded state is remembered between launches. **Tools** starts folded. No **Search** row on the Mac (the iPad keeps it). Go menu: ⌘1 Inbox, ⌘2 Today, ⌘3 Plan, ⌘4 Actions, ⌘5 Aspirations.
 - **One search field (build 314, Mac).** The toolbar search field is on every screen and opens Search with the typed words; ⇧⌘F focuses it. The per-list "Search notes" field is gone on the Mac. The iPad keeps its list fields.
 - Window toolbar: the one Search field (build 314: on every screen) and Quick capture. Sync is not there since build 292. Since build 301 it is the clock ring at the foot of the sidebar (before, a pill with a coloured dot and "Synced at 15:05"): `SyncRingMark` (in PhoneRootView.swift, shared with the iPhone's `PhoneSyncButton`) is 22 points wide, with the hand-drawn sync mark in the middle; the ring is full just after a sync and empties over 2 hours; green under 1 hour, yellow after that or while waiting for iCloud, full red when the last sync had conflicts, grey empty before any sync; the mark turns while syncing. The short word beside it uses the sidebar's small text size and is the time ("10:55"), "Yesterday", a date ("2026-11-09"), "Syncing", "iCloud", "Not synced yet" or "N conflicts"; one press syncs, right-click or press and hold has the menu. The iPhone, since build 300, has the same ring on the sync button at the top right of every screen (and since build 301 a soft tap you can feel when a sync ends, a warning buzz after conflicts) (full just after a sync, emptying over two hours, green the first hour then yellow, full red for conflicts, grey empty when never synced) with a small word under it ("10:05", "Yesterday", "9 Nov", "Syncing", "iCloud", "Not yet", "2 conflicts"; REMOVED in build 383: the iPhone ring has no word under it on any tab, and a never-synced ring is orange instead of grey; the accessibility label still carries the words); press syncs, press and hold has the menu. On the Mac a page's own actions live in the window toolbar too, on two pages: **Time Blocks** (the day arrows with Today, + Block, Week, the calendar-blocks button) and the **Calendar**'s right-hand column (+ Block time, the Note / Schedule switch). The page keeps the day's name and summary. The iPhone and the iPad keep these buttons in the page. The **+** New note button stays over the list column. **Start** and **Close the day** stay in Today's date row, and **Show all** stays in the Goals header. They are placed where the owner put them.
 
@@ -324,9 +324,9 @@ Each colour in section 2 has a day shade and a night shade. By day a panel is wh
 
 ## 12. Filters in Search
 
-Since build 302 the filter boxes in Search are the same chips as on All actions (`FilterBox(chip: true)`) on the Mac, the iPad and the iPhone, in rows under the field, and the rows end above the results bar. Before build 302 the Mac used its own checkbox control (`Toggle` with the `.checkbox` style), look 1.0. On the iPhone each group is one row (build 281): the group's name at the left (Tasks, Kind of note, How the note stands, Tags) and its chips in a row that slides sideways. All four groups fit in the pane, which is up to 240 points tall (before 200, with wrapping chips and the last groups hidden). A result's line shows the words of a task, never the "- [ ] " marker.
+Since build 302 the filter boxes in Search are the same chips as on Actions (`FilterBox(chip: true)`) on the Mac, the iPad and the iPhone, in rows under the field, and the rows end above the results bar. Before build 302 the Mac used its own checkbox control (`Toggle` with the `.checkbox` style), look 1.0. On the iPhone each group is one row (build 281): the group's name at the left (Tasks, Kind of note, How the note stands, Tags) and its chips in a row that slides sideways. All four groups fit in the pane, which is up to 240 points tall (before 200, with wrapping chips and the last groups hidden). A result's line shows the words of a task, never the "- [ ] " marker.
 
-The When / Mark / Tags filter on All actions (build 301, `FilterBox(chip: true)`, same on Mac and iPhone) is smaller: the row names are small grey capitals ("WHEN", "MARK", "TAGS"), not large green headings; each choice is a rounded chip, off = soft grey fill, ticked = filled in the screen's colour (green) with white words and a small tick. The box area no longer has a fixed 260-point height: it is only as tall as its boxes. Since build 302 Search uses the same chips: ticked = filled in the group's own colour, group names small grey capitals (`groupName(_:)` in SearchView), 5 points between chips on every device.
+The When / Mark / Tags filter on Actions (build 301, `FilterBox(chip: true)`, same on Mac and iPhone) is smaller: the row names are small grey capitals ("WHEN", "MARK", "TAGS"), not large green headings; each choice is a rounded chip, off = soft grey fill, ticked = filled in the screen's colour (green) with white words and a small tick. The box area no longer has a fixed 260-point height: it is only as tall as its boxes. Since build 302 Search uses the same chips: ticked = filled in the group's own colour, group names small grey capitals (`groupName(_:)` in SearchView), 5 points between chips on every device.
 
 ## 13. Two-state buttons and the Icon… button
 
@@ -433,7 +433,7 @@ Since build 312 (review round 6, "iPhone flow").
 - **The recent line (iPhone).** Under that field: one line of up to 5 capsules, the notes opened last, newest first. It slides sideways. Each capsule has its part's mark and colour and the note's name (a daily note shows its date). With no recent notes the line is not drawn.
 - **The gear (iPhone).** At the top right of Browse; it opens Settings. Its spoken name is "Settings and Help".
 - **Settings on the iPad (since build 323).** A gear (`sidebar.gear`) at the top left of the sidebar, beside the name PARAGON, and a last row named Settings (`sidebar.settings`, the gear mark, 16 points) under Tools and above the version line. Both open Settings. The sync ring still opens it at the sync part.
-- **A switch with names, not two icons.** All actions has one row: the switch "Actions 3 | Waiting for" with the counts inside it, and a button with the word **Filter** (on the Actions half only). On the iPhone the words of the chosen half are in the Actions colour. A second line (the ticked boxes, "2 of 5", **Clear**) is drawn only while a box is ticked.
+- **A switch with names, not two icons.** Actions has one row: the switch "Actions 3 | Waiting for" with the counts inside it, and a button with the word **Filter** (on the Actions half only). On the iPhone the words of the chosen half are in the Actions colour. A second line (the ticked boxes, "2 of 5", **Clear**) is drawn only while a box is ticked.
 - **A part that is done has a tick.** In the Weekly review a part with nothing left has the hand-drawn tick after its heading. A paragraph of explanation that folds away (picking on Today, Close the day) leaves a small hand-drawn info mark, spoken name "What to do here".
 - **The sync words.** "Not synced", "Synced just now", "Synced 5 min ago", "Synced 3 h ago", "Synced 2026-11-09". The ring in the Mac menu bar keeps its short words.
 
@@ -457,7 +457,7 @@ Since build 312 (review round 6, "iPhone flow").
 - **A mark beside words** (an `HStack` lined up on `.firstTextBaseline`) puts its centre on the middle of the capital letters of the first line: `alignmentGuide(.firstTextBaseline) { center + capHeight / 2 }`. `MarkImage` does this by itself, for its text style (`MarkRule.TextStyle.capMiddle`); `.centredOnFirstLine()` (body) and `.centredOnFirstLine(size:)` do it for any other view (`FirstLine`, Look.swift). A row that sets its own guide outside still wins. Used on: the task tick (`TaskRow`), the group heading's chevron and badge (17 pt), the goal badges on Goals, the project dot, the calendar event dot, the start screen's two marks.
 - **Project rows**: the tile column is 30 points wide for an icon and for the dot alike (`ProjectRow`); the dot is centred on the name's line, the 30-point square keeps its top on the name's top. The List view's mark column is 18 points (`SmallProjectMark`), and the "Project" heading is inset 25 points so it starts over the names.
 - **A heading that starts with an emoji** is drawn as the emoji and the words side by side (Core `LeadingEmoji`), so a second line starts under the first word.
-- **`Theme.rowEdge` = 16**: where a list's rows start; the bars above lists (All actions switch, Inbox capture line, Plan tray rows) use it.
+- **`Theme.rowEdge` = 16**: where a list's rows start; the bars above lists (Actions switch, Inbox capture line, Plan tray rows) use it.
 - **The note's "Settings block" fold** is inset `Theme.gutter + Theme.panelPad`, under the card arrows.
 - **Project panel chips**: the status chip uses `Txt.value` like its neighbours, so every chip is one height.
 - **Start screen**: weekday (`Txt.sectionTitle`, white), date (`Txt.value`, monospaced digits, quiet grey), 18 points, then a leading-aligned block of two rows (mark 18 pt white, 10 points, words `Txt.value` quiet grey, 8 points apart), centred as a block. No hint, no version.
@@ -472,3 +472,18 @@ Since build 312 (review round 6, "iPhone flow").
 - **Not now.** A plain text button under the tiles, `Txt.value` soft; keyboard shortcut Escape.
 - **Motion.** Appears with a 0.2 s fade and a scale from 0.96.
 - **Identifiers.** `whatnext.card`, `whatnext.add`, `whatnext.done`, `whatnext.notNow`.
+
+## 22. Navigation and clarity (build 393)
+
+Rules a later builder must keep.
+- **One name per screen.** The list of open tasks is **Actions** everywhere, never "All actions". **Plan** is the day screen; **Time blocks** is only its lane. The group that held Calendar and Weekly review on the iPhone is **Look back**, not "Plan".
+- **A ring means sync only.** The one ring is the sync ring. A One-thing button is the figure 1 alone. A chosen icon sits on a soft filled square in the note's colour, not in a ring.
+- **A dot means a part's colour only.** A project with no icon shows the project flag in its status colour, not a dot.
+- **Orange means "needs a look" only.** Nothing else is orange, not an important mark, not a cancelled count.
+- **Band words and page titles start 16 points in**, on iPhone, iPad and Mac (the band was 20). The **Plan** day header starts 42 points in, where the lanes' words start.
+- **Tiles are equal in size, full colour, never teal.** The 14 tiles of Settings and the 6 tiles of **Goals and PARA** on the iPhone follow this; each has a white mark and its part's colour.
+- **A door on the start screen has a chevron** at its end. A line without a chevron is not a door.
+- **Chips, not dots, on the weekly review strip.** Ten numbered rounded squares; filled in the review colour with a white figure = nothing left; bold figure = where you are.
+- **A path line**: names above the note are buttons in their colour, the note's own name is plain, "›" is faint, at most 4 names.
+- **A faint underline under words on a band** marks a button. **Show** is a second capsule after **Undo**.
+- **Grey keys in the Mac sidebar** are faint grey before the count, white at 65 % on the chosen row, and give way to the name.

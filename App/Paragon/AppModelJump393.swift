@@ -41,10 +41,10 @@ extension AppModel {
     /// One thing was put away: it goes first in the log (at most 50).
     func logPutAway(_ kind: PutAwayEntry.Kind, title: String, notePath: String, noteTitle: String,
                     taskID: String? = nil, originalPath: String? = nil, originalKind: String? = nil,
-                    originalStatus: String? = nil) {
+                    originalStatus: String? = nil, originalSyncOff: Bool? = nil) {
         let entry = PutAwayEntry(when: Date(), kind: kind, title: title, notePath: notePath, noteTitle: noteTitle,
                                  taskID: taskID, originalPath: originalPath, originalKind: originalKind,
-                                 originalStatus: originalStatus)
+                                 originalStatus: originalStatus, originalSyncOff: originalSyncOff)
         putAwayLog = PutAwayRule.remembering(entry, in: putAwayLog)
         PutAwayStore.save(putAwayLog)
     }
@@ -121,7 +121,8 @@ extension AppModel {
               let original = entry.originalPath, !original.isEmpty else { return }
         let kind = entry.originalKind.flatMap(ParaKind.init(rawValue:)) ?? .project
         do {
-            let back = try vault.takeOutOfArchive(note, backTo: original, kind: kind, status: entry.originalStatus)
+            let back = try vault.takeOutOfArchive(note, backTo: original, kind: kind, status: entry.originalStatus,
+                                                  syncWasOff: entry.originalSyncOff ?? false)
             reload()
             flash("\u{201C}\(back.displayTitle)\u{201D} is out of the Archive")
             show(back)

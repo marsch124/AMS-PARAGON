@@ -1,6 +1,48 @@
 # Version history
 
-The version is shown as 1.0 (392) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (393) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 393 · 8 December 2026
+
+**25 picks for finding your way: a jump field, paths under every note, one name for each screen, and clearer marks and menus.**
+
+### Getting there faster
+- **A jump field (Mac and iPad).** Before: you reached a screen or a note through the sidebar or Search. Now: **Command-K** (or **Go › Jump to…**) opens a small panel, **Jump to a screen or a note**. It shows up to 8 rows, each with the part's mark, its name and a grey kind word ("Project", "Goal", "Screen"). The last row searches all your notes. Up and Down arrows move, Return goes, Escape closes. With nothing typed it lists the 5 notes you opened last. The key is also in **All keys**, card **Find**.
+- **A search button (iPhone, iOS 26).** Before: the iPhone had no jump; only **Browse** had **Search notes**. Now: a round search button beside the tab bar, on all 5 tabs, opens the same jump page with the cursor in the field.
+- **Show on the Map.** Before: you found a note's box on the Map by looking. Now: **Show on the Map** is in the iPhone note's **…** menu, in the menu of rows (note list, **Projects**, **Areas**, **Goals**, **Aspirations**) and in **Go** on the Mac and iPad. The Map scrolls the box to the middle and lights it softly for about 2 seconds. Daily notes and Work have no box, so no button.
+- **Back and Forward through screens (Mac and iPad).** Before: **⌃⌘Left Arrow** and **Right Arrow** went back and forward only between notes. Now a change of screen (Today, Map, Search, Weekly review…) counts as a step too. The Work screen never does.
+- **Pinned notes.** Before: no way to keep a note close. Now: **Pin** and **Unpin** (words, no mark) in the note's menu, the note toolbar on the Mac and iPad, and the menu of note rows. Up to 5, A to Z; the sixth says "5 notes are pinned. Unpin one first." They show as a group **Pinned** above **Do** in the sidebar (only when one is pinned), and under the search field in **Browse** on the iPhone. The pin follows to every device. Notes in Work cannot be pinned.
+- **Settings search and tiles.** Before: Settings was one long list. Now: it opens with **Search settings** and 14 equal coloured tiles (15 with **Health** on iPhone and iPad). A press on a tile scrolls to that block. Typing keeps the blocks with every word; none says "No setting with these words."
+- **A task menu in groups.** Before: one long menu of 24 entries. Now: **Focus on this**, then 4 headed groups, **When**, **Who and where**, **What kind** and **Move and change**. Still 24 entries; nothing is lost. The Inbox line menu is unchanged.
+- **Messages with Show.** Before: a message offered only **Undo**. Now a second button, **Show**, takes you to where the thing went, and the message stays 6 seconds. "Put aside for someday." opens **Actions**; "Moved to X" the note; "X deleted." **Deleted**; "Added to…" and "Time block updated" **Plan**; the voice messages Inbox, Resources or **Voice notes**. New: "X archived." (before, no message), with **Show** to the Archive. "X is back", saved templates, tags and sync messages have no **Show**.
+- **Doors on the start screen.** Before: any tap went in. Now: the line with what is due goes to **Today**, the **Inbox** line goes to the **Inbox**; each ends with a small chevron. A tap anywhere else still goes in.
+- **A news line.** After an update, one coral line, **New in build 393 — tap to read**, shows under the two waiting lines and opens **What's new**. It is gone after one press, goes by itself after 3 starts, and never shows on a first install.
+
+### Knowing where you are
+- **A path line under a note's title.** Before: a plain "Serves <goal>" fact. Now: a line like "Healthy body › Kungsleden 2027 › Buy boots". Each name above the note is a button in its colour that opens that note. It goes up through goal, area and the area's parent, at most 4 names, and scrolls sideways when long. A note that serves nothing has no line. The **Serves…** button stays.
+- **Details.** Before: the fold above a note's text read "Settings block hidden". Now it reads **Details**.
+- **Today's band line.** Before: nothing under the date. Now: "3 due today · 2 overdue", each part a button with a faint underline that opens its section and scrolls to it. A part with 0 is left out; not shown while you pick. The band is one row taller. iPhone, iPad and Mac.
+- **A swipe hint (iPhone, iPad).** Before: no hint. Now: under the first task on Today, one faint line, "Swipe right: done · swipe left: tomorrow". It goes once each swipe has been used 3 times on this device.
+- **Grey keys in the Mac sidebar.** Before: no key shown. Now **⌘1** to **⌘7** show faint grey before the count on the 7 rows, white at 65 % on the chosen row; they give way when the name would be cut.
+- **About This Screen.** Before: Help opened the whole guide. Now: Mac **Help › About This Screen**, iPad keyboard **Help › About this screen**, and on the iPhone and iPad a first row **About <screen>** in the contents of **How it works**. Each opens the part for the screen you are on.
+- **Step strip in the Weekly review.** Before: you scrolled through 10 steps. Now: "Step N of 10" and 10 numbered chips on one line (sideways scroll on the iPhone). A press opens that step. A filled chip means nothing is left to do (steps 3, 8, 9 and 10 never fill); the bold figure is where you are.
+- **One left edge.** Before: band words started 20 points in. Now 16, like page titles, on iPhone, iPad and Mac. In **Plan** the day header starts 42 points in (before, 12), where the lanes' words start.
+- **Where did it go?** Before: each way of putting a thing away had its own place and its own way back (Done, Someday, Dropped, Archive, Deleted), and an archived note had no way back at all. Now: a list of the last 20 things put away on this device since this build, newest first, each with a grey line ("Done · today 14:20 · in Car") and **Put back**. A press on a row opens where it is now. Empty: "Nothing put away on this device yet." Each device has its own list (at most 50 remembered); widgets and other devices do not add to it. New: a note can be taken out of the Archive in one press.
+
+### One name, one place
+- **Actions.** Before: **All actions** on the Mac and iPad, **Actions** on the iPhone. Now: **Actions** everywhere, also in the messages ("Find it in Actions under Someday") and **All keys** (⌘4 **Actions**; ⌘3 reads **Plan**, before "Time Blocks"). Kept: the lane **Time blocks** inside **Plan**, "1 time block today" and Settings **Time blocks go to**.
+- **Sidebar groups (Mac, iPad).** Before: 4 groups, **Do**, **Goals and PARA**, **Look back**, **Tools**. Now: 5, **Do**, **Goals and PARA**, **Find** (**Tags**, **Map**, **Recent**; **Search** on the iPad), **Look back** (**Calendar**, **Weekly review**, **Voice notes**, **Done**, **Where did it go?**, **Deleted**) and **Tools** (**Templates**, **Snippets**).
+- **Browse on the iPhone.** Before: groups **Goals and PARA**, **Plan** and others. Now: **Goals and PARA**, **Find** (**Tags**, **Map**), **Look back** (was **Plan**) and **Tools**. **Goals and PARA** is 2 rows of 3 equal coloured tiles with a large white mark, name and count; **Find**, **Look back** and **Tools** stay rows.
+- **Show Work.** Before: the Work row appeared only after a hidden long press. Now: **Settings › Notes folder** has a switch **Show Work**. Off hides only the row; no note is touched; on shows the row without jumping to Work. Work stays apart: its notes stay out of Today, the Map, search and Reminders. The long presses stay. The switch is greyed while no notes folder is open.
+
+### Clearer screens
+- **Signs: one meaning each.** A ring means sync only, a dot a part's colour only, orange needs a look only. Changed to fit: the **One** button on Today and the page **One thing** is the figure 1 alone (before, a ring with a 1); the chosen icon on a note's **Icon…** chip sits on a soft filled square in the note's colour (before, a 1-point ring); a project with no icon shows the project flag in its status colour (before, an 8-point dot); **Tasks cancelled in notes** in the sync report is grey (before, orange); the **!** of an important task in the editor is the part's colour, bold (before, orange).
+- **Left as it is.** The task's own tick circle, and the plain circle for "N open" counts, status **Active**, "not chosen" in pick lists and **Plan** time cards (about 10 screens). The Settings gear keeps its amber **!** badge.
+- **Equal tiles.** The Settings tiles and the **Goals and PARA** tiles are the same size in each set, in full colour.
+- **How it works, Every detail, Words and Look** are updated for all of this.
+
+### Not proven yet
+- Not yet seen on a real iPhone.
 
 ## Build 392 · 7 December 2026
 

@@ -41,6 +41,10 @@ PARAGON uses a few words of its own. Each one is explained here in one or two se
 - **Daily note** — one note for each day. It holds that day's plan, tasks and **Looking back**. PARAGON calls it by its day, like **Thursday 2026-11-12**. Its file is named `20261112.md`.
 - **Weekly note** — one note for each week. PARAGON calls it by its week, like **Week 46 · 2026**. Its file is named `2026-W46.md`.
 - **Settings block** — the lines between the two `---` at the top of a note, such as `type: project` and `tags: [sport]`. The buttons at the top of the note write into it. Since build 312 it is folded on every note. The line **Settings block hidden** above the text opens it, and the line **Settings block** folds it away again.
+- **Pinned** — a group of up to 5 notes you keep close: above **Do** in the Mac and iPad sidebar (only when a note is pinned), and under the search field in **Browse** on the iPhone (since build 393).
+- **Pin** and **Unpin** — words in a note's menu, in the note toolbar on the Mac and iPad, and in the menu of a note row. **Pin** puts the note under **Pinned**; **Unpin** takes it out. The sixth pin says "5 notes are pinned. Unpin one first." Notes in Work cannot be pinned.
+- **Details** — the fold above a note's text that holds its settings (before: "Settings block hidden"). Chevron right = folded, down = open.
+- **Path line** — the line under a note's title, like "Healthy body › Kungsleden 2027 › Buy boots". Each name above the note is a button that opens it; "›" only separates names.
 
 ## How a note stands
 
@@ -66,21 +70,23 @@ PARAGON uses a few words of its own. Each one is explained here in one or two se
 - **Repeat** — a task that comes back after you tick it, like `@repeat(weekly)`.
 - **Subtask** — a task indented under another task.
 - **Undo** — a button in the message at the bottom of the window, for about eight seconds, after two changes that happen in one press: moving every overdue task to today or tomorrow, and deleting a line in the Inbox. It puts back what the press changed, and only that: a task you changed in the meantime is left as it is, and the message says so.
-- **Waiting for** — a task you have handed to somebody else and are waiting on, like "Waiting for Anna: the quote". It has the tag `#waiting`, or it starts with the words **Waiting for**. Make one with **Waiting for…** on a task's menu. The lines are listed by person under **All actions**: choose **Waiting for** in the switch at the top. When lines are waiting, it shows how many, like **Waiting for 2**. A waiting line is never your next action. It is also the name of a snippet.
+- **Waiting for** — a task you have handed to somebody else and are waiting on, like "Waiting for Anna: the quote". It has the tag `#waiting`, or it starts with the words **Waiting for**. Make one with **Waiting for…** on a task's menu. The lines are listed by person under **Actions**: choose **Waiting for** in the switch at the top. When lines are waiting, it shows how many, like **Waiting for 2**. A waiting line is never your next action. It is also the name of a snippet.
 - **Follow-up date** — the day to ask again about a **Waiting for** line. It is the line's ordinary date. A new waiting line gets one a week from today if it had none.
 - **Someone** — the heading in the **Waiting for** list for lines that name nobody, with the words **No name given**. A line names somebody when it reads "Waiting for Anna: …", with a colon after the name.
 - **Follow up next week** — the small button under a line in the **Waiting for** list. It moves the follow-up date one week on, from the later of its date and today.
-- **Someday** — a task you have put aside: you want to keep it, but not now. It is on the task menu (right-click on the Mac, hold on the iPhone and the iPad); on a task already put aside the menu says **Not someday any more**. It writes the tag `#someday` on the task's line, so you can type it too. Putting a task aside takes its date, its time and its next-action mark off; a deadline stays. A task put aside is never a project's next action, and **All actions** leaves it out until you tick **Someday** in the **Mark** row.
+- **Someday** — a task you have put aside: you want to keep it, but not now. It is on the task menu (right-click on the Mac, hold on the iPhone and the iPad); on a task already put aside the menu says **Not someday any more**. It writes the tag `#someday` on the task's line, so you can type it too. Putting a task aside takes its date, its time and its next-action mark off; a deadline stays. A task put aside is never a project's next action, and **Actions** leaves it out until you tick **Someday** in the **Mark** row.
 - **Not waiting any more** — on the task menu of a waiting line. It takes the words, the tag and the `@since` day off, and keeps the date.
 - **@since** — `@since(2026-11-01)` at the end of a waiting line: the day the waiting began. It is how the list can say "waited 5 days". A line without it never says how long.
 - **Small steps** — the subtasks of a task. A pie in the task's circle and "2/4" after the title show how many are done. The pie is not a tick. When you tick the last open step, the task is ticked too, and PARAGON says so. Unticking a step does not untick the task.
-- **Energy** — how much effort a task takes: **Easy**, **Medium** or **Hard**. Set it on the task menu. It writes the tag #easy, #medium or #hard. **All actions** has a row of boxes for it.
+- **Energy** — how much effort a task takes: **Easy**, **Medium** or **Hard**. Set it on the task menu. It writes the tag #easy, #medium or #hard. **Actions** has a row of boxes for it.
 - **Moved N times** — said on a task you have moved to a later day many times (from 5). Its menu offers **Do it now**, **Split it** and **Drop it**. It is kept as `@moved(5)` on the line.
 - **Place reminder** — **Remind me at a place…** on the task menu. Apple Reminders rings when you arrive at, or leave, the place. It is kept as `@place(…)` on the line, and shown with a pin.
 - **Your places** — a row above the search field in **Remind me at a place**. It offers **Home**, **Work** and the places you used on tasks before, the most used first. Press one, then **Save**: no search needed.
 - **Home and Work** — two places you set once in Settings › **Home and Work** (**Set…**, then press the right answer). They come first in **Your places**. They are kept on this device only.
 - **Person** — someone from your Contacts that a task or a note is about. Set it with **Person…**. A task has one; a note can have several. **Tags › People** lists everything about each person. It is kept as `@person(…)` and `people:`.
 - **Tag** — a word with `#` in front, like `#travel`, on a task or in a note's `tags:` line. It groups things across notes. See **Tags** under **Tools**.
+- **Actions** — the name of the screen with every open task (it was **All actions** on the Mac and iPad until build 392). Messages say "Find it in Actions under Someday."
+- **Show** — the second button on a message, after **Undo**: it takes you to where the thing went, such as **Actions**, **Deleted** or the note. The message stays 6 seconds.
 
 ## Planning your day and week
 
@@ -150,7 +156,7 @@ PARAGON uses a few words of its own. Each one is explained here in one or two se
 - **Look back at last week** — step 8 of the **Weekly review**. It shows a whole week from your notes: its goal, the tasks you finished each day, your evening lines from **Close the day**, the time on the focus timer, and the projects that ended. On Monday and Tuesday it shows the week that has just ended. The heading names the week it shows: **last week**, **this week**, or a week number.
 - **How was the week?** — a box in step 8 of the **Weekly review**. You write a line or two about the week, and it is kept in that week's note under **Looking back**. It is not the same as the two questions under **Review** that a weekly note already has.
 - **Map** — a drawing of what serves what: aspirations at the top, then goals, areas and projects.
-- **All actions** — every open task in your notes, with tick boxes to narrow the list. The switch at the top, like **Actions 3 | Waiting for**, changes between your own actions and the lines you are waiting on. The number is how many there are.
+- **Actions** — every open task in your notes, with tick boxes to narrow the list. The switch at the top, like **Actions 3 | Waiting for**, changes between your own actions and the lines you are waiting on. The number is how many there are.
 - **Filter** — the button beside that switch. It shows the tick boxes that narrow the list, and folds them away again. It is there only on the **Actions** half.
 - **Search** — find words, with tick boxes for the kind of note and the state of tasks. On the iPhone it opens from the field **Search notes** at the very top of **Browse**.
 - **Saved search** — a search you kept, shown as a chip on the **Search** screen.
@@ -161,10 +167,16 @@ PARAGON uses a few words of its own. Each one is explained here in one or two se
 - **Loose tasks** — open tasks that nothing else in the week looks at: no date, no deadline, not a **Waiting for** line, not put aside for **Someday**, not a subtask, not the next action of their project, not in the Inbox, and not in a note that is archived, ended or on hold. Step 3 of the **Weekly review** (right after the overdue tasks), **Thin out the loose tasks**, shows 10 at a time, from the notes you left alone longest, with three answers under each: **Today**, **Someday** and **Drop**.
 - **Find in note** — search inside the one note you have open: **⌘F** on the Mac, the **…** menu on the iPhone. **Search** looks through all notes.
 - **Share…** — on an open note: hand a copy of it to another app, **As PDF**, **As plain text** or **The file itself**.
+- **Step strip** — the row of ten numbered chips at the top of the **Weekly review**, with "Step 3 of 10". A filled chip means nothing is left to do in that step; a bold figure is where you are.
+- **Find** — a group in the sidebar with **Tags**, **Map** and **Recent**; on the iPhone **Browse** it holds **Tags** and **Map** (since build 393).
+- **Look back** — a group with **Calendar**, **Weekly review**, **Voice notes**, **Done**, **Where did it go?** and **Deleted**. On the iPhone it is the group in **Browse** that was called **Plan** until build 392.
+- **Jump** — **Command-K** on the Mac and iPad, or the round search button on the iPhone: a field where you type a screen or a note and go there at once.
+- **Where did it go?** — a list of the last 20 things you put away on this device: ticked, put aside for someday, dropped, archived or deleted. **Put back** brings one back.
+- **Put back** — the button on a row of **Where did it go?** and in **Deleted**: it undoes putting away.
 
 ## Voice notes
 
-- **Voice notes** — the row that lists every thought you recorded with **Record a Thought**, newest first. Under **Look back** on the Mac, in **Browse › Plan** on the iPhone.
+- **Voice notes** — the row that lists every thought you recorded with **Record a Thought**, newest first. Under **Look back** on the Mac, in **Browse › Look back** on the iPhone.
 - **Check after filing** — a setting in Settings › Voice (on at start). The thought is filed at once; a card then lets you change the title and switch tasks off, or throw it away. It was called **Check before filing** until build 352.
 - **Live page** — the large dark page inside PARAGON that shows a recording while it runs and, after **Stop**, the title, the summary, the key points and the tasks found. It stays until you press **Done**. iPhone and iPad, since build 366.
 - **Record a Thought on Screen** — the action that opens PARAGON on the live page and starts recording. **Record a Thought** does not open PARAGON.
@@ -201,4 +213,4 @@ PARAGON uses a few words of its own. Each one is explained here in one or two se
 - **Connect again** — beside a list in **Lists kept apart**. It forgets that you keep the list apart. Nothing is joined by the press; the next sync asks you about the list once more.
 - **Outside copy** — the second copy of your notes, kept outside your notes folder: on this device, or in a folder you choose. It holds your notes, pictures and sketches.
 - **Restore from the outside copy…** — a button in **Settings › Second copy, outside your notes folder**. It puts an outside copy of this notes folder back into your notes folder (the newest, unless you choose another in the list), after saving what you have now. Nothing is deleted.
-- **Mine** — the box in the row **WHO** on **All actions** (since build 362): only your tasks, those with your name in **Who does it** or with no name. It shows once **Your name** is set in the **Share** window.
+- **Mine** — the box in the row **WHO** on **Actions** (since build 362): only your tasks, those with your name in **Who does it** or with no name. It shows once **Your name** is set in the **Share** window.
