@@ -77,9 +77,11 @@ struct SettingsSearchSection: View {
                                     .multilineTextAlignment(.center)
                                     .lineLimit(2)
                                     .minimumScaleFactor(0.85)
+                                    // Walk 393: two-line names no longer push the mark up; every tile has the same height.
+                                    .frame(height: 34, alignment: .top)
                             }
                             .foregroundStyle(Color.white)
-                            .frame(maxWidth: .infinity, minHeight: 52)
+                            .frame(maxWidth: .infinity, minHeight: 68, maxHeight: 68)
                             .padding(.horizontal, 3)
                             .background(tile.tint.deep, in: RoundedRectangle(cornerRadius: 8))
                             .contentShape(RoundedRectangle(cornerRadius: 8))
