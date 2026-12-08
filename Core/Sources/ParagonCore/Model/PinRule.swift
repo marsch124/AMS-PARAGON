@@ -16,12 +16,12 @@ public enum PinRule {
         note.frontmatter.bool(key) == true
     }
 
-    /// The pinned notes, A to Z by title, at most `limit` of them (a hand-edited folder could
-    /// hold more; the first five by title are shown).
+    /// The pinned notes, A to Z by title. All of them: the limit only stops a NEW pin. A folder
+    /// edited by hand (or two devices pinning in the same minute) can hold more than five, and
+    /// a pinned note that is not listed could never be unpinned.
     public static func pinned(in notes: [Note]) -> [Note] {
-        let all = notes.filter(isPinned)
+        notes.filter(isPinned)
             .sorted { $0.displayTitle.localizedCaseInsensitiveCompare($1.displayTitle) == .orderedAscending }
-        return Array(all.prefix(limit))
     }
 
     /// Whether one more note may be pinned: fewer than `limit` are pinned now.

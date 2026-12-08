@@ -316,7 +316,7 @@ struct ReviewView: View {
         // Build 393 (pick 18): the step strip, always in reach at the top.
         .coordinateSpace(name: ReviewStepStrip.space)
         .onPreferenceChange(ReviewHeadingTops.self) { tops in
-            let at = ReviewStepStrip.stepAt(tops: tops)
+            let at = ReviewStepStrip.stepAt(tops: tops, before: atStep)
             if at != atStep { atStep = at }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
@@ -1128,12 +1128,19 @@ struct ReviewStepStrip: View {
 
     /// The step he is at: the last numbered step whose heading has reached the top of the list;
     /// the first step while none has.
-    static func stepAt(tops: [String: CGFloat]) -> Int {
-        var at = 1
+    /// The list is lazy: a heading scrolled away is not drawn and has no place. Inside a long
+    /// step, then, no heading is at the top; the step is the one before the first heading that
+    /// can be seen. With no heading on screen at all the step stays as it was.
+    static func stepAt(tops: [String: CGFloat], before: Int = 1) -> Int {
+        var at: Int?
+        var firstSeen: Int?
         for (index, part) in steps.enumerated() {
-            if let top = tops[part], top <= 90 { at = index + 1 }
+            guard let top = tops[part] else { continue }
+            if top <= 90 { at = index + 1 } else if firstSeen == nil { firstSeen = index + 1 }
         }
-        return at
+        if let at { return at }
+        if let firstSeen { return max(1, firstSeen - 1) }
+        return before
     }
 
     let current: Int

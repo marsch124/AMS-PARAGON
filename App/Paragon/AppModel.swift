@@ -205,14 +205,21 @@ final class AppModel: ObservableObject {
     @Published private(set) var newInBuild: Int?
     private static let newVersionKeys = (build: "newVersion.build", starts: "newVersion.starts", pressed: "newVersion.pressed")
 
-    /// One start of the app: counted once, in `init`.
-    private func registerStartForNewVersion() {
+    private var countedStartForNewVersion = false
+
+    /// One start of the app, counted once, when the start screen is really shown: a start in
+    /// the background (Siri, a Shortcut, a widget) shows no start screen and uses up none of the
+    /// three. A device that already has a notes folder kept is not a first install.
+    func registerStartForNewVersion() {
+        guard !countedStartForNewVersion else { return }
+        countedStartForNewVersion = true
         let d = UserDefaults.standard
         let k = Self.newVersionKeys
+        let known = d.object(forKey: "vaultBookmark") != nil || d.object(forKey: "lastVaultBookmark") != nil
         let stored: NewVersionRule.Stored? = d.object(forKey: k.build) == nil ? nil
             : NewVersionRule.Stored(build: d.integer(forKey: k.build), starts: d.integer(forKey: k.starts),
                                     pressed: d.bool(forKey: k.pressed))
-        let result = NewVersionRule.start(stored: stored, running: BuildStamp.number)
+        let result = NewVersionRule.start(stored: stored, running: BuildStamp.number, knownDevice: known)
         d.set(result.stored.build, forKey: k.build)
         d.set(result.stored.starts, forKey: k.starts)
         d.set(result.stored.pressed, forKey: k.pressed)
@@ -534,7 +541,6 @@ final class AppModel: ObservableObject {
 
     init() {
         log("launch build \(BuildStamp.number)")
-        registerStartForNewVersion()
         HelpDesk.shared.screenKey = section?.key
         HelpDesk.shared.screenName = section?.title
         loadCaughtToday()

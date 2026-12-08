@@ -84,6 +84,8 @@ struct StartScreen: View {
                     }
                 }
                 .opacity(opened ? 1 : 0)
+                // Unseen lines take no tap: before the notes are open a tap just goes in.
+                .allowsHitTesting(opened)
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("start.waiting")
                 Spacer(minLength: 0)
@@ -97,6 +99,7 @@ struct StartScreen: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(Rectangle())
         .onTapGesture { model.leaveStartScreen() }
+        .onAppear { model.registerStartForNewVersion() }
         #if os(macOS)
         // Any key, as the hint says. The page takes the keys while it is up.
         .focusable()

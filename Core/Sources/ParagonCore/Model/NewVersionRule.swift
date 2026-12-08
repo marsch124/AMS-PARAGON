@@ -25,8 +25,11 @@ public enum NewVersionRule {
     }
 
     /// One start. Gives what to keep and whether the line shows.
-    public static func start(stored: Stored?, running: Int) -> (stored: Stored, shows: Bool) {
+    /// `knownDevice`: PARAGON has run on this device before (it has a notes folder kept), so
+    /// nothing stored means "updated from a build older than 393", not a first install.
+    public static func start(stored: Stored?, running: Int, knownDevice: Bool = false) -> (stored: Stored, shows: Bool) {
         guard let stored else {
+            if knownDevice { return (Stored(build: running, starts: 1, pressed: false), true) }
             // First install: remember the build, show nothing.
             return (Stored(build: running, starts: 0, pressed: true), false)
         }

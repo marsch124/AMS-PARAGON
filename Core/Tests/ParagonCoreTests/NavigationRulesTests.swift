@@ -5,6 +5,10 @@ import XCTest
 final class NavigationRulesTests: XCTestCase {
     func testNewVersionShowsAfterAnUpdateForThreeStartsOrUntilPressed() {
         let first = NewVersionRule.start(stored: nil, running: 393)
+        // Nothing stored on a device that has run PARAGON before = an update from an older build.
+        let updated = NewVersionRule.start(stored: nil, running: 393, knownDevice: true)
+        XCTAssertTrue(updated.shows)
+        XCTAssertEqual(updated.stored, NewVersionRule.Stored(build: 393, starts: 1, pressed: false))
         XCTAssertFalse(first.shows)
         var kept = first.stored
         XCTAssertFalse(NewVersionRule.start(stored: kept, running: 393).shows)

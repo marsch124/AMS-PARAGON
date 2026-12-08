@@ -42,6 +42,8 @@ extension AppModel {
     func logPutAway(_ kind: PutAwayEntry.Kind, title: String, notePath: String, noteTitle: String,
                     taskID: String? = nil, originalPath: String? = nil, originalKind: String? = nil,
                     originalStatus: String? = nil, originalSyncOff: Bool? = nil) {
+        // Work is kept apart: nothing from a Work note is listed here.
+        if let vault, vault.isWorkPath(notePath) || vault.isWorkPath(originalPath ?? "") { return }
         let entry = PutAwayEntry(when: Date(), kind: kind, title: title, notePath: notePath, noteTitle: noteTitle,
                                  taskID: taskID, originalPath: originalPath, originalKind: originalKind,
                                  originalStatus: originalStatus, originalSyncOff: originalSyncOff)
@@ -58,7 +60,7 @@ extension AppModel {
     /// the state the entry put it in (done, dropped, someday).
     func putAwayTask(for entry: PutAwayEntry) -> TaskRef? {
         guard let note = note(at: entry.notePath) else { return nil }
-        let found = note.tasks.first { task in
+        let matches = note.tasks.filter { task in
             if let id = entry.taskID, task.id != id { return false }
             if entry.taskID == nil, task.title != entry.title,
                !(entry.kind == .someday && task.settingSomeday(false).title == entry.title) { return false }
@@ -69,7 +71,12 @@ extension AppModel {
             case .archived, .deleted: return false
             }
         }
-        return found.map { TaskRef(notePath: note.relativePath, noteTitle: note.displayTitle, task: $0) }
+        // Only when it is certain which line is meant: exactly one line fits. Two lines with the
+        // same words (a task ticked every week) give no Put back rather than the wrong one. A
+        // repeating task has already made its next line, so reopening it would leave two.
+        guard matches.count == 1, let found = matches.first else { return nil }
+        if entry.kind != .someday, found.repeatRule != nil { return nil }
+        return TaskRef(notePath: note.relativePath, noteTitle: note.displayTitle, task: found)
     }
 
     /// The deleted note an entry stands for, while it still waits in Deleted.
@@ -107,7 +114,8 @@ extension AppModel {
             setSomeday(ref, false)
             flash("\u{201C}\(entry.title)\u{201D} is not someday any more")
         case .archived:
-            takeOutOfArchive(entry)
+            // The row stays when the note could not be moved (changed on another device, say).
+            guard takeOutOfArchive(entry) else { return }
         case .deleted:
             guard let deleted = putAwayDeleted(for: entry) else { return }
             putBack(deleted)
@@ -115,10 +123,10 @@ extension AppModel {
         forgetPutAway(entry)
     }
 
-    private func takeOutOfArchive(_ entry: PutAwayEntry) {
+    private func takeOutOfArchive(_ entry: PutAwayEntry) -> Bool {
         flushPendingEdits()
         guard let vault, let note = note(at: entry.notePath), note.kind == .archive,
-              let original = entry.originalPath, !original.isEmpty else { return }
+              let original = entry.originalPath, !original.isEmpty else { return false }
         let kind = entry.originalKind.flatMap(ParaKind.init(rawValue:)) ?? .project
         do {
             let back = try vault.takeOutOfArchive(note, backTo: original, kind: kind, status: entry.originalStatus,
@@ -126,8 +134,10 @@ extension AppModel {
             reload()
             flash("\u{201C}\(back.displayTitle)\u{201D} is out of the Archive")
             show(back)
+            return true
         } catch {
             errorMessage = error.localizedDescription
+            return false
         }
     }
 
