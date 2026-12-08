@@ -646,7 +646,7 @@ enum AppVersion {
 struct BandStyle: ViewModifier {
     let color: Color
     /// The space left and right of the words.
-    var inset: CGFloat = Theme.gutter + 6
+    var inset: CGFloat = Theme.rowEdge
     /// 0 where the band runs edge to edge; a panel's corner where it sits inside a page's gutter.
     var radius: CGFloat = 0
     /// Space above and below the words; Today's one-row band uses less (build 304).
@@ -679,7 +679,7 @@ struct BandStyle: ViewModifier {
 }
 
 extension View {
-    func band(_ color: Color, inset: CGFloat = Theme.gutter + 6, radius: CGFloat = 0,
+    func band(_ color: Color, inset: CGFloat = Theme.rowEdge, radius: CGFloat = 0,
               vertical: CGFloat = 10) -> some View {
         modifier(BandStyle(color: color, inset: inset, radius: radius, vertical: vertical))
     }

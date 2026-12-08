@@ -65,6 +65,8 @@ struct HelpDocument: View {
     var showsTitle = true
     @State private var open: Set<String> = []
     @State private var search = ""
+    /// Build 393 (pick 21): the screen he was on, and a request to open its part of the Guide.
+    @ObservedObject private var desk = HelpDesk.shared
 
     private var document: HelpParts {
         guard let url = Bundle.main.url(forResource: fileName, withExtension: "md"),
@@ -96,9 +98,44 @@ struct HelpDocument: View {
                 })
     }
 
+    /// The Guide part for the screen he was on (How it works only).
+    private var aboutPart: HelpSection? {
+        guard fileName == "Guide", let key = desk.screenKey,
+              let heading = HelpPlace.heading(forKey: key, in: document.sections.map(\.title)) else { return nil }
+        return document.sections.first { $0.title == heading }
+    }
+
+    /// Opens a part of the Guide and scrolls to it, after the page has laid itself out.
+    private func openPart(_ section: HelpSection, _ proxy: ScrollViewProxy) {
+        search = ""
+        open.insert(section.id)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+            withAnimation(Motion.scroll) { proxy.scrollTo(section.id, anchor: .top) }
+        }
+    }
+
+    /// A request from the Help menu: open the part for the screen he was on.
+    private func answerRequest(_ proxy: ScrollViewProxy) {
+        guard fileName == "Guide", desk.request else { return }
+        desk.request = false
+        if let section = aboutPart { openPart(section, proxy) }
+    }
+
     var body: some View {
+        ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
+                #if os(iOS)
+                // The contents list's first row: the part for the screen he was on.
+                if query.isEmpty, let about = aboutPart, let name = desk.screenName {
+                    Button { openPart(about, proxy) } label: {
+                        MarkLabel("About \(name)", "questionmark.circle")
+                            .font(Txt.sectionTitle.weight(.semibold))
+                    }
+                    .accessibilityIdentifier("help.aboutThisScreen")
+                    Divider()
+                }
+                #endif
                 if showsTitle {
                     Text(title ?? document.title)
                         .font(Txt.pageTitle.bold())
@@ -124,6 +161,7 @@ struct HelpDocument: View {
                         Text(section.title)
                             .font(Txt.sectionTitle.weight(.semibold))
                     }
+                    .id(section.id)
                     Divider()
                 }
             }
@@ -149,6 +187,9 @@ struct HelpDocument: View {
             .padding(.horizontal, 20)
             .padding(.vertical, 8)
             .background(.bar)
+        }
+        .onAppear { answerRequest(proxy) }
+        .onChange(of: desk.request) { _, _ in answerRequest(proxy) }
         }
         #if os(iOS)
         // Round 9 (build 316): a small title in the bar. Pushed from Settings the page took
@@ -260,3 +301,43 @@ struct HelpParts {
         self.sections = sections
     }
 }
+
+/// Build 393 (pick 21): what the Help menu needs to know. `AppModel` keeps the screen he is on
+/// here (`screenKey`, the `SidebarSection.key`, and `screenName`, its words); **About this
+/// screen** sets `request`, and How it works opens that screen's part and scrolls to it.
+/// Shared, because the Mac's Help window is its own scene and has no model.
+@MainActor
+final class HelpDesk: ObservableObject {
+    static let shared = HelpDesk()
+    @Published var screenKey: String?
+    @Published var screenName: String?
+    /// True from the menu press until How it works has answered it.
+    @Published var request = false
+    /// iPhone and iPad: How it works as a sheet (the Help menu of a keyboard).
+    @Published var showGuide = false
+
+    /// Help menu › About this screen.
+    func askAboutThisScreen() {
+        request = true
+        #if !os(macOS)
+        showGuide = true
+        #endif
+    }
+}
+
+#if !os(macOS)
+/// On the main window of the iPhone and iPad: the sheet **About this screen** opens.
+struct HelpAboutHost: ViewModifier {
+    @ObservedObject private var desk = HelpDesk.shared
+    func body(content: Content) -> some View {
+        content
+            .sheet(isPresented: $desk.showGuide) {
+                NavigationStack {
+                    HelpDocument(fileName: "Guide", showsTitle: false)
+                        .navigationTitle("How it works")
+                        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { desk.showGuide = false } } }
+                }
+            }
+    }
+}
+#endif

@@ -32,6 +32,8 @@ struct ReviewView: View {
     /// and starts again the next time the review is opened. After it, what he opens and closes
     /// by hand is left alone.
     @State private var visitStarted = false
+    /// The numbered step he is at (1 to 10), for the strip at the top (build 393).
+    @State private var atStep = 1
 
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -60,6 +62,7 @@ struct ReviewView: View {
     var body: some View {
         let report = model.index.review(config: model.config)
         let due = model.dueForReview()
+        ScrollViewReader { proxy in
         List(selection: model.noteSelection) {
             Group {
             // **Never folded**: it is the week in one block, and it holds the one button that
@@ -310,6 +313,31 @@ struct ReviewView: View {
         // For the screen test, which scrolls this list to reach step 7 (build 263).
         .accessibilityIdentifier("review.list")
         .onAppear { startVisit() }
+        // Build 393 (pick 18): the step strip, always in reach at the top.
+        .coordinateSpace(name: ReviewStepStrip.space)
+        .onPreferenceChange(ReviewHeadingTops.self) { tops in
+            let at = ReviewStepStrip.stepAt(tops: tops)
+            if at != atStep { atStep = at }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            ReviewStepStrip(current: atStep,
+                            steps: ReviewStepStrip.steps.map { part in
+                                .init(part: part, finished: ReviewOpening.isTicked(toDo: toDo(part, report, due.count)))
+                            }) { part in
+                goTo(part, proxy)
+            }
+        }
+        }
+    }
+
+    /// A press on a chip of the strip: the step opens when it is folded, and the list scrolls to it.
+    private func goTo(_ part: String, _ proxy: ScrollViewProxy) {
+        atStep = ReviewStepStrip.steps.firstIndex(of: part).map { $0 + 1 } ?? atStep
+        openBinding(part).wrappedValue = true
+        // After the step has opened and laid itself out, or the scroll lands short.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+            withAnimation(Motion.scroll) { proxy.scrollTo(ReviewStepStrip.scrollID(part), anchor: .top) }
+        }
     }
 
     // MARK: What opens by itself (build 312)
@@ -469,6 +497,11 @@ struct ReviewPartHeading: View {
         }
         .accessibilityValue(state)
         .accessibilityIdentifier("review.part.\(part)")
+        .background(GeometryReader { geometry in
+            Color.clear.preference(key: ReviewHeadingTops.self,
+                                   value: [part: geometry.frame(in: .named(ReviewStepStrip.space)).minY])
+        })
+        .id(ReviewStepStrip.scrollID(part))
         #if os(macOS)
         .background(UnpinnedHeadings())
         #endif
@@ -1064,5 +1097,85 @@ struct ReviewDueRow: View {
             LookedAtMenuItem(model: model, note: item.note)
             Button("Open the note") { model.show(section: .review, notePath: item.note.relativePath) }
         }
+    }
+}
+
+/// Where each heading of the review is, measured in the list's own space (build 393).
+struct ReviewHeadingTops: PreferenceKey {
+    static let defaultValue: [String: CGFloat] = [:]
+    static func reduce(value: inout [String: CGFloat], nextValue: () -> [String: CGFloat]) {
+        value.merge(nextValue()) { _, new in new }
+    }
+}
+
+/// **Build 393 (pick 18): the step strip.** One slim line at the top of the Weekly review:
+/// "Step 3 of 10" and one small numbered square for each numbered step. A press on a square
+/// opens that step and scrolls to it. A square is filled in the review's colour with a white
+/// figure when the step has nothing left to do (the tick its heading carries); the others are
+/// soft. The step he is at has a bold figure. Squares, not dots and not rings: those marks
+/// mean other things in this app.
+struct ReviewStepStrip: View {
+    struct Chip: Identifiable {
+        let part: String
+        let finished: Bool
+        var id: String { part }
+    }
+
+    /// The numbered steps, in the order of the review.
+    static let steps = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]
+    static let space = "review.space"
+    static func scrollID(_ part: String) -> String { "review.scroll." + part }
+
+    /// The step he is at: the last numbered step whose heading has reached the top of the list;
+    /// the first step while none has.
+    static func stepAt(tops: [String: CGFloat]) -> Int {
+        var at = 1
+        for (index, part) in steps.enumerated() {
+            if let top = tops[part], top <= 90 { at = index + 1 }
+        }
+        return at
+    }
+
+    let current: Int
+    let steps: [Chip]
+    let go: (String) -> Void
+
+    private var tint: Color { SidebarSection.review.tint }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text("Step \(current) of \(steps.count)")
+                .font(Txt.label.weight(.semibold))
+                .foregroundStyle(tint.ink)
+                .fixedSize()
+                .accessibilityIdentifier("review.strip.words")
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 4) {
+                    ForEach(Array(steps.enumerated()), id: \.element.id) { index, chip in
+                        let isHere = index + 1 == current
+                        Button { go(chip.part) } label: {
+                            Text("\(index + 1)")
+                                .font(isHere ? Txt.label.weight(.bold) : Txt.label)
+                                .monospacedDigit()
+                                .foregroundStyle(chip.finished ? Color.white : Color.primary)
+                                .frame(width: 22, height: 22)
+                                .background(chip.finished ? tint.deep : tint.opacity(isHere ? 0.30 : 0.14),
+                                            in: RoundedRectangle(cornerRadius: 6))
+                                .contentShape(RoundedRectangle(cornerRadius: 6))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Step \(index + 1)" + (chip.finished ? ", nothing left to do" : ""))
+                        .accessibilityIdentifier("review.step.\(index + 1)")
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 5)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.surface)
+        .overlay(alignment: .bottom) { Rectangle().fill(Theme.line).frame(height: 1) }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("review.strip")
     }
 }

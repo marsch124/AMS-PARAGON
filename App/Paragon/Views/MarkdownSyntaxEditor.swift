@@ -476,7 +476,8 @@ enum MarkdownAttributes {
         case .dueDate:
             return [.foregroundColor: tint, .font: PlatformFont.monospacedDigitSystemFont(ofSize: baseSize - 1, weight: .regular)]
         case .priority:
-            return [.foregroundColor: PlatformColor.systemOrange,
+            // Build 393: bold in the part's colour; orange only ever means "needs a look".
+            return [.foregroundColor: tint,
                     .font: PlatformFont.systemFont(ofSize: baseSize, weight: .bold)]
         case .tag:
             return [.foregroundColor: tint]
