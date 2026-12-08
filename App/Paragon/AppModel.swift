@@ -206,16 +206,37 @@ final class AppModel: ObservableObject {
     private static let newVersionKeys = (build: "newVersion.build", starts: "newVersion.starts", pressed: "newVersion.pressed")
 
     private var countedStartForNewVersion = false
+    /// PARAGON had run on this device before this launch: its own settings held something when
+    /// the launch began. Read first thing in `init`, before anything is written. Not a folder
+    /// bookmark: with the notes in PARAGON's own iCloud folder there is none.
+    private var ranHereBefore = false
+
+    /// First thing at launch. A true first install is remembered at once (the build, nothing to
+    /// show), also when this launch never shows the start screen (opened by Siri or a widget):
+    /// otherwise the next launch would take the new user for an updater.
+    private func noteFirstInstallForNewVersion() {
+        let d = UserDefaults.standard
+        let k = Self.newVersionKeys
+        let kept = Bundle.main.bundleIdentifier.flatMap { d.persistentDomain(forName: $0) } ?? [:]
+        // The screen tests wipe the settings at every launch: never an update there.
+        let testing = ProcessInfo.processInfo.arguments.contains("-paragon-test-vault")
+        ranHereBefore = !kept.isEmpty && !testing
+        if d.object(forKey: k.build) == nil, !ranHereBefore, !testing {
+            d.set(BuildStamp.number, forKey: k.build)
+            d.set(0, forKey: k.starts)
+            d.set(true, forKey: k.pressed)
+        }
+    }
 
     /// One start of the app, counted once, when the start screen is really shown: a start in
     /// the background (Siri, a Shortcut, a widget) shows no start screen and uses up none of the
-    /// three. A device that already has a notes folder kept is not a first install.
+    /// three. Nothing stored on a device PARAGON has run on = an update from a build before 393.
     func registerStartForNewVersion() {
         guard !countedStartForNewVersion else { return }
         countedStartForNewVersion = true
         let d = UserDefaults.standard
         let k = Self.newVersionKeys
-        let known = d.object(forKey: "vaultBookmark") != nil || d.object(forKey: "lastVaultBookmark") != nil
+        let known = ranHereBefore
         let stored: NewVersionRule.Stored? = d.object(forKey: k.build) == nil ? nil
             : NewVersionRule.Stored(build: d.integer(forKey: k.build), starts: d.integer(forKey: k.starts),
                                     pressed: d.bool(forKey: k.pressed))
@@ -541,6 +562,7 @@ final class AppModel: ObservableObject {
 
     init() {
         log("launch build \(BuildStamp.number)")
+        noteFirstInstallForNewVersion()
         HelpDesk.shared.screenKey = section?.key
         HelpDesk.shared.screenName = section?.title
         loadCaughtToday()
