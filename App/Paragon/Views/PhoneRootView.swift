@@ -579,10 +579,16 @@ enum PhoneRoute: Hashable {
 struct PhoneBrowseView: View {
     @EnvironmentObject private var model: AppModel
 
+    /// Aspirations first, then the goals with a date: the order of the chain, two rows since
+    /// build 199. Drawn as tiles (build 393).
+    private static let paraParts: [SidebarSection] =
+        [.aspirations, .kind(.goal), .kind(.project), .kind(.area), .kind(.resource), .kind(.archive)]
+
     private let groups: [(String, [SidebarSection])] = [
         // Aspirations first, then the goals with a date: that is the order of the chain, and
         // two rows since build 199.
-        ("Goals and PARA", [.aspirations, .kind(.goal), .kind(.project), .kind(.area), .kind(.resource), .kind(.archive)]),
+        // Build 393 (his pick 15): this group is two rows of three coloured tiles (`paraTiles`),
+        // so one screen holds Browse; the other groups stay rows.
         // Time Blocks and All actions are not here: they are tabs of their own since build
         // 183, and a second door into one room is what build 166 argued against.
         // Round 6 (build 312): Search is the field at the top of this screen and Recent is the
@@ -600,6 +606,9 @@ struct PhoneBrowseView: View {
             // the page itself, not on a card, so they read as the head of the screen.
             Section {
                 searchField
+                if !model.pinnedNotes.isEmpty {
+                    pinnedBlock
+                }
                 if !recent.isEmpty {
                     recentStrip
                     allRecentRow
@@ -609,6 +618,12 @@ struct PhoneBrowseView: View {
             .listRowInsets(EdgeInsets())
             .listRowSeparator(.hidden)
             Group {
+            Section("Goals and PARA") {
+                paraTiles
+                    .listRowInsets(EdgeInsets(top: 4, leading: 12, bottom: 4, trailing: 12))
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
             ForEach(groups, id: \.0) { group in
                 Section(group.0) {
                     ForEach(group.1) { section in
@@ -686,6 +701,82 @@ struct PhoneBrowseView: View {
                 .accessibilityIdentifier("browse.settings")
             }
         }
+    }
+
+    /// Build 393 (his pick 15): the six kinds as 2 rows of 3 equal tiles — the part's mark
+    /// (large, white) and its name on its colour, with its count. A tap does what the row did.
+    private var paraTiles: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+            ForEach(Self.paraParts) { section in
+                paraTile(section)
+            }
+        }
+    }
+
+    private func paraTile(_ section: SidebarSection) -> some View {
+        let count = model.count(for: section)
+        return NavigationLink(value: PhoneRoute.section(section)) {
+            VStack(spacing: 3) {
+                MarkImage(section.markName, size: 26)
+                    .foregroundStyle(Color.white)
+                Text(section.title)
+                    .font(Txt.label.weight(.semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .foregroundStyle(Color.white)
+                Text(count > 0 ? "\(count)" : " ")
+                    .font(Txt.listSecond.monospacedDigit())
+                    .lineLimit(1)
+                    .foregroundStyle(Color.white.opacity(0.8))
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 10)
+            .padding(.horizontal, 4)
+            .background(section.tint.deep, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(count > 0 ? "\(section.title), \(count)" : section.title)
+        .accessibilityIdentifier("browse.\(section.key)")
+    }
+
+    /// Build 393 (his pick 2): the pinned notes, under the search field and above the recent
+    /// strip: the note's small icon tile and its title, one press opens it.
+    private var pinnedBlock: some View {
+        let tint = SidebarSection.kind(.resource).tint
+        return VStack(alignment: .leading, spacing: 4) {
+            Text("Pinned")
+                .font(Txt.label.weight(.semibold))
+                .foregroundStyle(tint)
+                .padding(.horizontal, 4)
+            ForEach(model.pinnedNotes, id: \.relativePath) { note in
+                Button {
+                    model.noteSelection.wrappedValue = note.relativePath
+                } label: {
+                    HStack(spacing: Theme.gap) {
+                        NoteIconTile(note: note, fallbackTint: note.tint, size: 22)
+                            .accessibilityHidden(true)
+                        Text(note.displayTitle)
+                            .font(Txt.list)
+                            .lineLimit(1)
+                            .foregroundStyle(Color.primary)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background { PhoneCardFill(tint: tint) }
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .contextMenu {
+                    Button("Unpin") { model.togglePin(note) }
+                }
+                .accessibilityIdentifier("pinned.row.\(note.displayTitle)")
+            }
+        }
+        .padding(.top, Theme.gap)
     }
 
     /// The notes on the strip: `BrowseRule` says how many.

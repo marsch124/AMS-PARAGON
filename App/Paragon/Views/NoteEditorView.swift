@@ -247,6 +247,10 @@ struct NoteEditorView: View {
                         }
                         .accessibilityIdentifier("note.find")
                         shareMenu
+                        if let note, note.kind != .inbox {
+                            Button(model.isPinned(note) ? "Unpin" : "Pin") { model.togglePin(note) }
+                                .accessibilityIdentifier("note.pin")
+                        }
                         if let note, note.kind == .project { StewardMenuItem(note: note) }
                         if let note, NotebookLink.isOffered(for: note) { notebookMenu(note) }
                         if let note, note.kind != .inbox, note.kind != .daily {
@@ -327,6 +331,12 @@ struct NoteEditorView: View {
                 // Round 8 (build 315): Share… and, on the Mac, Show in Finder.
                 shareMenu
                     .help("Send this note on: as a PDF, as plain text, or the file itself")
+                // Build 393 (his pick 2): Pin / Unpin, a word (there is no pin mark to draw).
+                if let note, note.kind != .inbox {
+                    Button(model.isPinned(note) ? "Unpin" : "Pin") { model.togglePin(note) }
+                        .help(model.isPinned(note) ? "Take this note off the Pinned list" : "Keep this note on the Pinned list, above Do")
+                        .accessibilityIdentifier("note.pin")
+                }
                 // Build 368: a project's event in Finance Steward.
                 if let note, note.kind == .project {
                     Menu {

@@ -49,6 +49,12 @@ public enum SidebarGroups {
         public let rows: [String]
         /// Folded until he opens it: only Tools, a shelf used now and then.
         public let foldedAtFirst: Bool
+
+        public init(name: String, rows: [String], foldedAtFirst: Bool) {
+            self.name = name
+            self.rows = rows
+            self.foldedAtFirst = foldedAtFirst
+        }
     }
 
     public static let all: [Group] = [
@@ -64,6 +70,10 @@ public enum SidebarGroups {
         Group(name: "Tools", rows: ["Templates", "Snippets"], foldedAtFirst: true),
     ]
 
+    /// Build 393 (his pick 2): the group of pinned notes, above Do. Its rows are notes, not
+    /// sections, so it is not in `all`; it folds like the others and is kept by this name.
+    public static let pinnedName = "Pinned"
+
     /// ⌘1 to ⌘5: the first five rows, top to bottom, where he placed them (round 7). Round 8
     /// adds ⌘6 Projects and ⌘7 Weekly review after them and moves none of the five.
     public static var numbered: [String] { Array(all.flatMap(\.rows).prefix(5)) + ["Projects", "Weekly review"] }
@@ -78,6 +88,6 @@ public enum SidebarGroups {
     public static func toggling(_ group: String, in stored: String?) -> String {
         var names = folded(in: stored)
         if names.contains(group) { names.remove(group) } else { names.insert(group) }
-        return all.map(\.name).filter(names.contains).joined(separator: "|")
+        return ([pinnedName] + all.map(\.name)).filter(names.contains).joined(separator: "|")
     }
 }

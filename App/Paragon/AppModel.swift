@@ -50,6 +50,8 @@ enum SidebarSection: Hashable, Identifiable {
     /// (`sidebar.Time Blocks`) stay as they were.
     var key: String {
         if case .timeBlocks = self { return "Time Blocks" }
+        // Build 393 (his pick 12): the screen is called "Actions" everywhere; its key stays.
+        if case .allActions = self { return "All actions" }
         return title
     }
 
@@ -62,7 +64,7 @@ enum SidebarSection: Hashable, Identifiable {
         case .map: return "Map"
         case .timeBlocks: return "Plan"
         case .done: return "Done"
-        case .allActions: return "All actions"
+        case .allActions: return "Actions"
         case .recent: return "Recent"
         case .deleted: return "Deleted"
         case .templates: return "Templates"
@@ -2897,7 +2899,7 @@ final class AppModel: ObservableObject {
         guard var note = note(at: ref.notePath) else { return }
         let task = ref.task.settingSomeday(on)
         guard task != ref.task, note.replace(task: task, previousTitle: ref.task.title) else { return }
-        if saveSettling(note), on { flash("Put aside for someday. Find it in All actions under Someday.") }
+        if saveSettling(note), on { flash("Put aside for someday. Find it in Actions under Someday.") }
     }
 
     /// Build 330: drops one task from a row (the Weekly review's loose tasks): the line stays in
@@ -3429,7 +3431,7 @@ final class AppModel: ObservableObject {
         // Round 350 (pick 44): `#easy`, `#medium` and `#hard` are the effort tags, with a row of
         // boxes in All actions of their own. Renaming one would split a task from its box.
         guard !TaskEnergy.isEnergyTag(old) else {
-            errorMessage = "#\(AppModel.cleanTag(old) ?? old) is one of the three effort tags (easy, medium, hard). Renaming or removing it would break the Energy boxes in All actions."
+            errorMessage = "#\(AppModel.cleanTag(old) ?? old) is one of the three effort tags (easy, medium, hard). Renaming or removing it would break the Energy boxes in Actions."
             return
         }
         let target = new.flatMap(AppModel.cleanTag)
@@ -3501,6 +3503,29 @@ final class AppModel: ObservableObject {
         guard let live = self.note(at: note.relativePath), !isWorkNote(live) else { return }
         guard live.kind.takesIcon else { return }
         let updated = live.settingIcon(icon, colour: colour)
+        guard updated != live else { return }
+        guard save(updated) else { return }
+        reload()
+    }
+
+    /// **Pinned notes** (build 393, his pick 2): `pinned: true` in the note's own settings block,
+    /// decided by `PinRule` in Core. At most five; a sixth is refused with a word, not silently.
+    var pinnedNotes: [Note] { PinRule.pinned(in: notes.filter { !isWorkNote($0) }) }
+
+    func isPinned(_ note: Note) -> Bool {
+        guard let live = self.note(at: note.relativePath) else { return false }
+        return PinRule.isPinned(live)
+    }
+
+    func togglePin(_ note: Note) {
+        flushPendingEdits()
+        guard let live = self.note(at: note.relativePath), !isWorkNote(live) else { return }
+        let makePinned = !PinRule.isPinned(live)
+        if makePinned, !PinRule.canPin(in: notes.filter { !isWorkNote($0) }) {
+            flash("\(PinRule.limit) notes are pinned. Unpin one first.")
+            return
+        }
+        let updated = PinRule.setting(makePinned, on: live)
         guard updated != live else { return }
         guard save(updated) else { return }
         reload()

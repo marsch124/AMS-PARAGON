@@ -626,6 +626,20 @@ struct SidebarView: View {
             // Round 7, his pick A: four short groups in the iPhone's order — Do, Goals and
             // PARA, Look back, Tools — and each folds. His tick moved All actions up to Do,
             // away from Recent and Done (his order of build 153).
+            // Build 393 (his pick 2): the pinned notes, above Do, only when there are some.
+            // Each row is a Button of its own, not a section: the selection of the other rows
+            // is untouched.
+            if !model.pinnedNotes.isEmpty {
+                Section {
+                    if !folded.contains(SidebarGroups.pinnedName) {
+                        ForEach(model.pinnedNotes, id: \.relativePath) { note in
+                            pinnedRow(note)
+                        }
+                    }
+                } header: {
+                    groupHeader(SidebarGroups.Group(name: SidebarGroups.pinnedName, rows: [], foldedAtFirst: false))
+                }
+            }
             ForEach(SidebarGroups.all, id: \.name) { group in
                 Section {
                     // A fold in the header, not a DisclosureGroup: those drew their rows over
@@ -762,6 +776,8 @@ struct SidebarView: View {
         func part(_ key: String) -> Color { SidebarSection.all.first(where: { $0.key == key })?.tint ?? Theme.soft }
         switch name {
         case "Do": return Theme.signature
+        // Build 393: pinned notes are mostly Resources; the group wears the Resources tint.
+        case SidebarGroups.pinnedName: return SidebarSection.kind(.resource).tint
         case "Goals and PARA": return part("Goals")
         case "Find": return part("Tags")
         case "Look back": return part("Weekly review")
@@ -769,12 +785,35 @@ struct SidebarView: View {
         }
     }
 
-    private func row(_ section: SidebarSection, group: String) -> some View {
-        // Build 282: the chosen row is filled in its part's colour, with white words.
-        let chosen = model.section == section
-        let count = model.count(for: section)
-        let panel = groupTint(group)
-        return HStack(spacing: 6) {
+    /// The row's one line. On the Mac, the seven rows with a key (⌘1 to ⌘7) show it in small
+    /// faint grey before the count; `ViewThatFits` drops the key first when the name would be cut
+    /// (build 393, his pick 8). VoiceOver does not read it: the menu already says it.
+    @ViewBuilder
+    private func rowLine(_ section: SidebarSection, chosen: Bool, count: Int) -> some View {
+        #if os(macOS)
+        if let hint = keyHint(for: section) {
+            ViewThatFits(in: .horizontal) {
+                rowContent(section, chosen: chosen, count: count, hint: hint)
+                rowContent(section, chosen: chosen, count: count, hint: nil)
+            }
+        } else {
+            rowContent(section, chosen: chosen, count: count, hint: nil)
+        }
+        #else
+        rowContent(section, chosen: chosen, count: count, hint: nil)
+        #endif
+    }
+
+    #if os(macOS)
+    /// "⌘1" … "⌘7" for the rows `SidebarGroups.numbered` names, in that order.
+    private func keyHint(for section: SidebarSection) -> String? {
+        guard let index = SidebarGroups.numbered.firstIndex(of: section.key) else { return nil }
+        return "\u{2318}\(index + 1)"
+    }
+    #endif
+
+    private func rowContent(_ section: SidebarSection, chosen: Bool, count: Int, hint: String?) -> some View {
+        HStack(spacing: 6) {
             // Build 387: a soft tile of the part's colour behind the icon.
             ZStack {
                 RoundedRectangle(cornerRadius: 6)
@@ -788,6 +827,13 @@ struct SidebarView: View {
                 .foregroundStyle(chosen ? Color.white : Color.primary)
                 .fontWeight(chosen ? .medium : .regular)
             Spacer(minLength: 4)
+            if let hint {
+                Text(hint)
+                    .font(Txt.listSecond)
+                    .lineLimit(1)
+                    .foregroundStyle(chosen ? AnyShapeStyle(Color.white.opacity(0.65)) : AnyShapeStyle(.faint))
+                    .accessibilityHidden(true)
+            }
             // Build 387: the count in a pill of the part's colour (white on the chosen row).
             if count > 0 {
                 Text("\(count)")
@@ -798,6 +844,39 @@ struct SidebarView: View {
                     .background(Capsule().fill(chosen ? Color.white.opacity(0.25) : section.tint.opacity(0.16)))
             }
         }
+    }
+
+    /// Build 393 (his pick 2): one pinned note — its small icon tile and its title. A Button of
+    /// its own, never a tag of the list's selection.
+    private func pinnedRow(_ note: Note) -> some View {
+        let tint = SidebarSection.kind(.resource).tint
+        return Button {
+            model.show(note)
+        } label: {
+            HStack(spacing: 6) {
+                NoteIconTile(note: note, fallbackTint: note.tint, size: 20)
+                    .accessibilityHidden(true)
+                Text(note.displayTitle)
+                    .lineLimit(1)
+                    .foregroundStyle(Color.primary)
+                Spacer(minLength: 4)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .listRowBackground(RoundedRectangle(cornerRadius: 6).fill(tint.opacity(0.07)).padding(.horizontal, 8))
+        .contextMenu {
+            Button("Unpin") { model.togglePin(note) }
+        }
+        .accessibilityIdentifier("pinned.row.\(note.displayTitle)")
+    }
+
+    private func row(_ section: SidebarSection, group: String) -> some View {
+        // Build 282: the chosen row is filled in its part's colour, with white words.
+        let chosen = model.section == section
+        let count = model.count(for: section)
+        let panel = groupTint(group)
+        return rowLine(section, chosen: chosen, count: count)
         .tag(section)
         // Build 310: the fill is the deep day shade by day and by night. At night it was the
         // bright night shade, and the white words on it could not be read (2.2 to 1).
@@ -977,6 +1056,10 @@ struct NoteListView: View {
             }
             if note.kind != .inbox, note.kind != .daily {
                 Button("Rename…") { startRenaming(note) }
+            }
+            if note.kind != .inbox {
+                Button(model.isPinned(note) ? "Unpin" : "Pin") { model.togglePin(note) }
+                    .accessibilityIdentifier("note.pin")
             }
             if note.kind == .area {
                 AreaParentMenu(model: model, note: note)

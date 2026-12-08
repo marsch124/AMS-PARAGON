@@ -26,8 +26,8 @@ public enum AllKeys {
         Card(title: "Go to a section", lines: [
             l("s1", "Inbox", "\u{2318}1"),
             l("s2", "Today", "\u{2318}2"),
-            l("s3", "Time Blocks", "\u{2318}3"),
-            l("s4", "All actions", "\u{2318}4"),
+            l("s3", "Plan", "\u{2318}3"),
+            l("s4", "Actions", "\u{2318}4"),
         ]),
         Card(title: "More places", lines: [
             l("s5", "Aspirations", "\u{2318}5"),
