@@ -490,16 +490,23 @@ struct TodayView: View {
             }
         } else {
             ForEach(refs) { ref in
+                // Build 393 (pick 23): one faint line under the first row, until both swipes are
+                // learnt. Inside the task's own row (seen on screen: as a row of its own it stood
+                // a whole empty row lower).
+                let hinted = ref.id == hintAfter
                 TaskRow(ref: ref, showNote: true) { model.toggle(ref) }
                     .tag(ref.notePath)
-                // Build 393 (pick 23): one faint line under the first row, until both swipes are learnt.
-                if ref.id == hintAfter {
-                    Text(SwipeHintRule.words)
-                        .font(Txt.label)
-                        .foregroundStyle(.faint)
-                        .listRowSeparator(.hidden)
-                        .accessibilityIdentifier("today.swipeHint")
-                }
+                    .padding(.bottom, hinted ? 20 : 0)
+                    .overlay(alignment: .bottomLeading) {
+                        if hinted {
+                            Text(SwipeHintRule.words)
+                                .font(Txt.label)
+                                .foregroundStyle(.faint)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                                .accessibilityIdentifier("today.swipeHint")
+                        }
+                    }
             }
         }
     }

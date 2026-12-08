@@ -5964,7 +5964,9 @@ The shared "All keys" window (AMS-Keys package, fixed-keys form `KeysWindow(grou
 ## Build 393 — 25 navigation and clarity picks (docs only here; Swift type names were not in the facts files, see Work/round-393/)
 - Pick 1 jump field (Mac, iPad): Go › Jump to…, ⌘K, All keys card Find; 8 rows, last row "Search all notes". Not seen: the panel on a real Mac or iPad.
 - Pick 2 pinned notes: `pinned: true` in the settings block; sidebar group Pinned above Do; iPhone Browse Pinned under the search field; max 5; Work cannot be pinned. Not seen: the sidebar group, the iPhone strip.
-- Pick 3 iPhone search button (iOS 26), five tabs, opens the jump page. NOT seen on a real iPhone.
+- Pick 3 iPhone search button: NOT BUILT. `Tab(role: .search)` as a sixth tab made iOS (26.5, 27) fold Browse + Search into a "More" tab — the bar holds five places and the search button counts as one. The five tabs stay; the Jump page is `PhoneRoute.jump`, pushed from Browse's field ("Search or jump to…", id `browse.Search`), and it leaves the path before its target opens. Which tab gives way for a round button is Martin's call (asked 8 Dec).
+- Browse's six tiles are Buttons (`model.openSection`), never NavigationLinks: six links in one List row all fired as one (every tile opened Archive) and drew chevrons.
+- The swipe hint on Today sits inside the first task's row (padding + overlay), not in a row of its own.
 - Pick 4 start screen doors with chevrons (Today line, Inbox line). Not seen on a real iPhone.
 - Pick 5 messages with Show, 6 seconds, new "X archived." message. Not seen: Show on each message, voice messages.
 - Pick 6 Show on the Map (iPhone note menu, row menus, Go menu on Mac/iPad); box lit about 2 s, no ring. Not seen on the Map window.

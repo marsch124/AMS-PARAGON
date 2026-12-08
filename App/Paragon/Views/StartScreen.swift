@@ -112,6 +112,9 @@ struct StartScreen: View {
         .onAppear { hasKeys = true }
         #endif
         .accessibilityElement(children: .contain)
+        // The lines are buttons of their own since build 393, so the page no longer reads its
+        // children as one label; it says its name itself.
+        .accessibilityLabel("PARAGON")
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("start.screen")
     }

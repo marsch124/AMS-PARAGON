@@ -25,8 +25,8 @@ struct PhoneRootView: View {
 
     enum Tab: Int, Hashable, CaseIterable, Identifiable {
         case today, plan, actions, inbox, browse
-        /// Build 393 (his pick 3): Apple's own search button, the round one beside the tab bar.
-        /// It is no screen of its own: it opens the Jump field as a page. Never in `regular`.
+        /// Apple's own search button, the round one beside the tab bar: the Jump field as a page.
+        /// **Not in the bar** (build 393: a sixth place folds Browse into "More"). Never in `regular`.
         case search
 
         var id: Int { rawValue }
@@ -101,10 +101,9 @@ struct PhoneRootView: View {
         }
     }
 
-    /// The tab bar. **Build 393 (his pick 3):** from iOS 26 the form with `Tab { }`, so Apple's own
-    /// search tab can stand beside the bar as its own round button; older systems keep the
-    /// `.tabItem` form they always had, with no search button. (`SwiftUI.Tab`, because this view
-    /// has a `Tab` of its own.)
+    /// The tab bar: five tabs. From iOS 26 the form with `Tab { }`, older systems the `.tabItem`
+    /// form they always had. (`SwiftUI.Tab`, because this view has a `Tab` of its own.) The Jump
+    /// page (build 393) opens from the field at the top of Browse (`PhoneRoute.jump`).
     @ViewBuilder
     private var tabs: some View {
         if #available(iOS 26.0, *) {
@@ -120,7 +119,9 @@ struct PhoneRootView: View {
                     .badge(model.count(for: .inbox))
                 SwiftUI.Tab(value: Tab.browse) { tabBody(.browse) } label: { tabLabel(.browse) }
                     .badge(0)
-                SwiftUI.Tab(value: Tab.search, role: .search) { tabBody(.search) } label: { tabLabel(.search) }
+                // No search-role tab here. Seen on screen (iOS 26.5 and 27): the iPhone's bar holds
+                // five places, the search button counts as one, and a sixth folds Browse and
+                // Search into a "More" tab. Which tab gives way for the round button is his call.
             }
         } else {
             TabView(selection: $tab) {
@@ -445,6 +446,12 @@ struct PhoneStack<Content: View>: View {
                     case .planWeek:
                         // Build 312: the Calendar's own week screen, pushed inside Plan.
                         PlanWeekScreen()
+                    case .jump:
+                        // Build 393: the Jump page steps aside before its target opens, so Back
+                        // from the note or screen it chose lands on Browse, not on an empty field.
+                        PhoneJumpPage(willOpen: { _ in path.removeAll { $0 == .jump } })
+                            .navigationTitle("Jump")
+                            .navigationBarTitleDisplayMode(.inline)
                     }
                 }
         }
@@ -635,6 +642,8 @@ enum PhoneRoute: Hashable {
     case settings
     /// The week, inside the Plan tab (build 312).
     case planWeek
+    /// The Jump page, pushed from the field at the top of Browse (build 393).
+    case jump
 }
 
 /// The Browse tab: every section as a row, plus Settings.
@@ -777,7 +786,9 @@ struct PhoneBrowseView: View {
 
     private func paraTile(_ section: SidebarSection) -> some View {
         let count = model.count(for: section)
-        return NavigationLink(value: PhoneRoute.section(section)) {
+        // Buttons, not links (seen on screen, build 393): six links in ONE list row all fired as
+        // one — every tile opened Archive — and the list drew a chevron after each.
+        return Button { model.openSection(section) } label: {
             VStack(spacing: 3) {
                 MarkImage(section.markName, size: 26)
                     .foregroundStyle(Color.white)
@@ -869,14 +880,12 @@ struct PhoneBrowseView: View {
     /// ones Search has always had and there is no second search to keep in step. It carries
     /// the name the Search row had, so the screen tests still find their way.
     private var searchField: some View {
-        Button {
-            // The same way the Week button on Plan opens its screen (build 225): the request
-            // pushes Search onto this tab's stack.
-            model.openSection(.search)
-        } label: {
+        // Build 393 (his pick 1): the field opens the Jump page — a screen or a note by name,
+        // and its last row, "Search all notes", leads into the Search screen it opened before.
+        NavigationLink(value: PhoneRoute.jump) {
             HStack(spacing: Theme.gap) {
                 MarkImage(SidebarSection.search.markName)
-                Text("Search notes")
+                Text("Search or jump to…")
                 Spacer(minLength: 0)
             }
             .foregroundStyle(.soft)
@@ -886,7 +895,9 @@ struct PhoneBrowseView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Search notes")
+        // It is drawn as a field; the list's own arrow beside it made it narrower (seen on screen).
+        .navigationLinkIndicatorVisibility(.hidden)
+        .accessibilityLabel("Search or jump to")
         .accessibilityIdentifier("browse.\(SidebarSection.search.key)")
     }
 

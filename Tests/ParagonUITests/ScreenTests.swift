@@ -2913,7 +2913,8 @@ final class ScreenTests: XCTestCase {
         case .goals: return ["tab.browse", "browse.Goals"]
         case .areas: return ["tab.browse", "browse.Areas"]
         case .aspirations: return ["tab.browse", "browse.Aspirations"]
-        case .search: return ["tab.browse", "browse.Search"]
+        // Build 393: the field opens the Jump page; its last row opens Search.
+        case .search: return ["tab.browse", "browse.Search", "jump.searchAll"]
         case .tags: return ["tab.browse", "browse.Tags"]
         case .voiceNotes: return ["tab.browse", "browse.Voice notes"]
         }
