@@ -25,8 +25,14 @@ struct PhoneRootView: View {
 
     enum Tab: Int, Hashable, CaseIterable, Identifiable {
         case today, plan, actions, inbox, browse
+        /// Build 393 (his pick 3): Apple's own search button, the round one beside the tab bar.
+        /// It is no screen of its own: it opens the Jump field as a page. Never in `regular`.
+        case search
 
         var id: Int { rawValue }
+
+        /// The five tabs of the bar, in order; `search` stands beside the bar.
+        static let regular: [Tab] = [.today, .plan, .actions, .inbox, .browse]
 
         /// Also what the screen tests press (`app.tabBars.buttons[title]`): the system's tab bar
         /// carries no identifier of our own, so these words are the one place a test has to
@@ -38,6 +44,7 @@ struct PhoneRootView: View {
             case .actions: return "Actions"
             case .inbox: return "Inbox"
             case .browse: return "Browse"
+            case .search: return "Search"
             }
         }
 
@@ -48,6 +55,7 @@ struct PhoneRootView: View {
             case .actions: return SidebarSection.allActions.markName
             case .inbox: return "tray"
             case .browse: return "folder"
+            case .search: return SidebarSection.search.markName
             }
         }
 
@@ -60,31 +68,13 @@ struct PhoneRootView: View {
             case .plan: return .timeBlocks
             case .actions: return .allActions
             case .inbox: return .inbox
-            case .browse: return nil
+            case .browse, .search: return nil
             }
         }
     }
 
     var body: some View {
-        TabView(selection: $tab) {
-            ForEach(Tab.allCases) { item in
-                page(for: item)
-                    // 1.0: colour with meaning — the bar items and buttons of a tab wear the
-                    // tab's colour, not the system blue.
-                    // Build 310: Browse and anything with no part of its own wear the app's
-                    // own purple, never Apple's blue.
-                    .tint((item.section?.tint ?? Theme.fallbackTint).ink)
-                    // The focus timer's bar, above the tabs on every page (build 256). Nothing
-                    // while no timer runs.
-                    .safeAreaInset(edge: .bottom, spacing: 0) {
-                        FocusBar()
-                    }
-                    .tabItem { Label { Text(item.title) } icon: { Marks.image(item.symbol) } }
-                    // Zero draws no badge, so only the Inbox ever shows a number.
-                    .badge(item == .inbox ? model.count(for: .inbox) : 0)
-                    .tag(item)
-            }
-        }
+        tabs
         // Build 310: the chosen tab wears its part's colour (it was Apple's blue on every tab).
         .tint((tab.section?.tint ?? Theme.fallbackTint).ink)
         .modifier(TabBarSlidesAway())
@@ -109,6 +99,60 @@ struct PhoneRootView: View {
             let wanted = Tab.allCases.first { $0.section == request.section } ?? .browse
             if tab != wanted { tab = wanted }
         }
+    }
+
+    /// The tab bar. **Build 393 (his pick 3):** from iOS 26 the form with `Tab { }`, so Apple's own
+    /// search tab can stand beside the bar as its own round button; older systems keep the
+    /// `.tabItem` form they always had, with no search button. (`SwiftUI.Tab`, because this view
+    /// has a `Tab` of its own.)
+    @ViewBuilder
+    private var tabs: some View {
+        if #available(iOS 26.0, *) {
+            TabView(selection: $tab) {
+                SwiftUI.Tab(value: Tab.today) { tabBody(.today) } label: { tabLabel(.today) }
+                    .badge(0)
+                SwiftUI.Tab(value: Tab.plan) { tabBody(.plan) } label: { tabLabel(.plan) }
+                    .badge(0)
+                SwiftUI.Tab(value: Tab.actions) { tabBody(.actions) } label: { tabLabel(.actions) }
+                    .badge(0)
+                // Zero draws no badge, so only the Inbox ever shows a number.
+                SwiftUI.Tab(value: Tab.inbox) { tabBody(.inbox) } label: { tabLabel(.inbox) }
+                    .badge(model.count(for: .inbox))
+                SwiftUI.Tab(value: Tab.browse) { tabBody(.browse) } label: { tabLabel(.browse) }
+                    .badge(0)
+                SwiftUI.Tab(value: Tab.search, role: .search) { tabBody(.search) } label: { tabLabel(.search) }
+            }
+        } else {
+            TabView(selection: $tab) {
+                ForEach(Tab.regular) { item in
+                    tabBody(item)
+                        .tabItem { tabLabel(item) }
+                        // Zero draws no badge, so only the Inbox ever shows a number.
+                        .badge(item == .inbox ? model.count(for: .inbox) : 0)
+                        .tag(item)
+                }
+            }
+        }
+    }
+
+    private func tabLabel(_ item: Tab) -> some View {
+        Label { Text(item.title) } icon: { Marks.image(item.symbol) }
+    }
+
+    /// One tab's page with what every tab has: its colour, and the focus timer's bar above the tabs.
+    @ViewBuilder
+    private func tabBody(_ item: Tab) -> some View {
+        page(for: item)
+            // 1.0: colour with meaning — the bar items and buttons of a tab wear the
+            // tab's colour, not the system blue.
+            // Build 310: Browse and anything with no part of its own wear the app's
+            // own purple, never Apple's blue.
+            .tint((item == .search ? SidebarSection.search.tint : (item.section?.tint ?? Theme.fallbackTint)).ink)
+            // The focus timer's bar, above the tabs on every page (build 256). Nothing
+            // while no timer runs.
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                FocusBar()
+            }
     }
 
     /// Build 310: the number on the Inbox tab is white on the Inbox's own colour. Apple's red
@@ -197,7 +241,25 @@ struct PhoneRootView: View {
             PhoneStack(section: item.section, isActive: tab == item) {
                 PhoneBrowseView()
             }
+        case .search:
+            // Build 393 (pick 3): the Jump field as a whole page, the cursor already in it. A note
+            // is shown by the Browse tab, whose stack can push it; a screen is chosen by the
+            // section request, as everywhere else.
+            PhoneJumpPage(willOpen: { target in
+                if let target, !target.isScreen { tab = .browse }
+            })
         }
+    }
+}
+
+/// The page behind the search button of the tab bar (build 393, his pick 3).
+struct PhoneJumpPage: View {
+    var willOpen: (JumpRule.Target?) -> Void
+
+    var body: some View {
+        JumpField(style: .page, willOpen: willOpen)
+            .frame(maxHeight: .infinity, alignment: .top)
+            .phonePage()
     }
 }
 

@@ -70,6 +70,12 @@ struct ParagonApp: App {
             // Its own menu, so the shortcuts work wherever the focus happens to be — the
             // toolbar buttons only exist while a note is open.
             CommandMenu("Go") {
+                // Build 393 (pick 1): one small field that goes to a screen or a note by name.
+                // ⌘K: not in any menu of the app, not macOS's, and on a Swedish keyboard too.
+                Button("Jump to\u{2026}") { model.toggleJump() }
+                    .keyboardShortcut("k", modifiers: [.command])
+                    .disabled(model.vault == nil)
+                Divider()
                 #if os(macOS)
                 // The planner is the Time Blocks section itself since build 150. This is the
                 // extra he asked to keep: the same three parts in a window of their own, which
@@ -99,6 +105,11 @@ struct ParagonApp: App {
                     .keyboardShortcut(.upArrow, modifiers: [.command, .control])
                     .disabled(!WindowColumns.canCloseNote(section: model.section?.key, noteOpen: model.selectedNotePath != nil))
                 #endif
+                // Build 393 (pick 6): the note open now, shown on the Map (no key of its own).
+                Button("Show on the Map") {
+                    if let note = model.note(at: model.selectedNotePath) { model.showOnMap(note) }
+                }
+                .disabled(model.note(at: model.selectedNotePath).map { !model.hasMapBox($0) } ?? true)
                 Button("Back") { model.goBack() }
                     .keyboardShortcut(.leftArrow, modifiers: [.command, .control])
                     .disabled(!model.canGoBack)

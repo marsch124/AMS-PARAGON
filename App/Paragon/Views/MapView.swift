@@ -15,6 +15,10 @@ struct MapView: View {
     /// While on, dragging a box moves it instead of linking it.
     @State private var arranging = false
     @State private var confirmResetAll = false
+    /// Build 393 (pick 6): **Show on the Map** scrolls here and lights a box for a moment.
+    @State private var focusMarker: FocusMarker?
+    @State private var glowID: String?
+    @State private var focusHandled = 0
     /// Boxes marked while arranging, so several can be moved with one drag.
     @State private var marked: Set<String> = []
     #if !os(macOS)
@@ -50,9 +54,11 @@ struct MapView: View {
                 // scroll view that goes both ways centres small content, which left an empty
                 // band of about 90 points above the Map on the Mac.
                 GeometryReader { page in
+                ScrollViewReader { reader in
                 ScrollView([.horizontal, .vertical]) {
                     MapCanvas(layout: layout, lit: lit, selectedID: selectedID,
                               select: { node in select(node) },
+                              glowID: glowID,
                               onDrop: { transfer, node in link(transfer, onto: node) },
                               arranging: arranging,
                               marked: $marked,
@@ -63,6 +69,20 @@ struct MapView: View {
                                   for node in nodes { park(node, at: nil) }
                               })
                     .frame(width: layout.size.width, height: layout.size.height)
+                    // Build 393 (pick 6): a 1-point mark at the middle of the box to show, which
+                    // the scroll view can be told to bring to the middle of the page.
+                    .overlay(alignment: .topLeading) {
+                        if let focusMarker {
+                            HStack(spacing: 0) {
+                                Color.clear.frame(width: focusMarker.point.x)
+                                VStack(spacing: 0) {
+                                    Color.clear.frame(height: focusMarker.point.y)
+                                    Color.clear.frame(width: 1, height: 1).id("map.focus")
+                                }
+                            }
+                            .allowsHitTesting(false)
+                        }
+                    }
                     .padding(28)
                     // Build 328: the page's height is a minimum on the Mac only. On the iPhone it
                     // sent the main thread into a loop of its own (the Map froze, build 316).
@@ -72,12 +92,23 @@ struct MapView: View {
                     .frame(minWidth: page.size.width, minHeight: 0, alignment: .top)
                     #endif
                 }
+                .onChange(of: focusMarker) { _, marker in
+                    guard marker != nil else { return }
+                    // A turn later, once the mark has been drawn where it belongs.
+                    DispatchQueue.main.async { reader.scrollTo("map.focus", anchor: .center) }
+                }
                 .onAppear {
-                    guard phoneLook, !fitted, page.size.width > 0 else { return }
-                    fitted = true
-                    let whole = MapLayout(map: map, zoom: 1, pinned: model.pinnedMapPositions).size.width
-                    let room = page.size.width - 56
-                    zoom = Self.zoomSteps.last { $0 <= 1 && whole * $0 <= room } ?? Self.zoomSteps[0]
+                    var shown = zoom
+                    if phoneLook, !fitted, page.size.width > 0 {
+                        fitted = true
+                        let whole = MapLayout(map: map, zoom: 1, pinned: model.pinnedMapPositions).size.width
+                        let room = page.size.width - 56
+                        shown = Self.zoomSteps.last { $0 <= 1 && whole * $0 <= room } ?? Self.zoomSteps[0]
+                        zoom = shown
+                    }
+                    showAsked(page: page.size, zoom: shown)
+                }
+                .onChange(of: model.mapFocus) { _, _ in showAsked(page: page.size, zoom: zoom) }
                 }
                 }
                 Divider()
@@ -136,6 +167,31 @@ struct MapView: View {
             // Follow a note chosen elsewhere; a task chip keeps its own selection.
             guard let path, map.node(path) != nil, selectedID.flatMap(map.node)?.notePath != path else { return }
             selectedID = path
+        }
+    }
+
+    /// **Show on the Map** (build 393, pick 6): the note asked for is brought to the middle of
+    /// the page and its box is lit by a soft fill in its colour for about two seconds — a fill,
+    /// never a ring (a ring means sync in this app). A request is answered once, and only while
+    /// it is fresh, so opening the Map later on its own shows nothing lit.
+    private struct FocusMarker: Equatable {
+        let point: CGPoint
+        let count: Int
+    }
+
+    private func showAsked(page: CGSize, zoom shown: CGFloat) {
+        guard let focus = model.mapFocus, focus.count != focusHandled,
+              Date().timeIntervalSince(focus.at) < 8 else { return }
+        focusHandled = focus.count
+        let layout = MapLayout(map: map, zoom: shown, pinned: model.pinnedMapPositions)
+        guard let item = layout.items.first(where: { $0.id == focus.path }) else { return }
+        focusMarker = FocusMarker(point: CGPoint(x: item.frame.midX, y: item.frame.midY), count: focus.count)
+        glowID = focus.path
+        let path = focus.path
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(2))
+            guard glowID == path else { return }
+            withAnimation(Motion.fade) { glowID = nil }
         }
     }
 
@@ -378,6 +434,8 @@ struct MapCanvas: View {
     let lit: Set<String>?
     let selectedID: String?
     let select: (MapNode) -> Void
+    /// Build 393: the box lit for a moment by **Show on the Map**.
+    var glowID: String? = nil
     /// Dropping one box on another links them. Nil while the map is only being drawn.
     var onDrop: ((TaskTransfer, MapNode) -> Bool)? = nil
     /// While arranging, a drag moves the box instead of linking it.
@@ -490,6 +548,7 @@ struct MapCanvas: View {
                            dimmed: lit.map { !$0.contains(item.id) } ?? false,
                            selected: arranging ? marked.wrappedValue.contains(item.id) : item.id == selectedID,
                            targeted: targetedID == item.id,
+                           glowing: glowID == item.id,
                            arranging: arranging,
                            shift: movingIDs.contains(item.id) ? liveShift : .zero,
                            markedCount: marked.wrappedValue.count,
@@ -530,6 +589,7 @@ struct MapNodeBox: View {
     let dimmed: Bool
     let selected: Bool
     let targeted: Bool
+    var glowing = false
     let arranging: Bool
     /// How far the box has been dragged so far. Held by the canvas, because a whole group
     /// of boxes moves with one drag and they all need the same number.
@@ -552,7 +612,8 @@ struct MapNodeBox: View {
     /// takes its parent's whole size, so every box's touch area covered the entire map and
     /// the topmost one swallowed every click (build 85).
     private func placed(_ extra: CGSize) -> some View {
-        MapNodeView(node: item.node, zoom: zoom, dimmed: dimmed, selected: selected, targeted: targeted)
+        MapNodeView(node: item.node, zoom: zoom, dimmed: dimmed, selected: selected, targeted: targeted,
+                    glowing: glowing)
             .frame(width: item.frame.width, height: item.frame.height)
             .offset(x: item.frame.minX + extra.width, y: item.frame.minY + extra.height)
     }
@@ -646,6 +707,8 @@ struct MapNodeView: View {
     let selected: Bool
     /// Something is being dragged over this box and it would take it.
     var targeted = false
+    /// Build 393: **Show on the Map** lights this box with a soft fill (never a ring).
+    var glowing = false
 
     var body: some View {
         Group {
@@ -670,7 +733,13 @@ struct MapNodeView: View {
                 // Round 352: the box's own colour, not the Mac's accent colour.
                 .strokeBorder(node.tint, lineWidth: targeted ? 2.5 : 0)
         }
+        .overlay {
+            RoundedRectangle(cornerRadius: 8 * zoom)
+                .fill(node.tint.opacity(glowing ? 0.32 : 0))
+                .allowsHitTesting(false)
+        }
         .help(node.title)
+        .animation(Motion.fade, value: glowing)
         .animation(Motion.press, value: dimmed)
         .animation(Motion.press, value: targeted)
     }

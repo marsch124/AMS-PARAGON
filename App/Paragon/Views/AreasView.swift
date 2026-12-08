@@ -227,6 +227,7 @@ struct AreaProjectRow: View {
         // Named by its path for the screen tests (build 191).
         .accessibilityIdentifier("area.project.\(line.id)")
         .contextMenu {
+            ShowOnMapButton(note: line.note)
             NoteGoalMenu(model: model, note: line.note)
             ProjectAreaMenu(model: model, note: line.note)
             Divider()

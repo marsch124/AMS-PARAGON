@@ -247,6 +247,8 @@ struct NoteEditorView: View {
                         }
                         .accessibilityIdentifier("note.find")
                         shareMenu
+                        // Build 393 (pick 6): open the Map with this note's box in the middle.
+                        if let note { ShowOnMapButton(note: note, withMark: true) }
                         if let note, note.kind == .project { StewardMenuItem(note: note) }
                         if let note, NotebookLink.isOffered(for: note) { notebookMenu(note) }
                         if let note, note.kind != .inbox, note.kind != .daily {

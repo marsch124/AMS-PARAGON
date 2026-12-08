@@ -161,6 +161,11 @@ struct ContentView: View {
                 VoiceCheckView()
                     .environmentObject(model)
                     .environment(\.focusBarShown, false)
+            case .jump:
+                // Build 393 (pick 1): Go › Jump to… (⌘K).
+                JumpField(style: .panel, close: { model.activeSheet = nil })
+                    .environmentObject(model)
+                    .environment(\.focusBarShown, false)
             case .settings:
                 NavigationStack {
                     SettingsView()
@@ -304,6 +309,8 @@ struct ContentView: View {
             // An `OpenWindowAction` acts on the app's scenes, so it still works after this window
             // has gone.
             model.openMainWindow = { [openWindow] in openWindow(id: ParagonApp.mainWindowID) }
+            // Build 393 (pick 6): Show on the Map opens the Map's own window.
+            model.openMapWindow = { [openWindow] in openWindow(id: ParagonApp.mapWindowID) }
             #endif
             #if DEBUG
             // Lets a test open a note without hands: the phone layouts can only be checked
@@ -970,6 +977,7 @@ struct NoteListView: View {
         .accessibilityIdentifier("note.\(note.relativePath)")
         .acceptsTaskDrop { ref in model.moveTask(ref, to: note.relativePath) }
         .contextMenu {
+            ShowOnMapButton(note: note)
             if note.kind == .area || note.kind == .goal {
                 // Build 270: the same press as the button at the top of the note. Goals are
                 // here for a search in Aspirations or Goals, which draws this list.
