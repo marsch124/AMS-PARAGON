@@ -17,6 +17,7 @@
 		2DE65A6140F1B8674A911988 /* AMSIcons in Frameworks */ = {isa = PBXBuildFile; productRef = B6C6B82F7E49A3CAFD602C03 /* AMSIcons */; };
 		3752069BA243D43F74CAC588 /* ParagonCore in Frameworks */ = {isa = PBXBuildFile; productRef = B5861B3AD6F50041A1F8A8B9 /* ParagonCore */; };
 		3BA6401900B83781207CA428 /* AMSKeys in Frameworks */ = {isa = PBXBuildFile; productRef = 6A8DC64FA4ACFBC0EAD7D04D /* AMSKeys */; };
+		54032B548D52C1F54AA276AB /* GuidePictures395.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC4E540A2A3A6CD73C19EAC8 /* GuidePictures395.swift */; };
 		6233D783A305C9F2E8B00184 /* guide-jump-night.png in Resources */ = {isa = PBXBuildFile; fileRef = C67B6C85C915EA73D2627A59 /* guide-jump-night.png */; };
 		627482B9308CA63E70129D95 /* VersionHistory.md in Resources */ = {isa = PBXBuildFile; fileRef = E6919AFBC2371667D46DD399 /* VersionHistory.md */; };
 		71CEC18001CF8A02059B9DED /* ParagonCore in Frameworks */ = {isa = PBXBuildFile; productRef = 972619FBA5280A0A9364E4D7 /* ParagonCore */; };
@@ -98,6 +99,7 @@
 		C67B6C85C915EA73D2627A59 /* guide-jump-night.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "guide-jump-night.png"; sourceTree = "<group>"; };
 		C74E0E4FD330D93AADA9E12C /* guide-review-strip-night.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "guide-review-strip-night.png"; sourceTree = "<group>"; };
 		CAA0F9D770F7DCF041C2250B /* guide-show-on-map-night.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "guide-show-on-map-night.png"; sourceTree = "<group>"; };
+		CC4E540A2A3A6CD73C19EAC8 /* GuidePictures395.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuidePictures395.swift; sourceTree = "<group>"; };
 		E1585E6B88CFEAB6AA982DB0 /* index.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = index.html; sourceTree = "<group>"; };
 		E6919AFBC2371667D46DD399 /* VersionHistory.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = VersionHistory.md; sourceTree = "<group>"; };
 		EFD88E4C52D09C0D73A8C110 /* GuidePictures394.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuidePictures394.swift; sourceTree = "<group>"; };
@@ -193,6 +195,7 @@
 			isa = PBXGroup;
 			children = (
 				EFD88E4C52D09C0D73A8C110 /* GuidePictures394.swift */,
+				CC4E540A2A3A6CD73C19EAC8 /* GuidePictures395.swift */,
 				199611C16C9E127ECDA36B8E /* IPadScreens.swift */,
 				45DD9B84C79609BF782D018E /* PutAwayScreenTests.swift */,
 				446EED97021901C80DE8243E /* ScreenTests.swift */,
@@ -476,6 +479,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				9FAF8D797768717A819C1618 /* GuidePictures394.swift in Sources */,
+				54032B548D52C1F54AA276AB /* GuidePictures395.swift in Sources */,
 				A149D28F88891DAD8F4674CA /* IPadScreens.swift in Sources */,
 				21377D2262626913A626AACB /* PutAwayScreenTests.swift in Sources */,
 				13E458BE7B29FB9402EBF563 /* ScreenTests.swift in Sources */,
