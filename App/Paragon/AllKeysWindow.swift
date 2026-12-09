@@ -9,7 +9,7 @@ import AMSKeys
 @MainActor
 final class KeysDesk: ObservableObject {
     static let shared = KeysDesk()
-    @Published var showKeys = false
+    @Published var showKeys = ProcessInfo.processInfo.arguments.contains("-paragon-keys")   // build 397: pictures only
     /// iPhone and iPad: "How it works" over the window, after Help was pressed in the keys.
     @Published var showGuide = false
 

@@ -6022,3 +6022,8 @@ The shared "All keys" window (AMS-Keys package, fixed-keys form `KeysWindow(grou
 - Tests: `Build396Tests` (Core, reads source); `GuidePictures395.testDoneDeletedRecentHaveNoPlus` (not run).
 - Docs: VersionHistory (Build 396, header 1.0 (396)), Guide, HowItWorks, Look. In-app What's new reads VersionHistory.md.
 
+## Build 397 — the All keys window fits an iPhone
+- `project.yml`: AMSKeys pinned to 74875a1 (AMS-Keys 1.1.3, tag 1.1.3). The page measures its room: 656 points or more = two columns, 440–656 = two only if every line fits whole, under 440 (every iPhone) = one column that scrolls. Build 394's pin (1.1.2) still cut the page on an iPhone. Mac window unchanged (iOS-only code in the package).
+- `KeysDesk.showKeys` starts true with the launch argument `-paragon-keys` (pictures only; use with `-paragon-test-vault`).
+- `BuildStamp.number` 397; Docs: VersionHistory (Build 397, header 1.0 (397)), HowItWorks (All keys). No new mark, colour, rule or test.
+

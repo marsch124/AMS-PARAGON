@@ -1,6 +1,19 @@
 # Version history
 
-The version is shown as 1.0 (396) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (397) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 397 · 9 December 2026
+
+**The All keys window now fits an iPhone and an upright iPad.**
+
+### Fixed
+- **All keys fits the screen (iPhone, iPad).** Before: on an iPhone the window was cut off on the left and right, and the one column and the Done button could not be seen whole; build 394 had fixed only the upright iPad. Now: on an iPhone the cards stand in one column that scrolls when it is tall, and Done is whole. On a wide iPad they stand in two columns as before. The Mac window is unchanged.
+
+### Docs
+- How it works, the All keys part, names the shared keys page 1.1.3.
+
+### Not proven yet
+- Not yet seen on your own iPhone, iPad and Mac.
 
 ## Build 396 · 8 December 2026
 
