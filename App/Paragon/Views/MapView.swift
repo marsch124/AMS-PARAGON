@@ -128,15 +128,15 @@ struct MapView: View {
                 // buttons there pushed the word "Map" out past them while every other screen
                 // has its name hard left (build 155, his report). Only the New note button
                 // belongs in front of the title.
-                Button { step(-1) } label: { MarkLabel("Zoom out", "minus.magnifyingglass", size: 16) }
+                Button { step(-1) } label: { MarkLabel("Zoom out", "minus.magnifyingglass", size: Marks.bar) }
                     .disabled(zoom <= Self.zoomSteps.first!)
-                Button { step(1) } label: { MarkLabel("Zoom in", "plus.magnifyingglass", size: 16) }
+                Button { step(1) } label: { MarkLabel("Zoom in", "plus.magnifyingglass", size: Marks.bar) }
                     .disabled(zoom >= Self.zoomSteps.last!)
                 // Build 159: the app's own two-state control rather than a
                 // `Toggle(.button)`, which draws a plain macOS button that looks the same
                 // whichever way it is set.
                 StateToggle(markName: "hand.draw", title: "Arrange",
-                            isOn: arranging, tint: Color("GoalTint")) {
+                            isOn: arranging, tint: Color("GoalTint"), markSize: Marks.bar) {
                     arranging.toggle()
                     if !arranging { marked = [] }
                 }
@@ -152,7 +152,7 @@ struct MapView: View {
                     Button("Copy image") { MapExport.copyImage(for: map) }
                     Button("Copy as outline") { MapExport.copyToPasteboard(map.outline()) }
                 } label: {
-                    MarkLabel("Export", "square.and.arrow.up", size: 16)
+                    MarkLabel("Export", "square.and.arrow.up", size: Marks.bar)
                 }
                 .disabled(map.isEmpty)
                 .help("Save the map as a PDF or a picture, or copy it")

@@ -213,7 +213,7 @@ struct ScannedLinesSheet: View {
                             Button {
                                 lines.removeAll { $0.id == line.id }
                             } label: {
-                                MarkImage("xmark", size: 14)
+                                MarkImage("xmark", size: Marks.tap)
                                     .frame(width: 32, height: 32)
                                     .contentShape(Rectangle())
                             }

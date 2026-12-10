@@ -121,7 +121,7 @@ struct WeekLookStep: View {
             Button {
                 chosenWeek = shownWeek.adding(weeks: -1)
             } label: {
-                MarkImage("chevron.left", size: 16)
+                MarkImage("chevron.left", size: Marks.tap)
                     .frame(width: 30, height: 28)
                     .contentShape(Rectangle())
             }
@@ -142,7 +142,7 @@ struct WeekLookStep: View {
             Button {
                 chosenWeek = shownWeek.adding(weeks: 1)
             } label: {
-                MarkImage("chevron.right", size: 16)
+                MarkImage("chevron.right", size: Marks.tap)
                     .frame(width: 30, height: 28)
                     .contentShape(Rectangle())
             }

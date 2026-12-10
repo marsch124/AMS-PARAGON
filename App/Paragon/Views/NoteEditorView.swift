@@ -243,7 +243,7 @@ struct NoteEditorView: View {
                         Button {
                             findInNote()
                         } label: {
-                            MarkLabel("Find in note", "magnifyingglass", size: 16)
+                            MarkLabel("Find in note", "magnifyingglass", size: Marks.bar)
                         }
                         .accessibilityIdentifier("note.find")
                         shareMenu
@@ -279,7 +279,7 @@ struct NoteEditorView: View {
                             }
                         }
                     } label: {
-                        MarkLabel("More", "ellipsis.circle", size: 16)
+                        MarkLabel("More", "ellipsis.circle", size: Marks.bar)
                     }
                     .accessibilityIdentifier("note.more")
                 }
@@ -290,14 +290,14 @@ struct NoteEditorView: View {
                 Button {
                     model.goBack()
                 } label: {
-                    MarkLabel("Back", "chevron.backward", size: 16)
+                    MarkLabel("Back", "chevron.backward", size: Marks.bar)
                 }
                 .disabled(!model.canGoBack)
                 .help("Back to the note you came from (\u{2303}\u{2318}\u{2190})")
                 Button {
                     model.goForward()
                 } label: {
-                    MarkLabel("Forward", "chevron.forward", size: 16)
+                    MarkLabel("Forward", "chevron.forward", size: Marks.bar)
                 }
                 .disabled(!model.canGoForward)
                 .help("Forward again (\u{2303}\u{2318}\u{2192})")
@@ -316,7 +316,7 @@ struct NoteEditorView: View {
                 Button {
                     findInNote()
                 } label: {
-                    MarkLabel("Find in note", "magnifyingglass", size: 16)
+                    MarkLabel("Find in note", "magnifyingglass", size: Marks.bar)
                 }
                 .accessibilityIdentifier("note.find")
                 #endif
@@ -408,7 +408,7 @@ struct NoteEditorView: View {
             .accessibilityIdentifier("note.showInFinder")
             #endif
         } label: {
-            MarkLabel("Share…", "square.and.arrow.up", size: 16)
+            MarkLabel("Share…", "square.and.arrow.up", size: Marks.bar)
         }
         .accessibilityIdentifier("note.share")
     }
@@ -437,7 +437,7 @@ struct NoteEditorView: View {
                     .accessibilityIdentifier("note.notebook.remove")
             }
         } label: {
-            MarkLabel("Notebook", "notebook", size: 16)
+            MarkLabel("Notebook", "notebook", size: Marks.bar)
         }
         .accessibilityIdentifier("note.notebook")
     }
@@ -2277,9 +2277,9 @@ struct TaskRow: View {
                 Button {
                     model.startFocus(on: ref)
                 } label: {
-                    MarkImage("timer", size: 14)
+                    MarkImage("timer", size: Marks.tap)
                         .foregroundStyle(Theme.planBlockTint.ink)
-                        .frame(width: 20, height: 18)
+                        .frame(width: 28, height: 28)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -2691,9 +2691,9 @@ struct TaskSyntaxButton: View {
         Button {
             showing = true
         } label: {
-            MarkImage("info.circle", size: 16)
+            MarkImage("info.circle", size: Marks.tap)
                 .foregroundStyle(.soft)
-                .frame(width: 22, height: 22)
+                .frame(width: 28, height: 28)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

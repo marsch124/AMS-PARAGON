@@ -111,7 +111,7 @@ struct ContentView: View {
                         Button {
                             model.activeSheet = .settings
                         } label: {
-                            MarkLabel("Settings", "gear", size: 16)
+                            MarkLabel("Settings", "gear", size: Marks.bar)
                         }
                         #endif
                     }
@@ -485,7 +485,7 @@ struct MacMainColumns: View {
                     Button {
                         model.closeNote()
                     } label: {
-                        MarkLabel("Close note", "xmark", size: 16)
+                        MarkLabel("Close note", "xmark", size: Marks.bar)
                     }
                     .help("Close this note and give the list the whole window again (⌃⌘↑)")
                     .accessibilityIdentifier("note.close")
@@ -705,7 +705,7 @@ struct SidebarView: View {
                 Button {
                     model.activeSheet = .settings
                 } label: {
-                    MarkLabel("Settings", "gear", size: 16)
+                    MarkLabel("Settings", "gear", size: Marks.bar)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(Rectangle())
                 }
@@ -736,7 +736,7 @@ struct SidebarView: View {
                 Button {
                     model.activeSheet = .settings
                 } label: {
-                    MarkLabel("Settings", "gear", size: 16)
+                    MarkLabel("Settings", "gear", size: Marks.bar)
                         .safetyDot(model.safetyNeedsALook)
                 }
                 .accessibilityIdentifier("sidebar.gear")
@@ -1225,7 +1225,7 @@ struct NoteListView: View {
                     // toolbar can, and the plainest "add something" there is. The colour is the
                     // section's own — the same tint `ModeAccent` lays over the detail column
                     // (build 107) — so the button says which list it will add to.
-                    MarkLabel("New", "plus.circle.fill", size: 16)
+                    MarkLabel("New", "plus.circle.fill", size: Marks.bar)
                         .foregroundStyle(shown?.tint ?? Color.accentColor)
                 }
                 .help("Add something new to this section, or to the Inbox (⌘N)")

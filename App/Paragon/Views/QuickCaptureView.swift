@@ -516,8 +516,8 @@ struct ReadChip: View {
             if let remove {
                 // Round 9 (build 316): a 10-point x in a 28 by 28 touch area (it was 9 in 16).
                 Button(action: remove) {
-                    MarkImage("xmark", size: 10)
-                        .frame(width: 28, height: 28)
+                    MarkImage("xmark", size: 16)
+                        .frame(width: 32, height: 32)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

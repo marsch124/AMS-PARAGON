@@ -72,7 +72,7 @@ struct JumpField: View {
 
     private var fieldLine: some View {
         HStack(spacing: 8) {
-            MarkImage(SidebarSection.search.markName, size: 16)
+            MarkImage(SidebarSection.search.markName, size: Marks.bar)
                 .foregroundStyle(.soft)
             TextField("Jump to a screen or a note", text: $typed)
                 .textFieldStyle(.plain)

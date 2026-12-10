@@ -245,7 +245,7 @@ struct InboxTriageView: View {
                                     Text("Notes").font(Txt.label.weight(.semibold))
                                     Text("\(notes.count)").font(Txt.label).monospacedDigit()
                                     Spacer(minLength: 0)
-                                    MarkImage(notesFolded ? "chevron.down" : "chevron.up", size: 12)
+                                    MarkImage(notesFolded ? "chevron.down" : "chevron.up", size: 16)
                                 }
                                 .foregroundStyle(.white)
                                 .padding(.horizontal, 10).padding(.vertical, 6)
@@ -1091,7 +1091,7 @@ struct InboxNoteRow: View {
             }
             // Build 383: only the bin, no word, but a wide tap area (44 pt) so a thumb hits it.
             Button(action: delete) {
-                MarkImage("trash", size: 16)
+                MarkImage("trash", size: Marks.tap)
                     .frame(width: 44, height: 36)
                     .contentShape(Rectangle())
             }

@@ -292,14 +292,14 @@ struct PlannerDayView: View {
             }
             .accessibilityIdentifier("plan.calendarBlocks")
         } label: {
-            MarkImage("ellipsis.circle", size: 16)
+            MarkImage("ellipsis.circle", size: Marks.tap)
         }
         .accessibilityLabel("More")
         .accessibilityIdentifier("plan.more")
     }
 
     private var previousDayButton: some View {
-        Button { move(-1) } label: { MarkImage("chevron.left", size: 16) }
+        Button { move(-1) } label: { MarkImage("chevron.left", size: Marks.tap) }
             .help("The day before")
             .accessibilityLabel("The day before")
             .accessibilityIdentifier("plan.previousDay")
@@ -312,7 +312,7 @@ struct PlannerDayView: View {
     }
 
     private var nextDayButton: some View {
-        Button { move(1) } label: { MarkImage("chevron.right", size: 16) }
+        Button { move(1) } label: { MarkImage("chevron.right", size: Marks.tap) }
             .help("The day after")
             .accessibilityLabel("The day after")
             .accessibilityIdentifier("plan.nextDay")
@@ -354,7 +354,7 @@ struct PlannerDayView: View {
         Button {
             sheet = .calendarBlocks
         } label: {
-            MarkImage("calendar.badge.clock", size: 16)
+            MarkImage("calendar.badge.clock", size: Marks.tap)
         }
         .help("The other kind of block: real events in Apple Calendar")
         .accessibilityLabel("Calendar blocks")

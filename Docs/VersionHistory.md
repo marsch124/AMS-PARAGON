@@ -1,6 +1,19 @@
 # Version history
 
-The version is shown as 1.0 (398) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (399) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 399 · 10 December 2026
+
+**Bigger icons in buttons on the iPhone and iPad. The buttons stay the same size.**
+
+### Changed
+- **Top-bar icons (iPhone, iPad).** Before: the icons in the round buttons at the top were 16 points, small inside their circle (the note's **…**, Zoom out, Zoom in, Arrange, Share and New on the Map, the gear, Back, Forward, Close note, Find in note). Now: 22 points. The buttons are as big as before. The Mac keeps its size.
+- **The clear button (x) in Settings' search field.** Before: about 11 points, very hard to see and hit. Now: 22 points, with a 36-point touch area. The magnifier in the field is bigger too.
+- **Other buttons that are only an icon.** Before: 10 to 16 points. Now: 22 points on the iPhone and iPad: the Inbox bin, the x that removes a line or a chip when capturing, the timer on a task, the info button in a note, the Plan page's arrows, its … and Calendar blocks, and the Weekly review's week arrows. The fold arrows on Inbox Notes and Actions groups: 16 points (were 12).
+- **The "open in Calendar" arrow on a calendar row (Today).** Before: 12 points in its round button. Now: 17 points, same round button.
+
+### Not proven yet
+- Seen on the iPhone simulator: the Today screen and Browse. Settings could not be opened on the simulator (its location service hung). Not yet seen on your own iPhone and iPad.
 
 ## Build 398 · 10 December 2026
 

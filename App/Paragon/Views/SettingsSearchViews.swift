@@ -47,12 +47,16 @@ struct SettingsSearchSection: View {
     var body: some View {
         Section {
             HStack(spacing: 6) {
-                MarkImage("magnifyingglass", text: .footnote).foregroundStyle(.soft)
+                MarkImage("magnifyingglass", size: Marks.bar).foregroundStyle(.soft)
                 TextField("Search settings", text: $query)
                     .autocorrectionDisabled()
                     .accessibilityIdentifier("settings.search")
                 if !query.isEmpty {
-                    Button { query = "" } label: { MarkImage("xmark.circle", text: .footnote) }
+                    Button { query = "" } label: {
+                        MarkImage("xmark.circle", size: Marks.tap)
+                            .frame(width: 36, height: 36)
+                            .contentShape(Rectangle())
+                    }
                         .buttonStyle(.plain)
                         .foregroundStyle(.soft)
                         .accessibilityLabel("Clear the search")

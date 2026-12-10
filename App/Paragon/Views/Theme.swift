@@ -1156,12 +1156,14 @@ struct StateToggle: View {
     let title: String
     let isOn: Bool
     var tint: Color = .accentColor
+    /// Build 399: the Map's top bar passes `Marks.bar`.
+    var markSize: CGFloat = 16
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            // A fixed 16: the 30 by 26 box does not grow with the text size.
-            MarkImage(markName, size: 16)
+            // A fixed size: the 30 by 26 box does not grow with the text size.
+            MarkImage(markName, size: markSize)
                 .frame(width: 30, height: 26)
                 .foregroundStyle(isOn ? tint : Color.primary.opacity(0.62))
                 .background { fill }

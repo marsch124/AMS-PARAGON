@@ -3533,3 +3533,7 @@ The "Training:" line on Today. The contract is Triathlon's `round-28/today-note-
 - **Inbox keys:** with a line picked and the capture field not focused, **R** and **Return** ask the row to open its rename field (`AppModel.inboxRenameRequest` = the line's `triageID`; the row takes it and clears it). The line stays picked (unlike T, M, D, ⌫, which move on). The hint line reads "T today · M tomorrow · D done · R rename · ⌫ delete".
 - **Rename field:** Return saves (`renameTask`), Escape (`onKeyPress(.escape)`) closes it with the old words. Identifier `inbox.renameField`.
 - **File it title (Mac):** the big title has a context menu: **Rename…** (same request as R), a divider, then `InboxLineMenu` without its own Rename. Identifier `inbox.fileIt.title`. Before 398 it had no menu.
+
+## Exact details (build 399)
+
+- `Marks.bar` (top-bar marks) and `Marks.tap` (buttons that are only a mark): 22 pt on iPhone/iPad, 16 pt on the Mac. Buttons keep their frames. Settings search: magnifier `Marks.bar`, clear x `Marks.tap` in 36×36. Capture chip x 16 in 32×32. Calendar row arrow 17 (compact 14) in its 24/20 circle. Rule: on the iPhone, no button that is only a mark draws it under 20 points.

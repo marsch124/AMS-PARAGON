@@ -104,7 +104,7 @@ struct CalendarEventRow: View {
                 // yellow arrow on a pale yellow ring, unreadable on Today's lilac card. The
                 // button is now plain and strong in every colour: the arrow in the text colour
                 // on the page's own ground. The calendar's colour stays on the dot.
-                MarkImage("arrow.up.right", size: compact ? 10 : 12)
+                MarkImage("arrow.up.right", size: compact ? 14 : 17)
                     .foregroundStyle(Color.primary)
                     .frame(width: compact ? 20 : 24, height: compact ? 20 : 24)
                     .background(Color(PlatformColor.systemBackgroundColour), in: Circle())

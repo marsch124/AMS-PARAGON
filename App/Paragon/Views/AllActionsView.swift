@@ -351,7 +351,7 @@ struct AllActionsView: View {
                         if isPhone {
                             Button { foldedGroups = FoldMemory.toggled(foldedGroups, group.note.relativePath) } label: {
                                 HStack(spacing: 6) {
-                                    MarkImage(groupFolded ? "chevron.down" : "chevron.up", size: 12)
+                                    MarkImage(groupFolded ? "chevron.down" : "chevron.up", size: 16)
                                         .foregroundStyle(group.note.tint)
                                     SectionLabel(title: group.note.displayTitle,
                                                  count: group.tasks.count,

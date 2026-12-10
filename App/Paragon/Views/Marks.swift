@@ -27,6 +27,22 @@ struct MarkRef {
 }
 
 enum Marks {
+    /// Build 399 (his ask, 10 Dec 2026: "Larger icons!!! But not larger button"): the marks in
+    /// the top bar. 22 points on the iPhone and iPad (was 16, small in the round glass
+    /// buttons); the Mac keeps 16. Only the mark grows, the button stays the size it was.
+    #if os(macOS)
+    static let bar: CGFloat = 16
+    #else
+    static let bar: CGFloat = 22
+    #endif
+    /// Build 399 (his words: "absolutely horrifying" — the 11-point x in Settings' search
+    /// field): a button that is ONLY a mark draws it at least this big on the iPhone and iPad.
+    #if os(macOS)
+    static let tap: CGFloat = 16
+    #else
+    static let tap: CGFloat = 22
+    #endif
+
     /// The old SF Symbol names the app has used since build 1, each with the mark it means.
     static let byName: [String: MarkRef] = [
         // Sidebar and parts
