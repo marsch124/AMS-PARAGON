@@ -131,10 +131,23 @@ public enum VoiceNoteText {
         return clean
     }
 
+    /// Build 402: whether this voice note is a meeting note.
+    public static func isMeeting(_ text: String) -> Bool { isMeetingNote(lines(of: text)) }
+
+    /// Build 402: a meeting note (`VoiceThought.isMeeting`) has its top line "Meeting note · …".
+    static func isMeetingNote(_ lines: [String]) -> Bool {
+        lines.contains { $0.hasPrefix("Meeting note \u{00B7} ") }
+    }
+
+    /// Build 402: the tasks part: **Tasks**, or **Actions** in a meeting note.
+    static func tasksPart(in lines: [String]) -> Range<Int>? {
+        isMeetingNote(lines) ? (part("Actions", in: lines) ?? part("Tasks", in: lines)) : part("Tasks", in: lines)
+    }
+
     /// The tasks listed under **Tasks**, without the dash.
     public static func tasksListed(in text: String) -> [String] {
         let all = lines(of: text)
-        guard let range = part("Tasks", in: all) else { return [] }
+        guard let range = tasksPart(in: all) else { return [] }
         var out: [String] = []
         for line in all[range] {
             var t = line.trimmingCharacters(in: .whitespaces)
@@ -166,12 +179,12 @@ public enum VoiceNoteText {
         let added = Array(VoiceThought.merged(existing, new).dropFirst(base.count))
         guard !added.isEmpty else { return (text, []) }
         var all = lines(of: text)
-        if let range = part("Tasks", in: all) {
+        if let range = tasksPart(in: all) {
             var at = range.upperBound
             while at > range.lowerBound, all[at - 1].trimmingCharacters(in: .whitespaces).isEmpty { at -= 1 }
             all.insert(contentsOf: added.map { "- " + $0 }, at: at)
         } else {
-            let block = ["## Tasks", ""] + added.map { "- " + $0 } + [""]
+            let block = [isMeetingNote(all) ? "## Actions" : "## Tasks", ""] + added.map { "- " + $0 } + [""]
             if let full = all.firstIndex(where: { $0.trimmingCharacters(in: .whitespaces) == "## Full text" }) {
                 all.insert(contentsOf: block, at: full)
             } else {
@@ -186,7 +199,7 @@ public enum VoiceNoteText {
     /// The text without those tasks in its **Tasks** part. A part left with no task goes too.
     public static func removingTasks(_ titles: [String], from text: String) -> String {
         var all = lines(of: text)
-        guard let range = part("Tasks", in: all) else { return text }
+        guard let range = tasksPart(in: all) else { return text }
         let wanted = Set(titles.map { $0.trimmingCharacters(in: .whitespaces) })
         var kept: [String] = []
         var left = 0
@@ -281,7 +294,8 @@ public enum VoiceNoteList {
     /// "Voice note · 2026-11-20 14:03 · 0:42" gives the time and the length.
     static func stamp(in text: String) -> (when: String, length: String) {
         let dot = " \u{00B7} "
-        for line in text.components(separatedBy: "\n") where line.hasPrefix("Voice note" + dot) {
+        for line in text.components(separatedBy: "\n")
+        where line.hasPrefix("Voice note" + dot) || line.hasPrefix("Meeting note" + dot) {
             let parts = line.components(separatedBy: dot)
             let when = parts.count > 1 ? parts[1] : ""
             let length = parts.count > 2 ? parts[2] : ""

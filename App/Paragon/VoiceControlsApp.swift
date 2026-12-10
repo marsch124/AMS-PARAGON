@@ -223,7 +223,18 @@ extension AppModel {
         flash("Writing it up again\u{2026}", seconds: 8)
         let chosen = UserDefaults.standard.string(forKey: VoiceSettings.languageKey) ?? ""
         let locale = chosen.isEmpty ? Locale.current : Locale(identifier: chosen)
-        let answer = await VoiceRecorder.writeUp(said, locale: locale, within: 60)
+        var answer = VoiceRecorder.WriteUp.none
+        if VoiceNoteText.isMeeting(note.text) {
+            // Build 402: a meeting is read whole, in pieces (it may take a few minutes).
+            flash("Writing the meeting up again\u{2026} This can take a few minutes.", seconds: 12)
+            switch await VoiceRecorder.writeUpMeeting(said, locale: locale, within: 600) {
+            case .done(let title, let summary, _, let actions): answer = .done(title: title, summary: summary, tasks: actions)
+            case .late: answer = .late
+            case .none: answer = .none
+            }
+        } else {
+            answer = await VoiceRecorder.writeUp(said, locale: locale, within: 60)
+        }
         switch answer {
         case .done(let title, let summary, let tasks):
             flushPendingEdits()

@@ -52,6 +52,12 @@ public enum SharedTasks {
         return out
     }
 
+    /// Build 402: the word on a person's box: "Anna's", "Lars'" (a name that ends in s).
+    public static func possessive(_ name: String) -> String {
+        let clean = cleanName(name) ?? name
+        return clean.lowercased().hasSuffix("s") ? clean + "\u{2019}" : clean + "\u{2019}s"
+    }
+
     /// "Shared with Anna", "Shared with Anna and Erik", "Shared with Anna, Erik and Lisa".
     public static func sharedWords(_ names: [String]) -> String {
         guard let last = names.last else { return "Not shared" }

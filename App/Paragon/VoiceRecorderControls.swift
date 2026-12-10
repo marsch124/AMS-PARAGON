@@ -209,13 +209,31 @@ extension VoiceRecorder {
             var thought = VoiceThought(transcript: words, recordedAt: kept.recordedAt, duration: kept.duration)
             thought.language = kept.locale
             thought.readWords(replacements: Self.savedWords(), linkTitles: model.voiceLinkTitles())
-            if case .done(let title, let summary, let tasks) = await Self.writeUp(words, locale: Locale(identifier: kept.locale), within: 60) {
+            if thought.isMeeting {
+                // Build 402: a kept meeting is read whole too; when that takes longer it is
+                // filed with its words now and written up like any late meeting.
+                switch await Self.writeUpMeeting(words, locale: Locale(identifier: kept.locale), within: 60) {
+                case .done(let title, let summary, let decisions, let actions):
+                    thought.title = title
+                    thought.summary = summary
+                    thought.decisions = decisions
+                    thought.tasks = actions
+                case .late:
+                    thought.summaryPending = true
+                case .none:
+                    break
+                }
+            } else if case .done(let title, let summary, let tasks) = await Self.writeUp(words, locale: Locale(identifier: kept.locale), within: 60) {
                 thought.title = title
                 thought.summary = summary
                 thought.tasks = VoiceThought.heardTasks(tasks, transcript: words, sameLanguage: true)
             }
             let day = kept.day.flatMap { DateOnly($0) } ?? DateOnly.today()
-            if model.fileVoiceThought(thought, into: kept.day == nil ? .inbox : .today, today: day) != nil {
+            if let filed = model.fileVoiceThought(thought, into: kept.day == nil ? .inbox : .today, today: day) {
+                if thought.summaryPending {
+                    Self.remember(LateSummary(path: filed.path, transcript: thought.transcript, locale: kept.locale,
+                                              day: kept.day, meeting: true))
+                }
                 Self.keptSounds.removeAll { $0 == kept }
                 try? FileManager.default.removeItem(at: url)
                 VoiceLog.note("A kept sound was written up and filed.")

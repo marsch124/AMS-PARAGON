@@ -116,6 +116,14 @@ enum TestVault {
         // project template's own task would do, but a test must not depend on the wording of a
         // template someone may reword.
         trip.body += "\n- [ ] \(action)\n"
+        // Build 402, pictures only (`-paragon-share-sample`): his name and two actions for Anna,
+        // so the Who row shows Mine and Anna's. No `shared-with`, so nothing reaches Reminders.
+        if ProcessInfo.processInfo.arguments.contains(shareSampleArgument) {
+            trip.body += "- [ ] Buy the map @who(Anna)\n- [ ] Pack the stove @who(Anna)\n- [ ] Book the cabins @who(Martin)\n"
+            var named = vault.config
+            named.myName = "Martin"
+            try vault.save(config: named)
+        }
         _ = try vault.save(trip)
         // A project that is already over (build 262), so the line "Done on … · after 41 days ·
         // 2 tasks finished" has something to say. Its body is **set**, never added to, so the
@@ -167,5 +175,7 @@ enum TestVault {
     static let inboxLine = "Call the bank about the ferry"
     static let action = "Book the night train"
     static let lastEvening = "A quiet day by the sea."
+    /// Build 402: adds a name and Anna's actions, for the Who row's pictures.
+    static let shareSampleArgument = "-paragon-share-sample"
 }
 #endif

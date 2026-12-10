@@ -85,17 +85,56 @@ public struct ActionFilter: Equatable, Sendable {
     /// (any case), and those with no name at all — in his own projects nobody else does them.
     /// A task that names someone else (`@who(Anna)`) is left out. Nil = the box is not ticked.
     public var mine: String?
+    /// Build 402 (his pick, "Anna's box"): one person he shares with. When set, only the
+    /// actions named for that person (`@who(Anna)`, any case) are kept. Never set together
+    /// with `mine`: the page unticks one when the other is ticked.
+    public var person: String?
 
     public init(whens: Set<When> = [], marks: Set<Mark> = [], tags: Set<String> = [],
-                energies: Set<TaskEnergy> = [], mine: String? = nil) {
+                energies: Set<TaskEnergy> = [], mine: String? = nil, person: String? = nil) {
         self.whens = whens
         self.marks = marks
         self.tags = Set(tags.map { NoteIndex.normalized($0) })
         self.energies = energies
         self.mine = mine.flatMap { SharedTasks.cleanName($0) }
+        self.person = person.flatMap { SharedTasks.cleanName($0) }
     }
 
-    public var isEmpty: Bool { whens.isEmpty && marks.isEmpty && tags.isEmpty && energies.isEmpty && mine == nil }
+    public var isEmpty: Bool {
+        whens.isEmpty && marks.isEmpty && tags.isEmpty && energies.isEmpty && mine == nil && person == nil
+    }
+
+    /// Build 402: whether `task` is named for `person` (any case). A task with no name is not.
+    public static func isFor(_ task: TaskItem, person: String) -> Bool {
+        guard let who = task.who.flatMap({ SharedTasks.cleanName($0) }),
+              let name = SharedTasks.cleanName(person) else { return false }
+        return who.lowercased() == name.lowercased()
+    }
+
+    /// Build 402: the people who get a box of their own beside Mine: everyone the shared
+    /// projects are shared with, and everyone named on an action, without him (`me`), each
+    /// once (the first spelling wins), in the order of the alphabet.
+    public static func people(among refs: [TaskRef], sharedWith: [String], me: String) -> [String] {
+        let own = SharedTasks.cleanName(me)?.lowercased()
+        var out: [String] = []
+        for name in sharedWith + refs.compactMap(\.task.who) {
+            guard let clean = SharedTasks.cleanName(name), clean.lowercased() != own,
+                  !out.contains(where: { $0.lowercased() == clean.lowercased() }) else { continue }
+            out.append(clean)
+        }
+        return out.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+    }
+
+    /// Build 402: the number on a person's box, worked out like `mineCount`: the open actions
+    /// that would be listed with that box ticked (and Mine unticked), every other box as it is.
+    public func personCount(_ person: String, among refs: [TaskRef], today: DateOnly,
+                            matching extra: (TaskRef) -> Bool = { _ in true }) -> Int {
+        guard let name = SharedTasks.cleanName(person) else { return 0 }
+        var ticked = self
+        ticked.mine = nil
+        ticked.person = name
+        return ticked.apply(to: refs, today: today).filter(extra).count
+    }
 
     /// Build 362: whether `task` is his — named for him, or named for nobody.
     public static func isMine(_ task: TaskItem, me: String) -> Bool {
@@ -113,11 +152,13 @@ public struct ActionFilter: Equatable, Sendable {
         guard let name = mine ?? SharedTasks.cleanName(me) else { return 0 }
         var ticked = self
         ticked.mine = name
+        ticked.person = nil
         return ticked.apply(to: refs, today: today).filter(extra).count
     }
 
     public func matches(_ ref: TaskRef, today: DateOnly) -> Bool {
         if let me = mine, !Self.isMine(ref.task, me: me) { return false }
+        if let person, !Self.isFor(ref.task, person: person) { return false }
         if !whens.isEmpty, !whens.contains(where: { $0.matches(ref.task, today: today) }) { return false }
         if !marks.isEmpty, !marks.contains(where: { $0.matches(ref.task) }) { return false }
         if !energies.isEmpty {
@@ -163,6 +204,7 @@ public struct ActionFilter: Equatable, Sendable {
     public var summary: String {
         var parts: [String] = []
         if mine != nil { parts.append("Mine") }
+        if let person { parts.append(SharedTasks.possessive(person)) }
         if !whens.isEmpty {
             parts.append(When.allCases.filter { whens.contains($0) }.map(\.label).joined(separator: " or "))
         }

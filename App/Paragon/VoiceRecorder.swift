@@ -562,6 +562,21 @@ final class VoiceRecorder {
         #if os(iOS)
         VoiceLiveCenter.shared.spokenExtras = ([], [], [])
         #endif
+        if thought.isMeeting {
+            // Build 402: a meeting is read whole, in pieces; that rarely fits in 20 seconds, so
+            // it is usually filed with its key points and written up the next time PARAGON opens.
+            switch await Self.writeUpMeeting(thought.transcript, locale: locale, within: within, english: english) {
+            case .done(let title, let summary, let decisions, let actions):
+                thought.title = title
+                thought.summary = summary
+                thought.decisions = decisions
+                thought.tasks = actions
+            case .late:
+                thought.summaryPending = true
+            case .none:
+                break
+            }
+        } else {
         switch await Self.writeUp(thought.transcript, locale: locale, within: within, english: english) {
         case .done(let title, let summary, let tasks):
             #if os(iOS)
@@ -582,6 +597,7 @@ final class VoiceRecorder {
         case .none:
             break
         }
+        }
         #if DEBUG && os(iOS)
         // Build 371, test runs only: the simulator has no model, so the demo brings a meeting
         // and a note of its own for the sorted list.
@@ -598,7 +614,8 @@ final class VoiceRecorder {
             let title = filed.title
             if thought.summaryPending {
                 Self.remember(LateSummary(path: filed.path, transcript: thought.transcript, locale: locale.identifier,
-                                          day: intoToday ? day.description : nil, english: english))
+                                          day: intoToday ? day.description : nil, english: english,
+                                          meeting: thought.isMeeting ? true : nil))
             }
             let tasks = thought.finalTasks.count
             afterFiling(path: filed.path, title: title, thought: thought, day: day, locale: locale.identifier)
@@ -1310,6 +1327,89 @@ final class VoiceRecorder {
     }
 }
 
+// MARK: Meetings (build 402)
+
+@available(iOS 26.0, macOS 26.0, *)
+extension VoiceRecorder {
+    @Generable
+    struct MeetingPiece {
+        @Guide(description: "One or two short, plain sentences on what this part of the meeting was about, in the language it was spoken in.")
+        var summary: String
+        @Guide(description: "What was decided or agreed in this part, each one short line. Only what was clearly agreed, never a guess. Empty when nothing was decided.",
+               .maximumCount(5))
+        var decisions: [String]
+        @Guide(description: "Things someone said will be done, each a short task that starts with a verb. ONE thing per task. Empty when none.",
+               .maximumCount(6))
+        var actions: [String]
+    }
+
+    @Generable
+    struct MeetingWhole {
+        @Guide(description: "A short title for the meeting, 2 to 6 words, in the language it was spoken in.")
+        var title: String
+        @Guide(description: "Three or four short, plain sentences that sum up the whole meeting, in the language it was spoken in.")
+        var summary: String
+    }
+
+    enum MeetingAnswer {
+        case done(title: String, summary: String, decisions: [String], actions: [String])
+        case late
+        case none
+    }
+
+    /// Build 402: a meeting (30 minutes or more) is read WHOLE, in pieces of about 5,000
+    /// letters (the model reads about 4,000 tokens), then summed up from the pieces' summaries.
+    /// The work stops by itself at the time limit, so a late answer never runs on in the
+    /// background and a later try starts afresh.
+    static func writeUpMeeting(_ transcript: String, locale: Locale, within seconds: Double,
+                               english: Bool = false) async -> MeetingAnswer {
+        let model = SystemLanguageModel.default
+        guard model.availability == .available, model.supportsLocale(locale) else { return .none }
+        if english, !model.supportsLocale(Locale(identifier: "en-US")) { return .none }
+        let deadline = Date().addingTimeInterval(seconds)
+        return await VoiceRace.first(within: seconds, otherwise: MeetingAnswer.late) { @MainActor () async -> MeetingAnswer in
+            await askMeeting(transcript, english: english, spokenIn: locale.identifier, until: deadline)
+        }
+    }
+
+    private static func askMeeting(_ transcript: String, english: Bool, spokenIn: String,
+                                   until deadline: Date) async -> MeetingAnswer {
+        let language = VoiceWords.answerLanguageLine(spokenIn: spokenIn, english: english)
+        let sameLanguage = !english || Locale(identifier: spokenIn).language.languageCode == .english
+        var summaries: [String] = []
+        var decisions: [[String]] = []
+        var actions: [[String]] = []
+        for piece in VoiceThought.pieces(of: transcript) {
+            guard Date() < deadline else { return .late }
+            // A fresh session per piece: one session would keep every piece and overflow.
+            let session = LanguageModelSession(instructions: """
+                You read one part of a spoken meeting. Say in short what it was about, what was \
+                decided and what someone will do. Use only what was said. Never add anything \
+                that was not said. \(language)
+                """)
+            guard let answer = try? await session.respond(to: "A part of the meeting:\n\(piece)",
+                                                          generating: MeetingPiece.self) else { continue }
+            summaries.append(answer.content.summary)
+            decisions.append(answer.content.decisions)
+            actions.append(VoiceThought.heardTasks(answer.content.actions, transcript: piece, sameLanguage: sameLanguage))
+        }
+        guard !summaries.isEmpty else { return .none }
+        guard Date() < deadline else { return .late }
+        let session = LanguageModelSession(instructions: """
+            You get short summaries of the parts of one meeting, in order. Give the meeting a \
+            title and sum it up. Use only what is in the summaries. \(language)
+            """)
+        let joined = String(summaries.joined(separator: "\n").prefix(6000))
+        // When the last step fails, the parts' own summaries stand in: nothing read is lost.
+        let whole = try? await session.respond(to: "The parts of the meeting:\n\(joined)",
+                                               generating: MeetingWhole.self)
+        return .done(title: whole?.content.title ?? "",
+                     summary: whole?.content.summary ?? summaries.prefix(4).joined(separator: " "),
+                     decisions: VoiceThought.cleanList(VoiceThought.takingTurns(decisions)),
+                     actions: VoiceItems.splitTasks(VoiceThought.cleanList(VoiceThought.takingTurns(actions))))
+    }
+}
+
 // MARK: Summaries that came late
 
 @available(iOS 26.0, macOS 26.0, *)
@@ -1322,6 +1422,9 @@ extension VoiceRecorder {
         var day: String? = nil
         /// Round 350: the summary is to be written in English (Settings › Voice).
         var english: Bool? = nil
+        /// Build 402: a meeting note (Decisions and Actions, read whole). Nil in entries saved
+        /// before 402: those are plain voice notes.
+        var meeting: Bool? = nil
     }
 
     private static let lateKey = "voiceLateSummaries"
@@ -1363,7 +1466,29 @@ extension VoiceRecorder {
         let model = AppModel.shared
         await model.vaultOnceOpen()
         guard let vault = model.vault else { return }
-        for late in Self.waiting {
+        // Build 402: plain notes first; a meeting can take minutes and goes last.
+        for late in Self.waiting.filter({ $0.meeting != true }) + Self.waiting.filter({ $0.meeting == true }) {
+            if late.meeting == true {
+                // Build 402: a meeting gets up to 15 minutes; when it runs out it stays waiting.
+                var summary = "No summary: Apple Intelligence was not available on this phone."
+                var decisions: [String] = []
+                var tasks: [String] = []
+                switch await Self.writeUpMeeting(late.transcript, locale: Locale(identifier: late.locale), within: 900,
+                                                 english: late.english ?? false) {
+                case .late: continue
+                case .none: break
+                case .done(_, let s, let d, let t):
+                    summary = s
+                    decisions = d
+                    tasks = VoiceThought.lateTasks(transcript: late.transcript, modelTasks: t)
+                }
+                model.flushPendingEdits()
+                _ = try? vault.addLateVoiceSummary(path: late.path, summary: summary, tasks: tasks,
+                                                   intoDay: late.day.flatMap { DateOnly($0) }, decisions: decisions)
+                Self.waiting.removeAll { $0 == late }
+                model.reload()
+                continue
+            }
             let answer = await Self.writeUp(late.transcript, locale: Locale(identifier: late.locale), within: 60,
                                             english: late.english ?? false)
             var summary = "No summary: Apple Intelligence was not available on this phone."

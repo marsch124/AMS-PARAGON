@@ -41,6 +41,8 @@ public struct VoiceThought: Equatable, Sendable {
     /// Round 352: the language it was spoken in ("de-DE", "sv_SE", …); empty when not known.
     /// Only German changes anything so far: "am 25." is then the 25th (`SpokenWhen`).
     public var language: String = ""
+    /// Build 402: a meeting note's decisions (what was agreed), from Apple's model.
+    public var decisions: [String] = []
 
     /// True when it was spoken in German.
     public var speaksGerman: Bool { SpokenWhen.isGerman(language) }
@@ -55,8 +57,17 @@ public struct VoiceThought: Equatable, Sendable {
         self.duration = duration
     }
 
-    /// The longest recording: it stops and saves by itself after this.
-    public static let longest: TimeInterval = 30 * 60
+    /// The longest recording: it stops and saves by itself after this. Build 402: two hours
+    /// (was 30 minutes), so a meeting fits.
+    public static let longest: TimeInterval = 2 * 60 * 60
+    /// Build 402: from this length on, a recording is a meeting: the note has Decisions and
+    /// Actions, and Apple's model reads all of it, in pieces.
+    public static let meetingFrom: TimeInterval = 30 * 60
+    /// The tag a meeting note carries beside `tag`.
+    public static let meetingTag = "meeting"
+    /// Build 402: whether a recording of this length is a meeting.
+    public static func isMeeting(duration: TimeInterval) -> Bool { duration >= meetingFrom }
+    public var isMeeting: Bool { Self.isMeeting(duration: duration) }
     /// At most this many tasks from one thought go to the Inbox.
     public static let mostTasks = 10
     /// The tag every voice note carries.
@@ -276,7 +287,8 @@ public struct VoiceThought: Equatable, Sendable {
         f.timeZone = timeZone
         f.dateFormat = "yyyy-MM-dd"
         let day = f.string(from: recordedAt)
-        let tagList: String = ([Self.tag] + extraTags).joined(separator: ", ")
+        let tagList: String = ([Self.tag] + (isMeeting ? [Self.meetingTag] : [])
+            + extraTags.filter { !(isMeeting && $0.lowercased() == Self.meetingTag) }).joined(separator: ", ")
         var lines: [String] = [
             "---",
             "title: \(title)",
@@ -287,7 +299,7 @@ public struct VoiceThought: Equatable, Sendable {
             "---",
             "# \(title)",
             "",
-            "Voice note · \(day) \(time) · \(Self.clock(duration))",
+            "\(isMeeting ? "Meeting note" : "Voice note") · \(day) \(time) · \(Self.clock(duration))",
             "",
             "## Summary",
             "",
@@ -308,9 +320,14 @@ public struct VoiceThought: Equatable, Sendable {
                 lines.append("No summary: Apple Intelligence was not available on this phone.")
             }
         }
+        let agreed = Self.cleanList(decisions)
+        if isMeeting, !agreed.isEmpty {
+            lines += ["", "## Decisions", ""]
+            lines += agreed.map { "- " + $0 }
+        }
         let tasks = finalTaskItems()
         if !tasks.isEmpty {
-            lines += ["", "## Tasks", ""]
+            lines += ["", isMeeting ? "## Actions" : "## Tasks", ""]
             lines += tasks.map { "- " + $0.title + Self.dueWords($0) }
         }
         if !ideas.isEmpty {
@@ -361,7 +378,8 @@ public struct VoiceThought: Equatable, Sendable {
     ///
     /// Build 364: key points that stood in (`keyPointsLine`) give way to a real summary. When
     /// no summary could be made they stay, and only the waiting line goes.
-    public static func enriched(_ noteText: String, summary: String, tasks: [String]) -> String? {
+    public static func enriched(_ noteText: String, summary: String, tasks: [String],
+                                decisions: [String] = []) -> String? {
         guard noteText.contains(pendingLine) else { return nil }
         let clean = summary.trimmingCharacters(in: .whitespacesAndNewlines)
         let real = !clean.isEmpty && !clean.hasPrefix("No summary")
@@ -374,19 +392,30 @@ public struct VoiceThought: Equatable, Sendable {
         } else {
             text = text.replacingOccurrences(of: pendingLine, with: clean.isEmpty ? "No summary was made." : clean)
         }
+        // Build 402: a meeting note's tasks part is called Actions, and its decisions stand above it.
+        let meeting = text.contains("\nMeeting note · ")
+        let tasksHeading = meeting ? "\n## Actions\n" : "\n## Tasks\n"
+        let agreed = cleanList(decisions)
+        if meeting, !agreed.isEmpty, !text.contains("\n## Decisions\n"),
+           let full = text.range(of: "\n## Full text\n") {
+            let at = [text.range(of: tasksHeading)?.lowerBound, text.range(of: "\n## Ideas\n")?.lowerBound,
+                      full.lowerBound].compactMap { $0 }.min() ?? full.lowerBound
+            text.insert(contentsOf: "\n## Decisions\n\n" + agreed.map { "- " + $0 }.joined(separator: "\n") + "\n",
+                        at: at)
+        }
         let list = VoiceThought(transcript: "x", tasks: tasks, recordedAt: Date(), duration: 0).finalTasks
         guard !list.isEmpty, let full = text.range(of: "\n## Full text\n") else { return text }
         // Round 350: an Ideas part may stand between Tasks and Full text.
         let ideasAt = text.range(of: "\n## Ideas\n")
         let before: String.Index = ideasAt?.lowerBound ?? full.lowerBound
-        if let tasksAt = text.range(of: "\n## Tasks\n") {
+        if let tasksAt = text.range(of: tasksHeading) {
             // Build 349: the tasks he said already stand there: the model's go below them.
             var end = before
             if tasksAt.lowerBound >= before { return text }
             while end > text.startIndex, text[text.index(before: end)] == "\n" { end = text.index(before: end) }
             text.insert(contentsOf: list.map { "\n- " + $0 }.joined(), at: end)
         } else {
-            text.insert(contentsOf: "\n## Tasks\n\n" + list.map { "- " + $0 }.joined(separator: "\n") + "\n",
+            text.insert(contentsOf: tasksHeading + "\n" + list.map { "- " + $0 }.joined(separator: "\n") + "\n",
                         at: before)
         }
         return text
@@ -394,7 +423,7 @@ public struct VoiceThought: Equatable, Sendable {
 
     /// The Inbox's line under Notes that leads to the new note.
     public static func inboxNoteLine(title: String, duration: TimeInterval) -> String {
-        "- [[\(title)]] — voice note, \(clock(duration))"
+        "- [[\(title)]] — \(isMeeting(duration: duration) ? "meeting" : "voice note"), \(clock(duration))"
     }
 
     /// The note an Inbox line leads to when it starts with `[[Title]]` (a voice note's line),
@@ -408,6 +437,56 @@ public struct VoiceThought: Equatable, Sendable {
     }
 
     // MARK: Helpers
+
+    /// Build 402: a list from the model, each line trimmed, no dashes, no empty lines, no line
+    /// twice (any case), at most 15.
+    public static func cleanList(_ items: [String]) -> [String] {
+        var out: [String] = []
+        for item in items {
+            var line = item.trimmingCharacters(in: .whitespacesAndNewlines)
+            while line.hasPrefix("-") || line.hasPrefix("•") { line = String(line.dropFirst()).trimmingCharacters(in: .whitespaces) }
+            guard hasWords(line), !out.contains(where: { $0.lowercased() == line.lowercased() }) else { continue }
+            out.append(line)
+            if out.count == 15 { break }
+        }
+        return out
+    }
+
+    /// Build 402: the lists of a meeting's pieces taken in turns (the first of each piece, then
+    /// the second, …), so the 15 lines `cleanList` keeps come from the whole meeting.
+    public static func takingTurns(_ lists: [[String]]) -> [String] {
+        var out: [String] = []
+        let longest = lists.map(\.count).max() ?? 0
+        for i in 0..<longest { for list in lists where i < list.count { out.append(list[i]) } }
+        return out
+    }
+
+    /// Build 402: a meeting's words cut into pieces Apple's model can read (it reads about
+    /// 4,000 tokens). Each piece is at most `size` letters and ends at the end of a sentence
+    /// where there is one; nothing is left out, and nothing is in two pieces.
+    public static func pieces(of transcript: String, size: Int = 5000) -> [String] {
+        let text = clean(transcript)
+        guard size > 0, text.count > size else { return text.isEmpty ? [] : [text] }
+        var out: [String] = []
+        var rest = Substring(text)
+        while rest.count > size {
+            let window = rest.prefix(size)
+            var cut = window.endIndex
+            if let end = window.lastIndex(where: { ".!?".contains($0) }),
+               window.distance(from: window.startIndex, to: end) > size / 2 {
+                cut = window.index(after: end)
+            } else if let space = window.lastIndex(where: { $0.isWhitespace }),
+                      window.distance(from: window.startIndex, to: space) > size / 2 {
+                cut = space
+            }
+            let piece = rest[..<cut].trimmingCharacters(in: .whitespaces)
+            if !piece.isEmpty { out.append(piece) }
+            rest = rest[cut...].drop(while: { $0.isWhitespace })
+        }
+        let last = rest.trimmingCharacters(in: .whitespaces)
+        if !last.isEmpty { out.append(last) }
+        return out
+    }
 
     public static func clean(_ text: String) -> String {
         let one = text.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
@@ -468,10 +547,12 @@ public extension Vault {
     @discardableResult
     ///
     /// Build 349: `intoDay` is the day whose daily note took the thought; its tasks go there.
-    func addLateVoiceSummary(path: String, summary: String, tasks: [String], intoDay: DateOnly? = nil) throws -> Bool {
+    func addLateVoiceSummary(path: String, summary: String, tasks: [String], intoDay: DateOnly? = nil,
+                             decisions: [String] = []) throws -> Bool {
         guard CloudFiles.exists(url(for: path)) else { return false }
         var note = try loadNote(relativePath: path)
-        guard let text = VoiceThought.enriched(note.text, summary: summary, tasks: tasks) else { return false }
+        guard let text = VoiceThought.enriched(note.text, summary: summary, tasks: tasks,
+                                               decisions: decisions) else { return false }
         note.text = text
         try save(note)
         let list = VoiceThought(transcript: "x", tasks: tasks, recordedAt: Date(), duration: 0).finalTasks

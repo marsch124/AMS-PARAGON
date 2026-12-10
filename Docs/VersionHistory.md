@@ -1,6 +1,36 @@
 # Version history
 
-The version is shown as 1.0 (401) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (402) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 402 · 10 December 2026
+
+**Meeting notes from long recordings, and a box for each person you share with.**
+
+### New
+- **Meeting notes (Record a Thought).** Before: a recording could run 30 minutes and every recording became a "voice note". Now: a recording of 30 minutes or longer becomes a **meeting note**. Its parts: **Summary**, **Decisions** (what was agreed), **Actions** (what someone will do), **Ideas** (only if there are any) and **Full text**. The top line reads "Meeting note · Thursday 14:00 · 45:12". A shorter recording still reads "Voice note · …". A meeting note carries the tags **voice** and **meeting**.
+- **A recording may run 2 hours.** Before: 30 minutes, then it stopped and saved. Now: 2 hours. At 2 hours it stops and saves by itself.
+- **The whole meeting is read.** Before: Apple's on-device model read only about the first 6,000 letters, roughly the first 5 minutes of talk, so the end of a long meeting never reached the summary. Now: it reads the whole meeting, piece by piece. This takes longer, so for a meeting the summary, decisions and actions usually come a little later. The note first shows the key points and the words "The summary is still being written. PARAGON adds it the next time it opens." Then PARAGON fills them in the next time it is open. For a long meeting it may take a few minutes: keep PARAGON open.
+- **Meeting actions go to the Inbox.** Like a voice note's tasks, at most 10. The Inbox line reads "[[Title]] — meeting, 45:12" (a voice note's still reads "voice note, 0:42").
+- **A box for each person (Actions › Filter › WHO).** Before: the row had one box, **Mine 12**. Now: beside it there is a box for each person who appears in your shared projects or is named on a task, for example **Anna's 4**: only the actions named for that person (`@who(Anna)`). The number is how many actions you would see. Only one box of this row can be ticked at a time: ticking **Anna's** unticks **Mine**, and the other way round. When the filter is folded, the row's words at the top say "Anna's".
+
+- **Write it up again** on a meeting note reads the whole meeting too (it may take a few minutes), and its new actions go under **Actions**, never into a second list.
+- **A recording saved after a crash** that is 30 minutes or longer is written up as a meeting as well.
+- **The Voice notes list** shows a meeting note's time and length like any voice note's.
+- **Several notes waiting for their summary:** the short ones are written first, the meetings last, so a long meeting never keeps a short note waiting.
+
+### Unchanged
+- Recordings shorter than 30 minutes are exactly as before: title, summary, key points, tasks, "Voice note" line.
+
+### Already done
+- The signs (ring = sync only, dot = the part's colour, orange = needs a look) came in build 393.
+- The Plan page lines up (the day name starts where "Calendar" starts; the band words are 16 in) since build 393.
+- Your notes live in PARAGON's own iCloud folder since 16 November.
+
+### Docs
+- How it works and the guide: Record a thought (meeting notes) and the Actions filter (the person boxes). No new sign.
+
+### Not proven yet
+- Not yet tried with a real meeting of an hour or more, and not with several people in the shared projects on a device.
 
 ## Build 401 · 10 December 2026
 

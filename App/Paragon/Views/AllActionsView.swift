@@ -277,20 +277,37 @@ struct AllActionsView: View {
             // (set when a project is first shared); without it no task can be told apart.
             // A ticked box always stays, so it can be unticked (build 175's rule).
             let me = model.config.myName
-            if SharedTasks.cleanName(me) != nil || model.actionFilter.mine != nil {
+            // Build 402 (his pick): a box for each person he shares with, beside Mine.
+            // A ticked box always stays, so it can be unticked (build 175's rule).
+            let named = ActionFilter.people(among: all, sharedWith: model.notes.flatMap(\.sharedWith), me: me)
+            let people = named + [model.actionFilter.person].compactMap { $0 }
+                .filter { ticked in !named.contains { $0.lowercased() == ticked.lowercased() } }
+            if SharedTasks.cleanName(me) != nil || model.actionFilter.mine != nil || !people.isEmpty {
                 // Build 365: the box carries its number, right beside the word, like "Actions 12":
                 // the open actions that would be listed with Mine ticked (other boxes and the
                 // search words as they are now). 0 reads "Mine 0".
                 let query = phoneQuery.trimmingCharacters(in: .whitespaces)
                 let mineRefs = model.actionFilter.mineCount(among: all, me: me, today: .today(),
                                                            matching: { $0.task.title.matchesListSearch(query) })
-                row("Who", choices: [
+                let mineBox: [Choice] = SharedTasks.cleanName(me) != nil || model.actionFilter.mine != nil ? [
                     Choice(id: "who.mine", title: "Mine \(mineRefs)", isOn: model.actionFilter.mine != nil,
                            spoken: "Mine, \(mineRefs) \(mineRefs == 1 ? "task" : "tasks")") {
                         model.actionFilter.mine = model.actionFilter.mine == nil ? SharedTasks.cleanName(me) : nil
+                        if model.actionFilter.mine != nil { model.actionFilter.person = nil }
                     }
-                ])
-                .help("Only your actions: those with your name or no name")
+                ] : []
+                let personBoxes: [Choice] = people.map { name in
+                    let count = model.actionFilter.personCount(name, among: all, today: .today(),
+                                                               matching: { $0.task.title.matchesListSearch(query) })
+                    let isOn = model.actionFilter.person?.lowercased() == name.lowercased()
+                    return Choice(id: "who.person.\(name)", title: "\(SharedTasks.possessive(name)) \(count)", isOn: isOn,
+                                  spoken: "\(SharedTasks.possessive(name)), \(count) \(count == 1 ? "task" : "tasks")") {
+                        model.actionFilter.person = isOn ? nil : name
+                        if !isOn { model.actionFilter.mine = nil }
+                    }
+                }
+                row("Who", choices: mineBox + personBoxes)
+                .help("Mine: your actions (your name or no name). A name: only the actions for that person")
             }
         }
         .padding(.horizontal, 10)
