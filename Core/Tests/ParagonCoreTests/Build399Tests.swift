@@ -16,7 +16,7 @@ final class Build399Tests: XCTestCase {
         XCTAssertTrue(marks.contains("static let bar: CGFloat = 22"))
         XCTAssertTrue(marks.contains("static let tap: CGFloat = 22"))
         let search = try source("App/Paragon/Views/SettingsSearchViews.swift")
-        XCTAssertTrue(search.contains(#"MarkImage("xmark.circle", size: Marks.tap)"#))
+        XCTAssertTrue(search.contains(#"MarkImage("xmark.circle", size: 26)"#)) // build 401: 26
         XCTAssertFalse(search.contains(#"MarkImage("xmark.circle", text: .footnote)"#))
         let map = try source("App/Paragon/Views/MapView.swift")
         XCTAssertFalse(map.contains(#""plus.magnifyingglass", size: 16"#))
