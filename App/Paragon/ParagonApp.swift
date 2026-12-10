@@ -38,7 +38,7 @@ struct ParagonApp: App {
                 // goes to this window and does not make a second one (build 276).
                 .modifier(TakesLinksInOpenWindow())
                 #if os(macOS)
-                .modifier(OpensSettingsWindow())
+                .modifier(OpensSettingsWindow(model: model))
                 #endif
                 // Build 317: a press on a note in the system search opens it here.
                 .modifier(SystemSearchLink(model: model))

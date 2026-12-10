@@ -276,7 +276,9 @@ extension AppModel {
 #if os(macOS)
 /// Build 400: opens the Settings window when `settingsWindowRequest` goes up (Jump's Setting rows).
 struct OpensSettingsWindow: ViewModifier {
-    @EnvironmentObject private var model: AppModel
+    /// Handed in, not from the environment: the modifier sits outside `.environmentObject`
+    /// on the window, where the environment has no model (the 400 launch check crashed on it).
+    @ObservedObject var model: AppModel
     @Environment(\.openSettings) private var openSettings
 
     func body(content: Content) -> some View {
