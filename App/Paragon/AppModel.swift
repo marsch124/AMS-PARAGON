@@ -166,7 +166,7 @@ enum AppSheet: String, Identifiable {
 
 /// Bumped on every push so the running build can be told apart from an older one.
 enum BuildStamp {
-    static let number = 397
+    static let number = 398
 }
 
 @MainActor
@@ -477,6 +477,9 @@ final class AppModel: ObservableObject {
     /// The inbox line being sorted, as `TaskRef.triageID`. Shared so the middle column and
     /// the "File it" column on the right are talking about the same line.
     @Published var inboxSelection: String?
+    /// Build 398: asks the Inbox row with this `triageID` to open its Rename field. Set by the
+    /// R and Return keys and by the File it title's right-click menu; the row clears it.
+    @Published var inboxRenameRequest: String?
     /// True only while "Open the Inbox note" is showing the raw note. Otherwise the Inbox's
     /// right-hand column is "File it" — a note selected elsewhere must not take it over.
     @Published var inboxShowsNote = false

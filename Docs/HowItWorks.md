@@ -3527,3 +3527,9 @@ The "Training:" line on Today. The contract is Triathlon's `round-28/today-note-
 - **Launch argument.** `-paragon-training-sample`, only with `-paragon-test-vault`: the memory source holds a made-up note for today's date, written now, one session: Run, "Easy run", 45 min, to do, open link `amsworkoutsync://session/sample-run`. Without it a test-vault run has no note, so no line.
 - **Tests.** `TrainingTodayTests` (Core): one to do with its link, mixed sessions, all done, rest day, yesterday's note, a note 37 hours old, `v` 2, a link with another scheme, garbage bytes. Screen test `testTheTrainingLineShowsOnToday`: with the two launch arguments `today.training` exists and reads "Training: Run 45 min".
 - **Not seen.** The real keychain across the apps (also an iPad-on-Mac Triathlon read by the sandboxed Mac PARAGON); the press really opening Triathlon on a device; Triathlon not installed (the press then does nothing visible).
+
+## Exact details (build 398)
+
+- **Inbox keys:** with a line picked and the capture field not focused, **R** and **Return** ask the row to open its rename field (`AppModel.inboxRenameRequest` = the line's `triageID`; the row takes it and clears it). The line stays picked (unlike T, M, D, ⌫, which move on). The hint line reads "T today · M tomorrow · D done · R rename · ⌫ delete".
+- **Rename field:** Return saves (`renameTask`), Escape (`onExitCommand`) closes it with the old words. Identifier `inbox.renameField`.
+- **File it title (Mac):** the big title has a context menu: **Rename…** (same request as R), a divider, then `InboxLineMenu` without its own Rename. Identifier `inbox.fileIt.title`. Before 398 it had no menu.

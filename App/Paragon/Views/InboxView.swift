@@ -282,6 +282,9 @@ struct InboxTriageView: View {
         .onKeyPress(KeyEquivalent("m")) { act { model.setDueDate($0, .today().adding(days: 1)) } }
         .onKeyPress(KeyEquivalent("d")) { act { model.toggle($0) } }
         .onKeyPress(.delete) { act { model.deleteTask($0) } }
+        // Build 398 (his ask): R or Return renames the picked line, which stays picked.
+        .onKeyPress(KeyEquivalent("r")) { renameSelected() }
+        .onKeyPress(.return) { renameSelected() }
         .onAppear {
             model.afterUpdate {
                 model.inboxShowsNote = false
@@ -353,7 +356,7 @@ struct InboxTriageView: View {
             Spacer()
             #if os(macOS)
             // The keys exist on the Mac only; on the phone the line only wrapped beside the heading.
-            Text("T today · M tomorrow · D done · ⌫ delete")
+            Text("T today · M tomorrow · D done · R rename · ⌫ delete")
                 .font(Txt.listSecond)
                 .foregroundStyle(.faint)
             #endif
@@ -414,6 +417,12 @@ struct InboxTriageView: View {
         return .handled
     }
 
+    private func renameSelected() -> KeyPress.Result {
+        guard !captureFocused, let ref = selected else { return .ignored }
+        model.inboxRenameRequest = ref.triageID
+        return .handled
+    }
+
     private func move(_ delta: Int) -> KeyPress.Result {
         guard !captureFocused, !items.isEmpty else { return .ignored }
         let ids = items.map(\.triageID)
@@ -454,6 +463,9 @@ struct InboxRow: View {
                         .textFieldStyle(.roundedBorder)
                         .focused($fieldFocused)
                         .onSubmit(commit)
+                        // Escape = Cancel: the old words stay.
+                        .onExitCommand { editing = false }
+                        .accessibilityIdentifier("inbox.renameField")
                 } else {
                     // Build 367: two lines, and the whole of it for the line that is picked, so a
                     // long line can be read right above the buttons that decide about it.
@@ -520,9 +532,17 @@ struct InboxRow: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("inbox.\(ref.task.title)")
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+        .onChange(of: model.inboxRenameRequest) { _, _ in takeRenameRequest() }
     }
 
     private var isSelected: Bool { model.inboxSelection == ref.triageID }
+
+    /// Build 398: the R / Return keys and the File it title's menu ask through the model.
+    private func takeRenameRequest() {
+        guard model.inboxRenameRequest == ref.triageID else { return }
+        model.inboxRenameRequest = nil
+        startEditing()
+    }
 
     private func startEditing() {
         draft = Note.removingTag(Note.nextActionTag, from: ref.task.title)
@@ -873,6 +893,14 @@ struct InboxFileItView: View {
                 Text(Note.removingTag(Note.nextActionTag, from: ref.task.title))
                     .font(Txt.sectionTitle)
                     .fixedSize(horizontal: false, vertical: true)
+                    // Build 398: it had no menu at all. Right-click → Rename… opens the
+                    // line's field on the left; the rest is the line's own menu.
+                    .contextMenu {
+                        Button("Rename\u{2026}") { model.inboxRenameRequest = ref.triageID }
+                        Divider()
+                        InboxLineMenu(ref: ref)
+                    }
+                    .accessibilityIdentifier("inbox.fileIt.title")
                 if let due = ref.task.dueDate {
                     MarkLabel(ref.task.dueText ?? due.description, ref.task.dueTime == nil ? "calendar" : "clock", text: .footnote)
                         .font(Txt.label)

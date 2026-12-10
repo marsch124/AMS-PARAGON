@@ -1,6 +1,23 @@
 # Version history
 
-The version is shown as 1.0 (397) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (398) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 398 · 10 December 2026
+
+**Rename an Inbox line with one key, and from the File it title.**
+
+### New
+- **R or Return renames the picked Inbox line (Mac, and iPad with a keyboard).** Before: Rename… was only on the line's right-click menu. Now: pick a line, press **R** or **Return**, and its words open for typing. Return saves the new words, Escape keeps the old ones. The line stays picked.
+
+### Fixed
+- **Right-clicking the big title in the File it column opens a menu (Mac).** Before: nothing happened, no menu at all. Now: a menu with **Rename…** on top (it opens the line's words on the left for typing), then the line's usual menu: Move to, Turn into a note, Block time, Remove the date, Snooze, Delete.
+- **Escape while renaming keeps the old words.** Before: Escape did nothing in the rename field.
+
+### Docs
+- How it works, Sorting the Inbox, says how to rename.
+
+### Not proven yet
+- Not yet seen on your own Mac and iPad.
 
 ## Build 397 · 9 December 2026
 
