@@ -3208,9 +3208,18 @@ final class ScreenTests: XCTestCase {
         #if os(macOS)
         return reveal(target)
         #else
-        for _ in 0..<tries {
-            if target.exists && target.isHittable { return target }
-            app.swipeDown()
+        // 10 Dec 2026 (build 398): swipe on the review's own list, never the whole app. A swipe
+        // that started on the step strip at the top moved nothing, so "Open all" stayed off
+        // screen with no frame and GitHub's run went red. Twelve tries, the list is longer now.
+        for _ in 0..<max(tries, 12) {
+            if target.exists && !target.frame.isEmpty && target.isHittable { return target }
+            let list = element("review.list")
+            if list.exists && !list.frame.isEmpty {
+                list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+                    .press(forDuration: 0.05, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)))
+            } else {
+                app.swipeDown()
+            }
         }
         return target
         #endif
