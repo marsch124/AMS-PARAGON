@@ -418,7 +418,7 @@ struct InboxTriageView: View {
     }
 
     private func renameSelected() -> KeyPress.Result {
-        guard !captureFocused, let ref = selected else { return .ignored }
+        guard !captureFocused, !model.inboxRenaming, let ref = selected else { return .ignored }
         model.inboxRenameRequest = ref.triageID
         return .handled
     }
@@ -464,8 +464,12 @@ struct InboxRow: View {
                         .focused($fieldFocused)
                         .onSubmit(commit)
                         // Escape = Cancel: the old words stay.
-                        .onKeyPress(.escape) { editing = false; return .handled }
+                        .onKeyPress(.escape) { model.inboxRenaming = false; editing = false; return .handled }
                         .accessibilityIdentifier("inbox.renameField")
+                        // Build 400: clicking away saves too, and frees R / Return again.
+                        .onChange(of: fieldFocused) { _, focused in
+                            if !focused, editing { commit() }
+                        }
                 } else {
                     // Build 367: two lines, and the whole of it for the line that is picked, so a
                     // long line can be read right above the buttons that decide about it.
@@ -546,11 +550,13 @@ struct InboxRow: View {
 
     private func startEditing() {
         draft = Note.removingTag(Note.nextActionTag, from: ref.task.title)
+        model.inboxRenaming = true
         editing = true
         fieldFocused = true
     }
 
     private func commit() {
+        model.inboxRenaming = false
         editing = false
         model.renameTask(ref, to: draft)
     }

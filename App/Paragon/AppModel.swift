@@ -166,7 +166,7 @@ enum AppSheet: String, Identifiable {
 
 /// Bumped on every push so the running build can be told apart from an older one.
 enum BuildStamp {
-    static let number = 399
+    static let number = 400
 }
 
 @MainActor
@@ -480,6 +480,9 @@ final class AppModel: ObservableObject {
     /// Build 398: asks the Inbox row with this `triageID` to open its Rename field. Set by the
     /// R and Return keys and by the File it title's right-click menu; the row clears it.
     @Published var inboxRenameRequest: String?
+    /// Build 400 (his 398 try-out, 3.3): true while a line's rename field is open, so Return
+    /// there saves instead of asking for a rename again (which put the old words back).
+    var inboxRenaming = false
     /// True only while "Open the Inbox note" is showing the raw note. Otherwise the Inbox's
     /// right-hand column is "File it" — a note selected elsewhere must not take it over.
     @Published var inboxShowsNote = false
@@ -1063,7 +1066,8 @@ final class AppModel: ObservableObject {
         guard !isWorkVisit(target) else { return false }
         if let path = target.path, note(at: path) == nil { return false }
         return ScreenVisitRule.isAMove(toSectionKey: target.section?.key, toNote: target.path,
-                                       nowSectionKey: section?.key, nowNote: selectedNotePath)
+                                       nowSectionKey: (currentVisit?.section == .map ? SidebarSection.map : section)?.key,
+                                       nowNote: selectedNotePath)
     }
 
     private static var isPhoneDevice: Bool {
@@ -1092,18 +1096,28 @@ final class AppModel: ObservableObject {
     }
 
     private func recordScreenVisit(from previous: SidebarSection?) {
+        // Build 400 (his 398 try-out, 3.2): on the Mac, choosing Map in the sidebar opens the Map's own window and puts
+        // the section straight back (ContentView), so `section` never stays on .map. The arrival
+        // is told apart by `previous == .map`: that is the Map having been chosen. It is the
+        // Map that is visited, whatever the sidebar shows, so Back can return to it.
+        var mapChosen = false
+        #if os(macOS)
+        mapChosen = previous == .map && section != .map
+        #endif
+        let arrived: SidebarSection? = mapChosen ? .map : section
         // Build 394: the screen of the place we are at, whether or not a note is open on it.
         let here = currentVisit?.section?.key
-        guard ScreenVisitRule.counts(sectionKey: section?.key, previousKey: here,
+        guard ScreenVisitRule.counts(sectionKey: arrived?.key, previousKey: here,
                                      noteOpen: selectedNotePath != nil, onPhone: Self.isPhoneDevice) else { return }
         // The very first change since the app started: the screen it started on is the place
-        // Back returns to.
-        if currentVisit == nil, let previous, previous != .work {
-            currentVisit = Visit(section: previous, path: selectedNotePath)
+        // Back returns to (for a Map click that is the screen the sidebar went back to).
+        if currentVisit == nil {
+            let first = mapChosen ? section : previous
+            if let first, first != .work { currentVisit = Visit(section: first, path: selectedNotePath) }
         }
         // Build 394: the note still open beside the new screen belongs to the place (the Mac
         // keeps it open), so Back returns to this screen with that note.
-        let visit = Visit(section: section, path: selectedNotePath)
+        let visit = Visit(section: arrived, path: selectedNotePath)
         guard visit != currentVisit else { return }
         if let currentVisit { backStack.append(currentVisit) }
         if backStack.count > Self.historyLimit {
@@ -6144,6 +6158,10 @@ final class AppModel: ObservableObject {
     @Published var settingsJumpToSync = false
     /// Build 394: words a Jump row asks Settings to put in its search field. Settings takes them once.
     @Published var settingsSearchRequest: String?
+    /// Build 400 (his 398 try-out, 3.1): Jump asks for the Settings window by raising this;
+    /// `OpensSettingsWindow` answers with SwiftUI's openSettings. The old AppKit selector
+    /// (showSettingsWindow:) does nothing on current macOS, so Return on a Setting row did nothing.
+    @Published var settingsWindowRequest = 0
     /// Build 300: the iPhone sync button's "Sync settings…" asks the tab in front to push Settings.
     @Published var phoneSyncSettingsRequests = 0
 

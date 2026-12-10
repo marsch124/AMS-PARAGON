@@ -248,7 +248,7 @@ Since build 368, a project can be linked to an event in **Finance Steward** (nee
 - **Pinned (since build 393):** up to 5 notes you keep close. On the Mac and iPad: a group **Pinned** above **Do** in the sidebar, only when a note is pinned. On the iPhone: under the search field in **Browse**. **Pin** and **Unpin** are in the note's menu and its row menu. Work notes cannot be pinned.
 - **Find (since build 393):** a group with **Tags**, **Map** and **Recent** in the sidebar (and a **Search** row on the iPad). In **Browse** on the iPhone it holds **Tags** and **Map**. The old **Plan** group of **Browse** is now **Look back**.
 - **Jump (Mac and iPad, since build 393):** press **Command-J** (or **Go › Jump to…**; before build 394 the key was Command-K). A small panel asks **Jump to a screen or a note**. Type a few letters, press the arrow keys, then Return. With nothing typed it shows the 5 notes opened last. The last row always searches all notes. It also finds the parts of Settings (grey word **Setting**): type "sync" and **Reminders sync** is a row; choose it and Settings opens with only that part. Escape closes it.
-- **Round search button (iPhone, since build 393):** beside the four tabs, on every tab. It opens **Browse** (before: a fifth tab with a folder). The field **Search or jump to…** at the top of Browse opens the same jump page. Since build 394 its field is a grey rounded box like a search field, with one line under it: "Type a name: a screen (Today), a note, or a part of Settings (sync). Or tap a row below." Its last row searches all notes.
+- **Round Browse button (iPhone, since build 393):** beside the four tabs, on every tab. Since build 400 its sign is a folder with a magnifier: your places and search. It opens **Browse** (before: a fifth tab with a folder). The field **Search or jump to…** at the top of Browse opens the same jump page. Since build 394 its field is a grey rounded box like a search field, with one line under it: "Type a name: a screen (Today), a note, or a part of Settings (sync). Or tap a row below." Its last row searches all notes.
 
 ![The Jump page: "sync" finds a part of Settings](guide-jump)
 
@@ -398,6 +398,8 @@ In Safari, Photos, Files, Mail and others, press **Share** and choose PARAGON. I
 
 ## Signs in this app
 
+- **Folder with a magnifier** (round button beside the iPhone tabs): Browse, your places and search.
+- **A white sign on a coloured square** (Browse list on the iPhone): the part of the app that row opens, in that part's colour.
 - **Green** is Projects and Actions, **pink** is Areas and Tags, and **blue** is Resources, Recent, Templates and Search.
 - **Grey** is Archive, Deleted and Work, and **gold** is Goals and the Map.
 - **Leaf green** is the Inbox, and **purple** is Today, Calendar and Plan.

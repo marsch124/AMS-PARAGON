@@ -70,6 +70,7 @@ enum Marks {
         // Round 9 (build 316): a task's deadline has a mark of its own — a pennant on its pole,
         // standing on the finish line. The project keeps the waving flag.
         "deadline": .init(kind: .drawn(Marks.deadlinePath)),
+        "browse": .init(kind: .drawn(Marks.browsePath)),
         // Build 332: One thing — the figure 1 (build 393: without the ring it first had).
         "one.thing": .init(kind: .drawn(Marks.oneThingPath)),
         // Round 350: a place a reminder rings at (a pin), and a person a task or note is about
@@ -192,6 +193,9 @@ enum Marks {
     static let mappinPath = "M12 20.5C8 15.5 6 12.5 6 9.5a6 6 0 0 1 12 0c0 3-2 6-6 11Z M12 7.6a1.9 1.9 0 1 0 0 3.8a1.9 1.9 0 1 0 0-3.8Z"
     static let personLinkedPath = "M12 4.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7Z M5 20c0-3.9 3.1-6.5 7-6.5s7 2.6 7 6.5"
     static let peoplePath = "M10 6a3 3 0 1 0 0 6a3 3 0 1 0 0-6Z M4 20c0-3.6 2.7-6 6-6s6 2.4 6 6 M15.2 5.3a2.6 2.6 0 1 1 1.3 4.9 M17.8 14.2c2.2.6 3.7 2.7 3.7 5.8"
+    /// Build 400 (his words: "it is not only search"): Browse = your places + search, so a
+    /// folder with a magnifier at its lower right, on the 24-point grid in the library's style.
+    static let browsePath = "M10 20H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h4.2l2 2H19a2 2 0 0 1 2 2v2 M3 9.5h8 M19.5 16a3.5 3.5 0 1 1-7 0a3.5 3.5 0 1 1 7 0 M18.6 18.6L21.5 21.5"
     static let deadlinePath = "M7 20.5V3.5 M7 4.5L18.5 8.75L7 13 M3.5 20.5h13"
 
     /// One thing (build 332): a ring with the figure 1 in it.

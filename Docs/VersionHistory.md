@@ -1,6 +1,26 @@
 # Version history
 
-The version is shown as 1.0 (399) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (400) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 400 · 10 December 2026
+
+**Your iPhone icon wishes, and four fixes from your try-out of build 398.**
+
+### Changed
+- **Browse has its own sign (iPhone).** Before: the round button beside the tabs showed a magnifier, as if it were only search. Now: a folder with a magnifier — your places and search.
+- **Bigger tab icons (iPhone).** Before: 24 points. Now: 28 points. The bar is no taller.
+- **Browse list icons (iPhone).** Before: a small coloured sign beside each row (Calendar, Weekly review, Voice notes, Done, Where did it go?, Deleted, Templates, Snippets, Settings and Help…). Now: a large white sign on a square of that part's colour, as in Apple's Settings. The rows are no taller.
+
+### Fixed
+- **Return while renaming an Inbox line saves (Mac).** Before: Return put the old words back, because Return also meant "start renaming". Now: Return saves the new words. Clicking somewhere else saves too; Escape keeps the old words.
+- **Command-J opens Settings parts (Mac).** Before: typing "sync" and pressing Return on a Setting row did nothing. Now: the Settings window opens showing that part.
+- **Back reaches the Map (Mac).** Before: the Map opens in its own window, so Back (Control-Command-Left Arrow) skipped it. Now: Back goes to the Map, then to the screen before it.
+
+### Docs
+- How it works: the Browse sign and the coloured squares in "Signs in this app".
+
+### Not proven yet
+- Seen on the iPhone simulator: Browse list and the Browse sign. The three Mac fixes are built and checked by reading the code, not yet pressed on a Mac. Not yet on your own devices.
 
 ## Build 399 · 10 December 2026
 

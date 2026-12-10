@@ -55,7 +55,8 @@ struct PhoneRootView: View {
             case .actions: return SidebarSection.allActions.markName
             case .inbox: return "tray"
             // Build 393: Browse is the round search button, so it wears the magnifier.
-            case .browse: return SidebarSection.search.markName
+            // Build 400: places + search (folder with a magnifier), not a bare magnifier.
+            case .browse: return "browse"
             case .search: return SidebarSection.search.markName
             }
         }
@@ -139,7 +140,8 @@ struct PhoneRootView: View {
     }
 
     private func tabLabel(_ item: Tab) -> some View {
-        Label { Text(item.title) } icon: { Marks.image(item.symbol) }
+        // Build 400 (his ask): 28 points (was 24); the bar keeps its height.
+        Label { Text(item.title) } icon: { Marks.image(item.symbol, size: 28) }
     }
 
     /// One tab's page with what every tab has: its colour, and the focus timer's bar above the tabs.
@@ -711,8 +713,7 @@ struct PhoneBrowseView: View {
                                     }
                                 }
                             } icon: {
-                                MarkImage(section.markName)
-                                    .foregroundStyle(section.tint)
+                                BrowseRowIcon(mark: section.markName, tint: section.tint)
                             }
                         }
                         .accessibilityIdentifier("browse.\(section.key)")
@@ -721,7 +722,9 @@ struct PhoneBrowseView: View {
             }
             Section {
                 NavigationLink(value: PhoneRoute.settings) {
-                    MarkLabel("Settings and Help", "gear")
+                    Label { Text("Settings and Help") } icon: {
+                        BrowseRowIcon(mark: "gear", tint: Theme.fallbackTint)
+                    }
                 }
             }
             Section {
@@ -746,8 +749,7 @@ struct PhoneBrowseView: View {
                                 Text("\(model.workNotes.count)").foregroundStyle(.soft)
                             }
                         } icon: {
-                            MarkImage(SidebarSection.work.markName)
-                                .foregroundStyle(SidebarSection.work.tint)
+                            BrowseRowIcon(mark: SidebarSection.work.markName, tint: SidebarSection.work.tint)
                         }
                     }
                 }
@@ -971,3 +973,19 @@ struct PhoneSectionScreen: View {
     }
 }
 #endif
+
+
+/// Build 400 (his words on the Browse list: "too small freeking icons !!!"): a row's mark large
+/// and white on a tile of the part's own colour, as in Apple's Settings — 30-point tile, 20-point
+/// mark (was a 17-point coloured mark with no tile). The rows are no taller.
+struct BrowseRowIcon: View {
+    let mark: String
+    let tint: Color
+
+    var body: some View {
+        MarkImage(mark, size: 20)
+            .foregroundStyle(.white)
+            .frame(width: 30, height: 30)
+            .background(tint, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+    }
+}

@@ -234,13 +234,13 @@ extension AppModel {
                 // that part is on the page.
                 settingsSearchRequest = target.title
                 #if os(macOS)
-                NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+                settingsWindowRequest += 1
                 #else
                 activeSheet = .settings
                 #endif
             } else if target.id == Self.jumpSettingsKey {
                 #if os(macOS)
-                NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+                settingsWindowRequest += 1
                 #else
                 activeSheet = .settings
                 #endif
@@ -271,3 +271,16 @@ extension AppModel {
         }
     }
 }
+
+
+#if os(macOS)
+/// Build 400: opens the Settings window when `settingsWindowRequest` goes up (Jump's Setting rows).
+struct OpensSettingsWindow: ViewModifier {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.openSettings) private var openSettings
+
+    func body(content: Content) -> some View {
+        content.onChange(of: model.settingsWindowRequest) { _, _ in openSettings() }
+    }
+}
+#endif

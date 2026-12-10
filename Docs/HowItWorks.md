@@ -3537,3 +3537,10 @@ The "Training:" line on Today. The contract is Triathlon's `round-28/today-note-
 ## Exact details (build 399)
 
 - `Marks.bar` (top-bar marks) and `Marks.tap` (buttons that are only a mark): 22 pt on iPhone/iPad, 16 pt on the Mac. Buttons keep their frames. Settings search: magnifier `Marks.bar`, clear x `Marks.tap` in 36×36. Capture chip x 16 in 32×32. Calendar row arrow 17 (compact 14) in its 24/20 circle. Rule: on the iPhone, no button that is only a mark draws it under 20 points.
+
+## Exact details (build 400)
+
+- iPhone tab icons drawn at 28 pt (was 24); the bar keeps its height. Browse's mark is `browse` (`Marks.browsePath`: folder + magnifier lower right), was the bare magnifier.
+- Browse list rows: `BrowseRowIcon` = 20-pt white mark on a 30-pt rounded tile (corner 7) of the part's colour; also Settings and Help (app purple) and Work.
+- Inbox rename: `AppModel.inboxRenaming` is true while a rename field is open; R / Return are ignored then, so Return reaches the field's onSubmit and saves. Click-away saves; Escape keeps the old words.
+- Jump › a Setting row on the Mac raises `settingsWindowRequest`; `OpensSettingsWindow` (on the main window) calls SwiftUI's `openSettings`. The old `showSettingsWindow:` selector did nothing on current macOS.
