@@ -37,9 +37,11 @@ final class PutAwayScreenTests: XCTestCase {
         browse.tap()
         let row = element("browse.Where did it go?")
         var drags = 0
-        while drags < 4, !row.waitForExistence(timeout: 3) {
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
-                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)))
+        // 10 Dec 2026: 8 drags from the middle (was 4 from 0.75, which a slow GitHub machine
+        // could spend on the tab bar), so the row near the foot of Browse is always reached.
+        while drags < 8, !(row.waitForExistence(timeout: 3) && row.isHittable) {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)))
             drags += 1
         }
         XCTAssertTrue(row.exists, "Browse has no Where did it go? row.")
