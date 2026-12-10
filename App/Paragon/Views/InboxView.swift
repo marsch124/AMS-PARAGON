@@ -464,7 +464,7 @@ struct InboxRow: View {
                         .focused($fieldFocused)
                         .onSubmit(commit)
                         // Escape = Cancel: the old words stay.
-                        .onExitCommand { editing = false }
+                        .onKeyPress(.escape) { editing = false; return .handled }
                         .accessibilityIdentifier("inbox.renameField")
                 } else {
                     // Build 367: two lines, and the whole of it for the line that is picked, so a

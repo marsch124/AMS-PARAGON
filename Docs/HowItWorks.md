@@ -3531,5 +3531,5 @@ The "Training:" line on Today. The contract is Triathlon's `round-28/today-note-
 ## Exact details (build 398)
 
 - **Inbox keys:** with a line picked and the capture field not focused, **R** and **Return** ask the row to open its rename field (`AppModel.inboxRenameRequest` = the line's `triageID`; the row takes it and clears it). The line stays picked (unlike T, M, D, ⌫, which move on). The hint line reads "T today · M tomorrow · D done · R rename · ⌫ delete".
-- **Rename field:** Return saves (`renameTask`), Escape (`onExitCommand`) closes it with the old words. Identifier `inbox.renameField`.
+- **Rename field:** Return saves (`renameTask`), Escape (`onKeyPress(.escape)`) closes it with the old words. Identifier `inbox.renameField`.
 - **File it title (Mac):** the big title has a context menu: **Rename…** (same request as R), a divider, then `InboxLineMenu` without its own Rename. Identifier `inbox.fileIt.title`. Before 398 it had no menu.
