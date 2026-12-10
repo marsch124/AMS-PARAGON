@@ -47,14 +47,17 @@ struct SettingsSearchSection: View {
     var body: some View {
         Section {
             HStack(spacing: 6) {
-                MarkImage("magnifyingglass", size: Marks.bar).foregroundStyle(.soft)
+                // Build 401, his 400 try-out 1.4: 26 points (were 22), and the row no taller.
+                MarkImage("magnifyingglass", size: 26).foregroundStyle(.soft)
                 TextField("Search settings", text: $query)
                     .autocorrectionDisabled()
                     .accessibilityIdentifier("settings.search")
                 if !query.isEmpty {
                     Button { query = "" } label: {
-                        MarkImage("xmark.circle", size: Marks.tap)
-                            .frame(width: 36, height: 36)
+                        // Build 401: the 36-point frame made the field taller; the x is now
+                        // 26 points in a frame no taller than itself.
+                        MarkImage("xmark.circle", size: 26)
+                            .frame(width: 32, height: 26)
                             .contentShape(Rectangle())
                     }
                         .buttonStyle(.plain)

@@ -111,13 +111,17 @@ struct TaskContextMenu: View {
                 model.startFocus(on: ref)
             } label: {
                 MarkLabel("Focus on this", "timer")
+                    .menuMarks()
             }
             Divider()
         }
-        Section("When") { whenGroup }
-        Section("Who and where") { whoAndWhereGroup }
-        Section("What kind") { whatKindGroup }
-        Section("Move and change") { moveAndChangeGroup }
+        Group {
+            Section("When") { whenGroup }
+            Section("Who and where") { whoAndWhereGroup }
+            Section("What kind") { whatKindGroup }
+            Section("Move and change") { moveAndChangeGroup }
+        }
+        .menuMarks()
     }
 
     // MARK: The four groups

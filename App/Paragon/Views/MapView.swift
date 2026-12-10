@@ -402,16 +402,33 @@ struct MapLayout {
         }
         // A box that has been parked keeps its own place; everything else stays where the
         // layout put it. Positions are stored unzoomed, so they hold at every zoom level.
-        let placed = pending.map { p in
+        var all: [(item: Item, byHand: Bool)] = pending.map { p in
             let automatic = CGRect(x: p.x, y: (rowY[p.row] ?? 0) + p.offsetY,
                                    width: card.width, height: p.node.isChip ? chip.height : card.height)
             guard let path = p.node.note?.relativePath, let point = pinned[path] else {
-                return Item(node: p.node, frame: automatic)
+                return (Item(node: p.node, frame: automatic), false)
             }
-            return Item(node: p.node,
-                        frame: CGRect(x: point.x * zoom, y: point.y * zoom,
-                                      width: automatic.width, height: automatic.height))
+            return (Item(node: p.node,
+                         frame: CGRect(x: point.x * zoom, y: point.y * zoom,
+                                       width: automatic.width, height: automatic.height)), true)
         }
+        // Build 401: a box the owner placed by hand may land on an automatic one. His box
+        // never moves; the automatic one steps down to the next free spot, so no two boxes
+        // overlap (an automatic one yields to every hand-placed box and to earlier ones).
+        let step = (card.height + 6 * zoom)
+        for index in all.indices where !all[index].byHand {
+            var frame = all[index].item.frame
+            var tries = 0
+            while tries < 200, all.indices.contains(where: { other in
+                other != index && (all[other].byHand || other < index)
+                    && all[other].item.frame.insetBy(dx: 1, dy: 1).intersects(frame)
+            }) {
+                frame.origin.y += (frame.height < card.height ? chip.height + chipGap : step)
+                tries += 1
+            }
+            all[index].item = Item(node: all[index].item.node, frame: frame)
+        }
+        let placed = all.map(\.item)
         items = placed
         size = CGSize(width: max(placed.map(\.frame.maxX).max() ?? 0, card.width),
                       height: max(placed.map(\.frame.maxY).max() ?? 0, card.height))

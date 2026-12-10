@@ -3544,3 +3544,13 @@ The "Training:" line on Today. The contract is Triathlon's `round-28/today-note-
 - Browse list rows: `BrowseRowIcon` = 20-pt white mark on a 30-pt rounded tile (corner 7) of the part's colour; also Settings and Help (app purple) and Work.
 - Inbox rename: `AppModel.inboxRenaming` is true while a rename field is open; R / Return are ignored then, so Return reaches the field's onSubmit and saves. Click-away saves; Escape keeps the old words.
 - Jump › a Setting row on the Mac raises `settingsWindowRequest`; `OpensSettingsWindow` (on the main window) calls SwiftUI's `openSettings`. The old `showSettingsWindow:` selector did nothing on current macOS.
+
+## Exact details (build 401)
+
+- Mac sidebar: the key (⌘1–⌘7) sits in a 26-point column, right-aligned; the count pill in a column at least 30 points wide, present on every row, so keys line up whatever the count.
+- Today band (iPhone, iPad): the pill marks are `Marks.bar` (22 pt); pill inner room 6 × 1.5 pt (was 9 × 4), so the pill keeps its size.
+- Menus (iPhone, iPad): `.menuMarks()` sets every `MarkLabel` in a task's long-press menu and the note's … menu to `Marks.menu` (32 pt). The Mac keeps Apple's menu size. Line spacing in menus is Apple's.
+- Note's … button (iPhone): mark `more.dots`, three dots of radius 1.6 on the 24 grid, at 30 pt; no ring. Pin line: mark `pin` (push pin).
+- Settings search: magnifier and x 26 pt; the x frame 32 × 26 (was 36 × 36, which made the row taller).
+- Browse gear 28 pt (was 22). Browse row tile 32 pt with a 26-pt mark (was 30 with 20).
+- Map: after layout, an automatically placed box that overlaps any other box steps down (chips by chip height, cards by card height + 6 pt, at most 200 steps). Hand-placed boxes never move; two hand-placed boxes that overlap stay where they are.

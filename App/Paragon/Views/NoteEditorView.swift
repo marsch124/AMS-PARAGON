@@ -239,6 +239,8 @@ struct NoteEditorView: View {
             if isPhone {
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
+                      // Build 401: every line's mark at `Marks.menu` (his "four times bigger").
+                      Group {
                         // Round 8 (build 315): find a word in this note, and send the note on.
                         Button {
                             findInNote()
@@ -248,8 +250,11 @@ struct NoteEditorView: View {
                         .accessibilityIdentifier("note.find")
                         shareMenu
                         if let note, note.kind != .inbox {
-                            Button(model.isPinned(note) ? "Unpin" : "Pin") { model.togglePin(note) }
-                                .accessibilityIdentifier("note.pin")
+                            // Build 401: Pin was the one line without a mark.
+                            Button { model.togglePin(note) } label: {
+                                MarkLabel(model.isPinned(note) ? "Unpin" : "Pin", "pin")
+                            }
+                            .accessibilityIdentifier("note.pin")
                         }
                         // Build 393 (pick 6): open the Map with this note's box in the middle.
                         if let note { ShowOnMapButton(note: note, withMark: true) }
@@ -278,8 +283,10 @@ struct NoteEditorView: View {
                                 MarkLabel("Delete", "trash", size: 16)
                             }
                         }
+                      }
+                      .menuMarks()
                     } label: {
-                        MarkLabel("More", "ellipsis.circle", size: Marks.bar)
+                        MarkLabel("More", "more.dots", size: 30) // build 401: ringed 22 before
                     }
                     .accessibilityIdentifier("note.more")
                 }

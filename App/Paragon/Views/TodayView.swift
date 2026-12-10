@@ -774,8 +774,11 @@ private struct HeaderActionButton: View {
                 // Build 310: on the band's white circle the mark is always the deep day
                 // shade; the bright night shade on white nearly vanished (2 to 1).
                 .foregroundStyle(onBand ? (isOn ? Color.white : tint.deep) : tint.ink)
-                .padding(.horizontal, 9)
-                .padding(.vertical, 4)
+                // Build 401, his "larger, but no more screen": on the iPhone the band's marks
+                // are 22 points (were 17) and the pill's inside room shrinks by the same, so
+                // each pill keeps its old outside size.
+                .padding(.horizontal, onBand && Marks.isPhoneSized ? 6 : 9)
+                .padding(.vertical, onBand && Marks.isPhoneSized ? 1.5 : 4)
                 .background(onBand ? (isOn ? tint.deep : Color.white) : Color.clear, in: Capsule())
                 .overlay(Capsule().strokeBorder(onBand ? Color.white.opacity(isOn ? 1 : 0)
                                                        : tint.opacity(strong ? 1 : 0.55),
@@ -793,7 +796,11 @@ private struct HeaderActionButton: View {
         } else if let title {
             Text(title)
         } else if let markName {
-            MarkImage(markName)
+            if onBand && Marks.isPhoneSized {
+                MarkImage(markName, size: Marks.bar)
+            } else {
+                MarkImage(markName)
+            }
         }
     }
 }

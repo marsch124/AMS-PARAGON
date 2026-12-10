@@ -1,6 +1,29 @@
 # Version history
 
-The version is shown as 1.0 (400) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (401) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 401 · 10 December 2026
+
+**Bigger icons where you asked, Mac keys in one column, and Map boxes that no longer sit on each other.**
+
+### Changed
+- **Keys in one column (Mac sidebar).** Before: ⌘1 to ⌘7 moved left or right with the width of the count beside them (⌘4 next to 21 stood further left than ⌘2 with no count). Now: the keys stand in a column of their own, one under the other, and the counts in a column of one width.
+- **Today's four buttons (iPhone).** Before: the icons in One, Note, Start and Close were 17 points. Now: 22 points. The white pills are the same size as before; only the room inside them shrank.
+- **Icons in the menus (iPhone, iPad).** Before: the icons in a task's long-press menu were about 13 points, and in the note's … menu 16 to 22. Now: 32 points, about four times the area. The space between the lines is Apple's own and cannot be changed.
+- **Pin has a sign.** Before: Pin in the note's … menu was the one line without an icon. Now: a push pin.
+- **The note's … button (iPhone).** Before: three small dots inside a ring, 22 points. Now: three big dots without the ring, 30 points. The button is the same size.
+- **Gear in Browse (iPhone).** Before: 22 points. Now: 28 points.
+- **Browse list icons (iPhone).** Before: a 20-point sign on a 30-point square. Now: a 26-point sign on a 32-point square, so the sign fills more of its square.
+
+### Fixed
+- **Settings search field (iPhone).** Before: build 399 put the x in a 36-point frame, which made the field taller, and the magnifier and x were still small (22). Now: both are 26 points and the field is its old height.
+- **Map boxes on top of each other (Mac, iPhone).** Before: a box you had dragged to a place could land on a box the app placed itself, and their words overlapped. Now: a box the app places steps down to the next free place. Boxes you placed yourself are never moved.
+
+### Docs
+- How it works: the push pin and the three dots in "Signs in this app".
+
+### Not proven yet
+- Seen on the iPhone simulator: Today's buttons, both menus, the … button, the gear and the Browse list. Not seen: the Settings search field (Settings does not open on the simulator) and the Mac sidebar and Map — built and checked by reading the code.
 
 ## Build 400 · 10 December 2026
 

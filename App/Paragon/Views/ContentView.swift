@@ -852,17 +852,27 @@ struct SidebarView: View {
                     .font(Txt.listSecond)
                     .lineLimit(1)
                     .foregroundStyle(chosen ? AnyShapeStyle(Color.white.opacity(0.65)) : AnyShapeStyle(.faint))
+                    // Build 401, his "always keep the command keys aligned": the key has a
+                    // column of its own, right-aligned, so ⌘1 to ⌘7 stand one under the other.
+                    .frame(width: 26, alignment: .trailing)
                     .accessibilityHidden(true)
             }
             // Build 387: the count in a pill of the part's colour (white on the chosen row).
-            if count > 0 {
-                Text("\(count)")
-                    .font(Txt.listSecond.monospacedDigit())
-                    .foregroundStyle(chosen ? Color.white : section.tint)
-                    .padding(.horizontal, 5)
-                    .padding(.vertical, 1)
-                    .background(Capsule().fill(chosen ? Color.white.opacity(0.25) : section.tint.opacity(0.16)))
+            // Build 401: the pill sits in a column of one width on every row, also when there
+            // is no count, so the keys beside it never shift with the number's width.
+            Group {
+                if count > 0 {
+                    Text("\(count)")
+                        .font(Txt.listSecond.monospacedDigit())
+                        .foregroundStyle(chosen ? Color.white : section.tint)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1)
+                        .background(Capsule().fill(chosen ? Color.white.opacity(0.25) : section.tint.opacity(0.16)))
+                } else {
+                    Color.clear.frame(width: 1, height: 1)
+                }
             }
+            .frame(minWidth: 30, alignment: .center)
         }
     }
 

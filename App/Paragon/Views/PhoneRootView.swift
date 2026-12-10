@@ -769,7 +769,7 @@ struct PhoneBrowseView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink(value: PhoneRoute.settings) {
-                    MarkImage("gear", size: 22)
+                    MarkImage("gear", size: 28) // build 401: was 22
                         .safetyDot(model.safetyNeedsALook)
                         .accessibilityLabel("Settings and Help")
                 }
@@ -983,9 +983,11 @@ struct BrowseRowIcon: View {
     let tint: Color
 
     var body: some View {
-        MarkImage(mark, size: 20)
+        // Build 401 (his "a tad larger, less room inside"): 26-point mark on a 32-point tile
+        // (was 20 on 30).
+        MarkImage(mark, size: 26)
             .foregroundStyle(.white)
-            .frame(width: 30, height: 30)
+            .frame(width: 32, height: 32)
             .background(tint, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
     }
 }

@@ -30,6 +30,20 @@ enum Marks {
     /// Build 399 (his ask, 10 Dec 2026: "Larger icons!!! But not larger button"): the marks in
     /// the top bar. 22 points on the iPhone and iPad (was 16, small in the round glass
     /// buttons); the Mac keeps 16. Only the mark grows, the button stays the size it was.
+    /// Build 401: true on the iPhone and iPad, where his "bigger icons" rounds apply.
+    #if os(macOS)
+    static let isPhoneSized = false
+    #else
+    static let isPhoneSized = true
+    #endif
+    /// Build 401 (his "icons four times bigger" in the iPhone menus): a mark in a menu line —
+    /// the note's … menu and a task's long-press menu — is drawn this big on the iPhone and
+    /// iPad (was 17 to 22). The Mac's menus keep Apple's size.
+    #if os(macOS)
+    static let menu: CGFloat? = nil
+    #else
+    static let menu: CGFloat? = 32
+    #endif
     #if os(macOS)
     static let bar: CGFloat = 16
     #else
@@ -71,6 +85,11 @@ enum Marks {
         // standing on the finish line. The project keeps the waving flag.
         "deadline": .init(kind: .drawn(Marks.deadlinePath)),
         "browse": .init(kind: .drawn(Marks.browsePath)),
+        // Build 401: Pin in the note's … menu (a push pin; it had no mark).
+        "pin": .init(kind: .drawn(Marks.pinPath)),
+        // Build 401 (his "the three dots are too small, take away the padding"): three big
+        // dots and no ring, for the note's … button on the iPhone.
+        "more.dots": .init(kind: .drawn(Marks.moreDotsPath)),
         // Build 332: One thing — the figure 1 (build 393: without the ring it first had).
         "one.thing": .init(kind: .drawn(Marks.oneThingPath)),
         // Round 350: a place a reminder rings at (a pin), and a person a task or note is about
@@ -190,6 +209,8 @@ enum Marks {
     static let rowsPath = "M4 6h16 M4 12h16 M4 18h16"
     static let columnsPath = "M4.5 4.5h3.5v15h-3.5Z M10.25 4.5h3.5v9.5h-3.5Z M16 4.5h3.5v12.5h-3.5Z"
     static let cardsPath = "M3.5 6h7.5v12h-7.5Z M13 6h7.5v12h-7.5Z M5.5 14.5h3.5 M15 14.5h3.5"
+    static let moreDotsPath = "M6.6 12a1.6 1.6 0 1 1-3.2 0a1.6 1.6 0 1 1 3.2 0 M13.6 12a1.6 1.6 0 1 1-3.2 0a1.6 1.6 0 1 1 3.2 0 M20.6 12a1.6 1.6 0 1 1-3.2 0a1.6 1.6 0 1 1 3.2 0"
+    static let pinPath = "M9 3h6 M10 3v5.5L7 12.5h10L14 8.5V3 M12 12.5V21"
     static let mappinPath = "M12 20.5C8 15.5 6 12.5 6 9.5a6 6 0 0 1 12 0c0 3-2 6-6 11Z M12 7.6a1.9 1.9 0 1 0 0 3.8a1.9 1.9 0 1 0 0-3.8Z"
     static let personLinkedPath = "M12 4.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7Z M5 20c0-3.9 3.1-6.5 7-6.5s7 2.6 7 6.5"
     static let peoplePath = "M10 6a3 3 0 1 0 0 6a3 3 0 1 0 0-6Z M4 20c0-3.6 2.7-6 6-6s6 2.4 6 6 M15.2 5.3a2.6 2.6 0 1 1 1.3 4.9 M17.8 14.2c2.2.6 3.7 2.7 3.7 5.8"
@@ -368,11 +389,16 @@ struct MarkLabel: View {
         self.style = text
     }
 
+    /// Build 401: set by `.menuMarks()` on a menu's lines; wins over the label's own size.
+    @Environment(\.menuMarkSize) private var menuSize
+
     var body: some View {
         Label {
             Text(title)
         } icon: {
-            if let fixed {
+            if let menuSize {
+                MarkImage(name, size: menuSize)
+            } else if let fixed {
                 MarkImage(name, size: fixed)
             } else {
                 MarkImage(name, text: style)
@@ -466,3 +492,20 @@ extension Marks {
     }
 }
 #endif
+
+/// Build 401: the size of the marks in a menu's lines, where `.menuMarks()` sets it.
+private struct MenuMarkSizeKey: EnvironmentKey {
+    static let defaultValue: CGFloat? = nil
+}
+
+extension EnvironmentValues {
+    var menuMarkSize: CGFloat? {
+        get { self[MenuMarkSizeKey.self] }
+        set { self[MenuMarkSizeKey.self] = newValue }
+    }
+}
+
+extension View {
+    /// Build 401: the iPhone and iPad draw every mark in these menu lines `Marks.menu` big.
+    func menuMarks() -> some View { environment(\.menuMarkSize, Marks.menu) }
+}

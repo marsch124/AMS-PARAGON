@@ -400,6 +400,8 @@ In Safari, Photos, Files, Mail and others, press **Share** and choose PARAGON. I
 
 - **Folder with a magnifier** (round button beside the iPhone tabs): Browse, your places and search.
 - **A white sign on a coloured square** (Browse list on the iPhone): the part of the app that row opens, in that part's colour.
+- **A push pin** (note's … menu): pin this note to the top of the sidebar and Browse.
+- **Three big dots** (top right of a note on the iPhone): the note's menu — Find, Share, Pin, Map, Rename, Archive, Delete.
 - **Green** is Projects and Actions, **pink** is Areas and Tags, and **blue** is Resources, Recent, Templates and Search.
 - **Grey** is Archive, Deleted and Work, and **gold** is Goals and the Map.
 - **Leaf green** is the Inbox, and **purple** is Today, Calendar and Plan.
