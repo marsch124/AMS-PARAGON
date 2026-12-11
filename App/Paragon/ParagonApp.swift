@@ -69,6 +69,8 @@ struct ParagonApp: App {
                 #if os(macOS)
                 // Build 365: Record a Thought on the Mac (⌥⌘R), and into today's note.
                 RecordThoughtCommands()
+                // Build 403: the mails chosen in Apple Mail become Inbox tasks.
+                Button("Send Mail to PARAGON") { MailBridge.send(model: model) }
                 #endif
                 // Round 9 (build 316): no dots; it opens no dialog.
                 Button("Search Everywhere") { model.section = .search }
@@ -209,6 +211,9 @@ struct ParagonApp: App {
                 Divider()
                 // Build 365: Record a Thought from the menu bar window.
                 MacRecordRow()
+                Divider()
+                // Build 403: the mails chosen in Mail, into the Inbox.
+                MacMailRow()
             }
             .environmentObject(model)
             .modifier(HandsInMainWindowOpener(model: model))

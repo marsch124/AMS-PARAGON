@@ -76,6 +76,8 @@ Each group in the Mac and iPad sidebar has a colour: Do is PARAGON coral, Goals 
 
 ## Signs in this app
 
+- **Coral note, top right of the Mac screen (since build 403)** — "1 mail sent to the Inbox": the mails you chose in Mail are in the Inbox. It goes away after 3 seconds.
+- **Dark red note, top right of the Mac screen (since build 403)** — nothing was sent, and the note says why (Mail not open, no mail chosen, PARAGON not yet allowed to talk to Mail). It stays 10 seconds.
 - **Indigo (since build 395; before, teal)** — Weekly review, Done and the Look back group in the sidebar. Orange still means only "needs a look".
 - **No + on five screens (since build 396; build 395 had two)** — **Where did it go?**, Weekly review, Done, Deleted and Recent have no **+** in the top bar, because it only made an Inbox note that these lists do not show. **Command-N** and the round **+** on the iPhone tabs still make a note.
 - **Ring means sync only (since build 393)** — the clock ring is the one ring that says something: when Reminders last synced. A task's own tick circle, the plain circle of an "N open" count, status **Active**, "not chosen" in a pick list and the Plan time cards stay as they were; about 10 screens use a plain circle and are not changed yet.
@@ -2222,6 +2224,18 @@ Other apps can send things to PARAGON with their **Share** button. Text and link
 - **Nothing is lost when PARAGON is closed half-way.** Waiting shares are filed 1 at a time, and each is struck from the waiting list only when it is in its note. The waiting copies of the files are removed only after the note is saved.
 - **Cancel** removes the copies made for that share.
 - **In the Inbox.** A shared picture shows as a small square picture; a shared PDF shows its first page, its name and its number of pages. A press opens it large. The row has the bin but no **Make task** button. The bin removes the line only; the file stays in its folder.
+
+### Send Mail to PARAGON (Mac only, since build 403)
+
+Before, from Apple Mail you could only select some text and use Share › PARAGON. The Inbox line had no subject, no sender and no link back to the mail. Now the mails you chose in Mail become Inbox tasks. Nothing changed on the iPhone and the iPad: Share from Mail works as before. There is no email address to forward mail to.
+
+- **Four ways in.** (1) In Mail, click one or more mails and choose **Mail › Services › Send Mail to PARAGON**; the entry shows only in Mail (Info.plist `NSServices`, message `sendMail`, required context `com.apple.mail`). (2) **File › Send Mail to PARAGON** in PARAGON. (3) The button **Send chosen mail to Inbox** in PARAGON's menu bar window, under **Record a thought**. (4) The link `amspara://mail`, for a Stream Deck key or a Shortcut. All four do the same thing.
+- **How it asks.** PARAGON asks Mail for its chosen mails (their subject, sender and Message-ID) with a short AppleScript. The first time, macOS asks "PARAGON wants to control Mail": press **OK**. The choice is kept in System Settings › Privacy & Security › Automation › PARAGON › Mail.
+- **The line.** One open task for each mail, in the **Inbox**: `Subject — from Name [Open the mail](message://%3C…%3E)`. The name is the sender's name, or the address when the mail carries no name. The link is made from the mail's own Message-ID and opens that very mail in Mail on the Mac; on the iPhone and the iPad a tap on a link to another app opens it.
+- **Small rules.** No subject: "Mail with no subject". A subject over 140 letters is cut at 140 and ends with "…". Square brackets in the subject or the name become round ones. A line break in the subject becomes a space. No Message-ID: the line is filed without the link.
+- **At most 20 mails at a time.** The first 20 are filed, in the order Mail gives them. The note names how many were left out: "20 mails sent to the Inbox (3 left out: 20 at a time)".
+- **The note.** A small note at the top right of the screen, so you see it while PARAGON stays in the background. Coral, 3 seconds: "1 mail sent to the Inbox" or "N mails sent to the Inbox". Dark red, 10 seconds, when nothing was sent: Mail is not open; no mail is chosen in Mail; PARAGON may not talk to Mail yet (go to System Settings › Privacy & Security › Automation › PARAGON and switch on Mail); or Mail did not answer.
+- **Never silent.** Every way it can go wrong ends in a dark red note that says what to do. Nothing is filed in that case.
 
 ## Pictures and PDFs in a note
 

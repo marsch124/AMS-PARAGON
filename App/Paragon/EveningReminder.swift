@@ -498,6 +498,8 @@ final class ReminderAppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Build 389: the two menu bar icons get their hidden names once they exist.
         MenuBarNames.applySoon()
+        // Build 403: Mail › Services › Send Mail to PARAGON.
+        MailService.register()
     }
 }
 

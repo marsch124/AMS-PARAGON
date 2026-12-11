@@ -41,6 +41,8 @@
 	</array>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>PARAGON asks Mail for the mails you chose, so Send Mail to PARAGON can put them in your Inbox with a link back to each mail.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>PARAGON shows calendar events for the day next to your tasks in Today and in daily notes.</string>
 	<key>NSCalendarsUsageDescription</key>
@@ -98,6 +100,28 @@
 		<string>UIInterfaceOrientationPortraitUpsideDown</string>
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<!-- Build 403: Mail › Services › Send Mail to PARAGON (Mac only; shown only in Mail). -->
+	<key>NSServices</key>
+	<array>
+		<dict>
+			<key>NSMenuItem</key>
+			<dict>
+				<key>default</key>
+				<string>Send Mail to PARAGON</string>
+			</dict>
+			<key>NSMessage</key>
+			<string>sendMail</string>
+			<key>NSPortName</key>
+			<string>PARAGON</string>
+			<key>NSRequiredContext</key>
+			<dict>
+				<key>NSApplicationIdentifier</key>
+				<array>
+					<string>com.apple.mail</string>
+				</array>
+			</dict>
+		</dict>
 	</array>
 	<key>UISupportsDocumentBrowser</key>
 	<true/>

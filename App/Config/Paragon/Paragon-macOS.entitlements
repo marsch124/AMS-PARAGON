@@ -4,6 +4,13 @@
 <dict>
 	<key>com.apple.security.app-sandbox</key>
 	<true/>
+	<!-- Build 403: Send Mail to PARAGON asks Apple Mail for the chosen mails (Apple Events). -->
+	<key>com.apple.security.automation.apple-events</key>
+	<true/>
+	<key>com.apple.security.temporary-exception.apple-events</key>
+	<array>
+		<string>com.apple.mail</string>
+	</array>
 	<!-- Round 350: the microphone for dictating into capture, the place name for a capture,
 	     and the network for searching a place for a reminder. Each is asked only when used. -->
 	<key>com.apple.security.device.audio-input</key>

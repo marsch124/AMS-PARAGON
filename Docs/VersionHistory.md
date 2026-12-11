@@ -1,6 +1,38 @@
 # Version history
 
-The version is shown as 1.0 (402) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (403) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 403 · 11 December 2026
+
+**Send Mail to PARAGON: the mails you chose in Apple Mail become Inbox tasks, each with a link back to the mail (Mac only).**
+
+### New
+- **Mail › Services › Send Mail to PARAGON.** Before: from Mail you could only select some text and use Share › PARAGON. The Inbox line had no subject, no sender and no way back to the mail. Now: click one or more mails in Mail and choose **Mail › Services › Send Mail to PARAGON**. The entry shows only in Mail.
+- **One open task for each mail.** The line reads `Subject — from Name` and then a link **Open the mail**. A tap on the link opens that very mail in Mail. On the iPhone and the iPad, a tap on a link to another app opens it too.
+- **Three more ways in.** **File › Send Mail to PARAGON** in PARAGON. The button **Send chosen mail to Inbox** in PARAGON's menu bar window, under **Record a thought**. The link `amspara://mail`, for a Stream Deck key or a Shortcut.
+- **A note says how it went.** A small note at the top right of the screen, so you see it even though PARAGON stays in the background. It is coral and stays 3 seconds: "1 mail sent to the Inbox" or "3 mails sent to the Inbox".
+- **A dark red note says why nothing was sent.** It stays 10 seconds. The reasons: Mail is not open; no mail is chosen in Mail; PARAGON may not talk to Mail yet. The first time, macOS asks "PARAGON wants to control Mail": press **OK**. If you pressed Don't Allow, go to System Settings › Privacy & Security › Automation › PARAGON and switch on **Mail**.
+- **Small rules for the line.** A mail with no subject reads "Mail with no subject". A subject longer than 140 letters is cut and ends with "…". Square brackets in the subject or the name become round ones, so the line stays one task and one link. A mail with no Message-ID is still filed, without the link.
+- **At most 20 mails at a time.** If you chose more, the first 20 are filed and the note says how many were left out, for example "20 mails sent to the Inbox (3 left out: 20 at a time)".
+
+### Before / Now
+- Before: Share › PARAGON from Mail sent only the text you had selected.
+- Now: the mail's subject, its sender and a link back, for as many mails as you chose (up to 20).
+- There is no email address to forward mail to. You chose not to have one.
+
+### Unchanged
+- iPhone and iPad: Share from Mail works exactly as before.
+- The Mac Share menu, the Inbox keys and every other part of PARAGON are as they were.
+
+### Signs
+- **Coral note** at the top right: the mails were sent to the Inbox.
+- **Dark red note** at the top right: nothing was sent, and it says why.
+
+### Docs
+- Guide: Sharing into PARAGON (a part on mail). How it works: Sharing into PARAGON (the full detail) and Signs in this app.
+
+### Not proven yet
+- Not yet tried by hand in Mail on a Mac with real mails, and not the first-time macOS question "PARAGON wants to control Mail".
 
 ## Build 402 · 10 December 2026
 

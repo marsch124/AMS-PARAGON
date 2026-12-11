@@ -6027,3 +6027,10 @@ The shared "All keys" window (AMS-Keys package, fixed-keys form `KeysWindow(grou
 - `KeysDesk.showKeys` starts true with the launch argument `-paragon-keys` (pictures only; use with `-paragon-test-vault`).
 - `BuildStamp.number` 397; Docs: VersionHistory (Build 397, header 1.0 (397)), HowItWorks (All keys). No new mark, colour, rule or test.
 
+## Build 403 — Send Mail to PARAGON (Mac only)
+- Core: `Core/Sources/ParagonCore/Vault/MailCapture.swift` (`MailMessage`: `senderName`, `link` = `message://%3C…%3E`, `inboxLine` = `Subject — from Name [Open the mail](…)`, `parse` with U+001F between fields and U+001E between mails, `limit` 20, `message(filed:leftOut:)`). Rules: empty subject "Mail with no subject"; over 140 letters cut with "…"; `[` `]` in subject/name become `(` `)`; no Message-ID = no link.
+- App: `App/Paragon/MailBridge403.swift` (macOS only): `MailBridge.chosenMails()` runs an AppleScript against `com.apple.mail` (`selection`: subject, sender, message id), `MailBridge.send(model:)` files each mail with `model.capture(text:target:.inbox, asTask: true)`, `MailService` (Services entry point, `sendMail`, registered with `NSApp.servicesProvider`), `MailSentNotice` (NSPanel top right, id `mail.sentNotice`; coral 3 s, dark red 10 s), `MacMailRow` (button `menubar.sendMail` under Record a thought). `ParagonApp.swift`: File › Send Mail to PARAGON and the link `amspara://mail`.
+- Entitlements, BOTH Mac files (`App/Config/Paragon/Paragon-macOS.entitlements` and `Paragon-macOS-Debug.entitlements`): `com.apple.security.automation.apple-events` = true and `com.apple.security.temporary-exception.apple-events` = `com.apple.mail`.
+- `App/Config/Paragon/Info.plist`: `NSServices` entry (menu item "Send Mail to PARAGON", `NSMessage` = `sendMail`, `NSRequiredContext` = `com.apple.mail`) and `NSAppleEventsUsageDescription`.
+- Test: `MailCaptureTests` (Core). The macOS question "PARAGON wants to control Mail" and the Services entry in Mail were not tried by hand.
+- Docs: VersionHistory (Build 403, header 1.0 (403)), Guide (Sharing into PARAGON + Signs), HowItWorks (Sharing into PARAGON + Signs in this app: coral and dark red note).

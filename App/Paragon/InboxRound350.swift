@@ -109,6 +109,13 @@ extension AppModel {
     /// Returns true when the link was one of these two.
     func handleCaptureControlLink(_ url: URL) -> Bool {
         guard url.scheme?.lowercased() == CaptureItem.urlScheme, let host = url.host?.lowercased() else { return false }
+        #if os(macOS)
+        // Build 403: `amspara://mail` sends the mails chosen in Apple Mail to the Inbox.
+        if host == "mail" {
+            afterUpdate { MailBridge.send(model: self) }
+            return true
+        }
+        #endif
         if host == "capture", CaptureItem(url: url) == nil {
             afterUpdate {
                 #if os(iOS)
