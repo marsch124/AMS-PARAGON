@@ -73,7 +73,7 @@ enum VoiceLook {
 
     /// Where it goes, in the words the rest of PARAGON uses.
     static func place(_ s: VoiceActivityAttributes.ContentState) -> String {
-        s.intoToday ? "Today's note" : "Inbox"
+        s.intoToday ? "Today's note" : (s.project ?? "Inbox")
     }
 
     static func heading(_ s: VoiceActivityAttributes.ContentState) -> String {
@@ -81,7 +81,7 @@ enum VoiceLook {
         case .preparing: return "Getting ready"
         case .listening: return s.paused ? "Paused · \(place(s))" : "Listening · \(place(s))"
         case .writing: return "Writing it up…"
-        case .saved: return s.intoToday ? "Saved to today's note" : "Saved to Inbox"
+        case .saved: return s.intoToday ? "Saved to today's note" : "Saved to \(s.project ?? "Inbox")"
         case .nothing: return "Nothing saved"
         }
     }

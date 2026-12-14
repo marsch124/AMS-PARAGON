@@ -51,6 +51,14 @@ struct CalendarEventRow: View {
     let date: DateOnly
     var compact = false
 
+    /// Build 405: a real meeting (not a time block, not all day) that starts within 15
+    /// minutes or is running now.
+    private var isOnNow: Bool {
+        guard !event.isTimeBlock, !event.isAllDay else { return false }
+        let now = Date()
+        return now >= event.start.addingTimeInterval(-15 * 60) && now < event.end
+    }
+
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: compact ? 6 : 8) {
             Circle()
@@ -96,6 +104,25 @@ struct CalendarEventRow: View {
                 }
             }
             Spacer(minLength: 0)
+            // Build 405: while a meeting is on (from 15 minutes before), the row shows
+            // **Record** itself, so the action is not hidden in the hold / right-click menu.
+            if isOnNow {
+                Button {
+                    model.recordNotes(for: event)
+                } label: {
+                    MarkLabel("Record", "mic")
+                        .font(Txt.label.weight(.semibold))
+                        .lineLimit(1)
+                        .fixedSize()
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Color(red: 0.20, green: 0.45, blue: 0.80), in: Capsule()) // meeting blue, deep enough for white words
+                        .foregroundStyle(Color.white)
+                }
+                .buttonStyle(.plain)
+                .help("Record notes for this meeting")
+                .accessibilityIdentifier("event.record")
+            }
             Button {
                 model.openInCalendar(event)
             } label: {

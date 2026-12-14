@@ -91,6 +91,15 @@ targets:
         # Build 348: Record a thought (Action Button, Siri, Shortcuts).
         NSMicrophoneUsageDescription: PARAGON listens while you record a thought and writes down what you say. Everything stays on this device.
         NSSpeechRecognitionUsageDescription: PARAGON turns a recorded thought into text on this device.
+        # Build 403 (moved here in 405 so xcodegen keeps them): Send Mail to PARAGON (Mac).
+        NSAppleEventsUsageDescription: PARAGON asks Mail for the mails you chose, so Send Mail to PARAGON can put them in your Inbox with a link back to each mail.
+        NSServices:
+          - NSMessage: sendMail
+            NSPortName: PARAGON
+            NSMenuItem:
+              default: Send Mail to PARAGON
+            NSRequiredContext:
+              NSApplicationIdentifier: [com.apple.mail]
         UIBackgroundModes: [audio]
         # Build 317: the focus timer on the iPhone's Lock Screen and in the Dynamic Island.
         NSSupportsLiveActivities: true

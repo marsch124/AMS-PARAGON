@@ -1200,6 +1200,9 @@ final class VoiceRecorder {
         #else
         // Build 366: the live page inside PARAGON shows the same state, large.
         VoiceLiveCenter.shared.show(state, startedAt: startedAt)
+        // Build 405: the Lock Screen card names the meeting's project, like the page does.
+        var state = state
+        state.project = MeetingNow.shared.projectTitle(saved: state.stage == .saved)
         let content = ActivityContent(state: state, staleDate: nil)
         if activity == nil || activity?.attributes.startedAt != startedAt {
             for old in Activity<VoiceActivityAttributes>.activities { await old.end(nil, dismissalPolicy: .immediate) }

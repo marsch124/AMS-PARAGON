@@ -26,6 +26,8 @@ struct VoiceCardState: Codable, Hashable, Sendable {
     var length: String
     /// Build 349: the thought is meant for today's daily note, not the Inbox.
     var intoToday = false
+    /// Build 405: the project a meeting recorded with **Record notes** goes to (nil = Inbox).
+    var project: String? = nil
     /// Round 350: recording is paused. The clock stands still and shows `length`.
     var paused = false
     /// Round 350: seconds spent paused so far; the running clock counts from
