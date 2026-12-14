@@ -220,6 +220,8 @@ enum MacVoice {
 /// any desktop picture.
 struct MacVoiceCardView: View {
     @ObservedObject var center: VoiceCardCenter
+    /// Build 405: the meeting this recording belongs to (**Record notes** on a calendar event).
+    @ObservedObject private var meetingNow = MeetingNow.shared
     static let width: CGFloat = 360
     /// The recording red of the iPhone's card (`VoiceLook.red`).
     static let red = Color(red: 0.886, green: 0.294, blue: 0.290)
@@ -256,7 +258,8 @@ struct MacVoiceCardView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 dot(stage, state: state)
-                Text(VoiceCardWords.heading(stage, paused: state.paused, intoToday: state.intoToday))
+                Text(VoiceCardWords.heading(stage, paused: state.paused, intoToday: state.intoToday,
+                                            project: meetingNow.projectTitle(saved: stage == .saved)))
                     .font(Txt.listTitle)
                     .foregroundStyle(listening ? Self.red : Color.white)
                     .lineLimit(1)
@@ -286,6 +289,10 @@ struct MacVoiceCardView: View {
                     CardButton(title: "Close", id: "voiceCard.close") { center.close() }
                 }
             } else {
+                // Build 405: the meeting, its people, the brief and where the note goes.
+                if let meeting = meetingNow.context, stage != .nothing {
+                    MeetingBox(meeting: meeting, intoToday: state.intoToday, small: true)
+                }
                 if !points.isEmpty { pointList(points) }
                 let heard = stage == .listening ? VoiceCardWords.heard(tasks: state.tasksFound, marks: state.marks) : ""
                 HStack(alignment: .firstTextBaseline, spacing: 6) {

@@ -111,11 +111,15 @@ public enum VoiceItems {
     }
 
     /// The small grey words beside the kind: where it goes, or when.
-    public static func whereLine(_ item: VoiceItem, today: DateOnly, intoToday: Bool) -> String {
+    ///
+    /// Build 405: `project` = the project a meeting recorded from the calendar was filed in; an
+    /// action already filed there says so.
+    public static func whereLine(_ item: VoiceItem, today: DateOnly, intoToday: Bool, project: String? = nil) -> String {
         if item.created { return "Created" }
         if item.skipped { return "Skipped" }
         switch item.kind {
         case .action:
+            if !intoToday, item.filedAsTask, let project, !project.isEmpty { return project }
             return intoToday ? "Today's note" : "Inbox"
         case .note:
             return item.diary ? "Today's note" : "Resources"
