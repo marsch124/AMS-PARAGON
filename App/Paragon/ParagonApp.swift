@@ -95,6 +95,11 @@ struct ParagonApp: App {
                 Button("Jump to\u{2026}") { model.toggleJump() }
                     .keyboardShortcut("j", modifiers: [.command])
                     .disabled(model.vault == nil)
+                // Build 405 (his pick): a question, answered on the device from his notes.
+                // ⇧⌘A — A for Ask; no other menu line of PARAGON has it.
+                Button("Ask Your Notes\u{2026}") { model.openAsk() }
+                    .keyboardShortcut("a", modifiers: [.command, .shift])
+                    .disabled(model.vault == nil)
                 Divider()
                 #if os(macOS)
                 // The planner is the Time Blocks section itself since build 150. This is the

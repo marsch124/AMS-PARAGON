@@ -178,6 +178,11 @@ struct ContentView: View {
                 JumpField(style: .panel, close: { model.activeSheet = nil })
                     .environmentObject(model)
                     .environment(\.focusBarShown, false)
+            case .ask:
+                // Build 405: Go › Ask Your Notes… (⇧⌘A), the Jump row and the Browse tile.
+                AskNotesPage()
+                    .environmentObject(model)
+                    .environment(\.focusBarShown, false)
             case .settings:
                 NavigationStack {
                     SettingsView()

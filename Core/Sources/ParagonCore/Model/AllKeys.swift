@@ -43,6 +43,7 @@ public enum AllKeys {
         ]),
         Card(title: "Find", lines: [
             l("jump", "Jump to\u{2026}", "\u{2318}J"),
+            l("ask", "Ask Your Notes\u{2026}", "\u{21E7}\u{2318}A"),
             l("search", "Search Everywhere", "\u{21E7}\u{2318}F"),
             l("find", "Find in Note", "\u{2318}F"),
             l("next", "Find Next", "\u{2318}G"),

@@ -160,6 +160,8 @@ enum AppSheet: String, Identifiable {
     case whatsNew
     /// Build 393 (his pick 1): the Jump field, a small panel over the window (Mac and iPad).
     case jump
+    /// Build 405 (his pick): **Ask your notes** — a question, answered on the device from his notes.
+    case ask
 
     var id: String { rawValue }
 }
@@ -6162,6 +6164,11 @@ final class AppModel: ObservableObject {
     /// `OpensSettingsWindow` answers with SwiftUI's openSettings. The old AppKit selector
     /// (showSettingsWindow:) does nothing on current macOS, so Return on a Setting row did nothing.
     @Published var settingsWindowRequest = 0
+    /// Build 405: the question the Ask your notes page opens with (from a Jump row), or empty.
+    @Published var askQuestion = ""
+    /// Build 405: a note was opened from Ask your notes. A count, never a latch: the iPhone
+    /// hears it and chooses the tab that can show a note.
+    @Published var askNoteOpened = 0
     /// Build 300: the iPhone sync button's "Sync settings…" asks the tab in front to push Settings.
     @Published var phoneSyncSettingsRequests = 0
 
