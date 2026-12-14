@@ -677,43 +677,21 @@ struct VoiceLivePageView: View {
                 Text(item.text)
                     .font(Txt.value)
                     .fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 6) {
-                    ForEach(VoiceItem.Kind.allCases, id: \.self) { kind in
-                        Button {
-                            setKind(kind, of: item)
-                        } label: {
-                            Text(kind.title)
-                                .font(Txt.label)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 5)
-                                .background(RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                    .fill(kind == item.kind ? Self.tint(kind).opacity(0.28) : Color.white.opacity(0.06)))
-                                .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                    .stroke(kind == item.kind ? Self.tint(kind) : Color.white.opacity(0.18), lineWidth: 0.5))
-                                .foregroundStyle(kind == item.kind ? Self.tint(kind) : Color.white)
+                // Build 405: the words never break ("Cre-/ate" on the iPhone with big text). When the
+                // kind chips, Skip and Create do not fit on one line, Skip + Create go to a line of their own.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) {
+                        kindChips(item)
+                        Spacer(minLength: 4)
+                        cardActions(item, tint: tint)
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 6) { kindChips(item) }
+                        HStack(spacing: 6) {
+                            Spacer(minLength: 0)
+                            cardActions(item, tint: tint)
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("voiceLive.item.\(item.id).\(kind.rawValue)")
                     }
-                    Spacer(minLength: 4)
-                    Button("Skip") { setSkipped(true, item) }
-                        .font(Txt.label)
-                        .buttonStyle(.plain)
-                        .foregroundStyle(Self.quiet)
-                        .padding(.horizontal, 4)
-                        .accessibilityIdentifier("voiceLive.item.\(item.id).skip")
-                    Button {
-                        create(item)
-                    } label: {
-                        MarkLabel("Create", "plus")
-                            .font(Txt.label.weight(.semibold))
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 5)
-                            .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(tint))
-                            .foregroundStyle(Self.page)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("voiceLive.item.\(item.id).create")
                 }
             }
             .padding(10)
@@ -723,6 +701,57 @@ struct VoiceLivePageView: View {
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("voiceLive.item.\(item.id)")
         }
+    }
+
+    /// Build 405: the four kind chips of a card (Task, Event, Note, …).
+    @ViewBuilder
+    private func kindChips(_ item: VoiceItem) -> some View {
+        ForEach(VoiceItem.Kind.allCases, id: \.self) { kind in
+            Button {
+                setKind(kind, of: item)
+            } label: {
+                Text(kind.title)
+                    .font(Txt.label)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .fill(kind == item.kind ? Self.tint(kind).opacity(0.28) : Color.white.opacity(0.06)))
+                    .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .stroke(kind == item.kind ? Self.tint(kind) : Color.white.opacity(0.18), lineWidth: 0.5))
+                    .foregroundStyle(kind == item.kind ? Self.tint(kind) : Color.white)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("voiceLive.item.\(item.id).\(kind.rawValue)")
+        }
+    }
+
+    /// Build 405: Skip + the orange Create button, both kept whole on one line.
+    @ViewBuilder
+    private func cardActions(_ item: VoiceItem, tint: Color) -> some View {
+        Button("Skip") { setSkipped(true, item) }
+            .font(Txt.label)
+            .lineLimit(1)
+            .fixedSize()
+            .buttonStyle(.plain)
+            .foregroundStyle(Self.quiet)
+            .padding(.horizontal, 4)
+            .accessibilityIdentifier("voiceLive.item.\(item.id).skip")
+        Button {
+            create(item)
+        } label: {
+            MarkLabel("Create", "plus")
+                .font(Txt.label.weight(.semibold))
+                .lineLimit(1)
+                .fixedSize()
+                .padding(.horizontal, 9)
+                .padding(.vertical, 5)
+                .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(tint))
+                .foregroundStyle(Self.page)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("voiceLive.item.\(item.id).create")
     }
 
     /// Build 381: **Skip** — the card folds; an action already in the Inbox leaves it when the
