@@ -260,6 +260,15 @@ Since build 368, a project can be linked to an event in **Finance Steward** (nee
 
 ![Put back says where the task is open again](guide-put-back)
 
+- **Ask your notes (since build 405):** type a question and get an answer written from your notes.
+- Open it with Jump ("Ask your notes: " and your question), the tile under the search field in **Browse** (iPhone), or **Go › Ask Your Notes…** (Shift-Command-A, Mac).
+- Press **Ask**. The page says "Reading N notes…" and then shows the answer above **From these notes**.
+- It reads at most 8 notes. Notes in Work are left out.
+- The answer is written on this device. Nothing leaves it.
+- "No notes mention this." means no note fits. If Apple's model is not there, you still get the notes that fit.
+
+![Ask your notes: the answer and the notes it came from](guide-405-ask)
+
 - **Search:** on the iPhone, **Search or jump to…** at the top of **Browse**, then the row **Search all notes**; on the Mac, the toolbar field (Shift-Command-F). Type a word, then narrow it with tick boxes for tasks, kinds of note and tags. Writing "done" looks for the word; ticking **Done** asks for finished tasks.
 - **Map:** what serves what, goals at the top, then areas, projects and open tasks. A star is an aspiration, a target a goal with a date, a flag a project, four squares an area, books a resource. Click a box to open its note. On the Mac it has its own window (Shift-Command-M).
 - **Calendar:** **Day**, **Week**, **Month** and **Notes** (every daily and weekly note you have written). **Week** shows what is due each day; tasks without a date wait in **Not planned yet**, and you drag one onto a day.
@@ -382,6 +391,18 @@ Since build 348. iPhone and iPad with iOS 26 or newer (the Mac records too since
 - **Words it mishears** (Settings › Voice) teaches PARAGON your names. **Read the summary aloud** and **Summary in English** are in Settings › Voice too.
 - **Control Center:** you can add **Capture** and **Record a Thought** as buttons. They open PARAGON, so the phone must be unlocked.
 
+### Record a meeting (since build 405)
+
+- Hold (iPhone) or right-click (Mac) a meeting in Today, Plan or a daily note.
+- Choose **Record notes**. It is above **Open in Calendar**.
+- While the meeting is on, a blue **Record** button shows on its row. That is from 15 minutes before the start until the end.
+- A blue box shows the meeting name, who is invited, up to 3 earlier notes and where the notes go.
+- "Goes to: <project>" is found by the meeting name. Without a project it says "Goes to: Inbox" or "Goes to: Today".
+- The meeting note stays in Resources. Its actions go into the project note.
+- Time blocks and all-day events have no **Record**. It needs calendar access.
+
+![Record notes: the meeting box on the recording page](guide-405-meeting)
+
 ### Sharing into PARAGON
 
 In Safari, Photos, Files, Mail and others, press **Share** and choose PARAGON. It takes text, links, and up to 20 pictures and PDFs at once. Choose **Inbox** or **Today's note**, switch on **As note, not task** if you want a note, and press **Save**. PARAGON files the share the next time it comes to the front, so nothing is lost if iCloud is slow.
@@ -398,6 +419,15 @@ In Safari, Photos, Files, Mail and others, press **Share** and choose PARAGON. I
 - A dark red note says why nothing was sent.
 - The first time, macOS asks "PARAGON wants to control Mail". Press **OK**.
 - On the iPhone and the iPad, Share from Mail works as before.
+
+### Question boxes (since build 405)
+
+- A question is now a PARAGON card on a dimmed page.
+- **Return** presses the main answer, a full-colour button. A button that deletes is full red.
+- On the Mac, **Escape** is **Cancel**. A tap on the dimmed page is Cancel too.
+
+
+![The same card at night, beside the Mac cards](guide-405-cards)
 
 ## 13. Keys on the Mac
 
@@ -423,6 +453,9 @@ In Safari, Photos, Files, Mail and others, press **Share** and choose PARAGON. I
 - **Leaf green** is the Inbox, and **purple** is Today, Calendar and Plan.
 - **Indigo** is Weekly review and Done, and the **Look back** group in the sidebar (since build 395; before, teal).
 - **Orange** only ever means "needs a look".
+- **Blue Record button on a meeting row** (since build 405) means the meeting is on now: 15 minutes before the start until the end. Press it to record notes.
+- **Blue box on the recording page** (since build 405) is the meeting: name, people, earlier notes and where the notes go.
+- **Wine-red speech bubble with a question mark** (since build 405) is Ask your notes.
 - **Underlined words in the link colour** (since build 404) are a link: a click opens another app, or the mail.
 - **A coral note at the top right of the Mac screen** (since build 403) means the mails went to the Inbox. A **dark red** one means nothing was sent, and says why.
 

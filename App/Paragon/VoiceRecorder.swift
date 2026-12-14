@@ -1243,6 +1243,13 @@ final class VoiceRecorder {
         place = ProcessInfo.processInfo.arguments.contains("-paragon-voice-today") ? .today : .inbox
         resetKeyPoints()
         finished = words
+        // Build 405: `-paragon-meeting-demo` — the same demo as a meeting from the calendar (pictures).
+        if ProcessInfo.processInfo.arguments.contains("-paragon-meeting-demo") {
+            MeetingNow.shared.context = MeetingContext(
+                name: "Garden shed planning", people: ["Anna Berg", "Lars Ek"],
+                brief: ["Garden shed: a green roof needs a lighter frame", "Week 49: ask Lars about the wood"],
+                projectTitle: "Garden shed", projectPath: nil)
+        }
         await showActivity(listeningState(VoiceThought.liveTail(words)))
         // Build 363: the key points, from the model as in a real recording. For pictures the
         // card must not depend on the simulator's model: sample points after 8 seconds.

@@ -1,6 +1,52 @@
 # Version history
 
-The version is shown as 1.0 (404) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (405) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 405 · 14 December 2026
+
+**Record a meeting from the calendar, Ask your notes, and question boxes that look like PARAGON.**
+
+### New
+- **Record notes on a meeting.** Before: you started a recording by hand and filed the notes yourself. Now: hold (iPhone) or right-click (Mac) a meeting in Today, Plan or a daily note, and choose **Record notes**. It sits above **Open in Calendar**. Time blocks do not have it. It shows only when PARAGON may read your calendar.
+- **A blue Record button while the meeting is on.** From 15 minutes before the start until the end, the meeting row shows a blue **Record** button with a microphone. It does the same as **Record notes**. All-day events and time blocks do not get it.
+- **The meeting box.** When the recording starts, a blue box shows the meeting name. It shows who is invited: "With Anna Berg, Lars Ek". It shows at most 4 names, then "+ 2 more". If nobody else is invited it says "No one else is invited."
+- **Earlier notes about the meeting.** Under **Earlier notes** the box shows up to 3 lines, as "Note title: line". If there is nothing, it says "Nothing earlier about this meeting."
+- **Where the notes go.** The last line of the box says "Goes to: <project>", "Goes to: Inbox" or "Goes to: Today".
+- **PARAGON finds the project by itself.** The project has the same name as the meeting, or its name is inside the meeting name, or the meeting name is inside exactly one project name. Only open projects count. The name needs at least 4 letters, as whole words. The longest match wins.
+- **With a project, the words change.** The page says "Listening · <project>" and then "Saved to <project>". The last line says "Recorded 5:00 · saved to <project>". The Lock Screen card says "Listening · <project>" and "Saved to <project>". The cards name the project too.
+- **Filing a meeting.** The meeting note stays in Resources, with the tag meeting, **Decisions** and **Actions**. Its title is the meeting name. It gets a `related:` line with the project and a line "With: …" for the people. Its actions and a link line "[[name]] — meeting, 5:00" go into the project note, not into the Inbox. If the project is gone, they go to the Inbox. A recording of any length is a meeting note here.
+- **Stop to Today still wins.** If you chose to stop to Today, the notes go to Today, not to the project.
+- **Words when it cannot start.** "A recording is running. Stop it first, then press Record notes again." "Recording could not start: <reason>". "Record notes needs iOS 26 or newer."
+- **Ask your notes.** Before: you could only search for words. Now: ask a question in plain words and get an answer written from your notes. The answer is written on this device. Nothing leaves it. It uses Apple's on-device model.
+- **Three ways to open it.** In Jump, type "Ask your notes: " and your question. On the iPhone, a tile under the search field in Browse. On the Mac, **Go › Ask Your Notes…**, key Shift-Command-A, also on the All keys card **Find**.
+- **How it answers.** The page says **Ask a question about your notes** and has the button **Ask**. It says "Reading N notes…" while it works. The answer stands above **From these notes**, a list of the notes it used. Press **Done** to close.
+- **What it reads.** At most 8 notes, 4,800 letters in all, 1,500 letters from each note. Notes in Work are left out. If the notes do not say it, the answer is "The notes do not say."
+- **Time limit.** It stops after 90 seconds and tries once more with the 3 best notes.
+- **When it cannot answer.** "No notes mention this." If Apple's model is not on the device: "Apple's on-device model is not available on this device — here are the notes that fit". If it fails this time: "The on-device model could not write an answer this time — here are the notes that fit". You still get the list of notes.
+- **Question boxes are cards now.** Before: the plain Apple box with grey buttons. Now: a PARAGON card on a dimmed page. The main answer is a full-colour button, and **Return** presses it. A button that deletes is full red. The quiet answer, **Cancel** or similar, is **Escape**, or a tap on the dimmed page.
+- **These questions are cards.** "Mark the project done?" and "Move the event too?". "Delete all N for good?". Delete from Apple Calendar. "Throw away this thought?". Delete template. Reset the Map boxes. Delete note, in the note and in the list. Delete tag everywhere. Restore backup. "Make N tasks?".
+
+### Fixed
+- **"+ Create" broke its word in two ("Cre-" and "ate").** Found when you tried the Action Button on 14 December, on an iPhone with big text. Now the kind buttons, **Skip** and **Create** stay on one line when they fit. If they do not fit, **Skip** and **Create** move to their own line, on the right. A button word never breaks.
+
+### Before / Now
+- Before: a recording of a meeting was a loose note in the Inbox. Now: it knows the meeting, the people and the project, and files into the project.
+- Before: a question about your notes needed you to read the search results. Now: one answer, with the notes it came from.
+- Before: question boxes looked different from the rest of PARAGON. Now: one card for all of them.
+
+### Unchanged
+- Boxes with a text field, error boxes, the safety boxes for sync, the Planner tap-to-place menu and removing a goal number keep Apple's look.
+- A recording that is not started from a meeting works as before.
+
+### Signs
+- **Blue Record button on a meeting row:** the meeting is on now (from 15 minutes before the start until the end). Press it to record notes.
+- **meeting blue on the meeting box:** it belongs to a meeting.
+- **wine-red speech bubble with a question mark:** Ask your notes.
+
+### Not proven yet
+- Tests: the meeting rules (4 data tests) and the Ask rules are green. The screen test for Ask is written but not run. The question card for "Delete all N for good?" has a screen test.
+- Not seen yet: a real recording from a meeting on the iPhone and the Mac, Ask your notes on a real iPhone, and the question card on the Mac (it must cover only the detail column).
+- Known limit: a meeting whose sound is kept with no words is filed at the next start, and goes to the Inbox, not to the project.
 
 ## Build 404 · 14 December 2026
 

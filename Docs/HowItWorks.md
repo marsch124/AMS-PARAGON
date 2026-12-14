@@ -76,6 +76,9 @@ Each group in the Mac and iPad sidebar has a colour: Do is PARAGON coral, Goals 
 
 ## Signs in this app
 
+- **Blue Record button on a meeting row (since build 405)** — the meeting is on now (15 minutes before the start until the end). Press it to record notes.
+- **Blue meeting box (since build 405)** — the box on the recording page with the meeting name, people, earlier notes and where the notes go.
+- **Wine-red speech bubble with a question mark (since build 405)** — Ask your notes.
 - **Underlined words in the link colour in a task (since build 404)** — a link. A click or tap opens another app, or the mail. The long address stays out of sight.
 - **Coral note, top right of the Mac screen (since build 403)** — "1 mail sent to the Inbox": the mails you chose in Mail are in the Inbox. It goes away after 3 seconds.
 - **Dark red note, top right of the Mac screen (since build 403)** — nothing was sent, and the note says why (Mail not open, no mail chosen, PARAGON not yet allowed to talk to Mail). It stays 10 seconds.
@@ -2476,6 +2479,49 @@ iPhone and iPad only; the Mac is unchanged (it only shows the notes).
 - **Words under the Voice rows** (Settings › **Voice**): "With Key points while you speak, the Lock Screen card lists up to 3 key points of what you have said so far; when the summary comes late, they stand in the note until it arrives. It needs Apple Intelligence."
 - **Signs.** No new switch, mark or colour. In the note, a dash line under "Key points while you spoke:" is one key point.
 - **Not seen.** A real iPhone; the late path with the phone really locked.
+
+### Record a meeting (since build 405)
+
+- **Start.** Hold (iPhone, iPad) or right-click (Mac) a meeting in **Today**, **Plan** or a daily note, and choose **Record notes** (microphone, above **Open in Calendar**). It is not on time blocks, and only shows when PARAGON may read your calendar.
+- **The blue Record button.** While a meeting is on (15 minutes before the start until the end; not all-day, not a time block) its row shows a blue **Record** button with a microphone. It does the same.
+- **Where it records.** The recorder starts in meeting mode: the live page on the iPhone and iPad, the floating card on the Mac.
+- **The meeting box (meeting blue).** Meeting name; "With Anna Berg, Lars Ek" (at most 4 names, then "+ 2 more") or "No one else is invited."; **Earlier notes** with up to 3 lines "Note title: line" or "Nothing earlier about this meeting."; and "Goes to: <project>", "Goes to: Inbox" or "Goes to: Today".
+- **Which project.** Same name; or a project name inside the meeting name (the longest); or the meeting name inside exactly one project name. At least 4 letters, whole words, open projects only. Rule: `MeetingProject.match`; the lines come from `MeetingBrief.lines`.
+- **With a project.** The page says "Listening · <project>" and "Saved to <project>", and the last line "Recorded 5:00 · saved to <project>". The Lock Screen card says the same. **Stop to Today** wins over the project.
+- **Filing.** The meeting note stays in Resources with the tag meeting, **Decisions** and **Actions**; its title is the event name. It gets `related: [Project]` and a line "With: …". Its actions and the line "[[name]] — meeting, 5:00" go into the project note, not the Inbox. If the project is gone, they go to the Inbox. A recording from a meeting is a meeting note whatever its length.
+- **Messages.** "A recording is running. Stop it first, then press Record notes again." "Recording could not start: <reason>". "Record notes needs iOS 26 or newer."
+- **Limit.** A meeting whose sound is kept with no words is filed at the next start, and goes to the Inbox, not the project.
+- **Recording page buttons (fixed in build 405).** "+ Create" broke its word on an iPhone with big text. The kind buttons, **Skip** and **Create** now stay on one line when they fit; if not, **Skip** and **Create** go to their own line, on the right. No button word breaks.
+- **Code.** Core `MeetingContext.swift`; app `MeetingRecord405.swift`; `CalendarEvent.people`. Tests `MeetingContextTests`.
+
+![Record notes: the meeting box on the recording page](guide-405-meeting)
+
+## Ask your notes
+
+Since build 405. Ask a question in plain words; PARAGON answers from your notes with Apple's on-device model.
+
+- **Where.** Jump: type "Ask your notes: " and your question. iPhone: the tile under the search field in **Browse**. Mac: **Go › Ask Your Notes…** (Shift-Command-A; also on the All keys card **Find**).
+- **The page.** **Ask a question about your notes**, the button **Ask**, "Reading N notes…" while it works, the answer, then **From these notes** and **Done**.
+- **Private.** "The answer is written on this device. Nothing leaves it."
+- **What it reads.** At most 8 notes, 4,800 letters in all, 1,500 from each note. Notes in Work are left out. If the notes do not say it, the answer is "The notes do not say."
+- **Time.** After 90 seconds it tries once more with the 3 best notes.
+- **When there is no answer.** "No notes mention this." Or: "Apple's on-device model is not available on this device — here are the notes that fit". Or: "The on-device model could not write an answer this time — here are the notes that fit".
+- **Look.** Wine red (#8C2341 by day, #E57A96 by night) and the mark "ask.notes": a speech bubble with a question mark.
+- **Code.** Core `AskNotes.swift`; app `Views/AskNotesPage.swift` (`AskNotesPage`, `AskModel`, `AppSheet.ask`, `AppModel.openAsk`). Tests `AskNotesTests`; screen test `testAskYourNotesOpensFromBrowseAndSaysWhenNoNoteFits` (not run).
+
+![Ask your notes: the answer and the notes it came from](guide-405-ask)
+
+## Question boxes are cards
+
+Since build 405. A question is a PARAGON card on a dimmed page, not Apple's grey box.
+
+- **Buttons.** The main answer is full colour and **Return** presses it. A button that deletes is full red. The quiet answer is **Escape** (Mac) or a tap on the dimmed page.
+- **Which questions.** "Mark the project done?", "Move the event too?", "Delete all N for good?", Delete from Apple Calendar, "Throw away this thought?", Delete template, Reset the Map boxes, Delete note (in the note and in the list), Delete tag everywhere, Restore backup, "Make N tasks?".
+- **Still Apple's.** Boxes with a text field, error boxes, the sync safety boxes, the Planner tap-to-place menu and removing a goal number.
+- **Code.** `Views/QuestionCard.swift`: `QuestionCardShell`, `QuestionQuietButton`, `QuestionCard`, `.questionCard(...)` (replaces `confirmationDialog`). Test `testTheEmptyDeletedQuestionIsACard`. To check on the Mac: the card covers only the detail column.
+
+
+![The same card at night, beside the Mac cards](guide-405-cards)
 
 ## System search
 

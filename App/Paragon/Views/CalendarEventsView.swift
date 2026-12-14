@@ -116,7 +116,7 @@ struct CalendarEventRow: View {
                         .fixedSize()
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
-                        .background(Color(red: 0.20, green: 0.45, blue: 0.80), in: Capsule()) // meeting blue, deep enough for white words
+                        .background(Color(red: 0.20, green: 0.45, blue: 0.80), in: Capsule()) // Meeting blue (as on the voice cards), deep enough for white words
                         .foregroundStyle(Color.white)
                 }
                 .buttonStyle(.plain)

@@ -1,0 +1,2 @@
+Fix (56026a9): recording page cards — "+ Create" broke its word "Cre-/ate" on the iPhone with big text (found in his 14 Dec Action Button test). Now the kind buttons, Skip and Create stay on one line when they fit; otherwise Skip + Create move to their own line, right side. No button word breaks.
+Mail keys (NSServices, NSAppleEventsUsageDescription) now in project.yml — regenerating the project dropped them (not in any shipped build). Nothing for him to see.

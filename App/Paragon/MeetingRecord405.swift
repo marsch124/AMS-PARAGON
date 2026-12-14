@@ -101,7 +101,7 @@ struct MeetingBox: View {
     var small = false
 
     /// The calendar blue a meeting has everywhere on the recording page.
-    static let blue = Color(red: 0.522, green: 0.718, blue: 0.922)
+    static let blue = Color(red: 0.522, green: 0.718, blue: 0.922) // the Meeting blue of the voice cards
     static let quiet = Color.white.opacity(0.65)
 
     var body: some View {
