@@ -1286,12 +1286,12 @@ struct NoteListView: View {
     /// and the grouped Projects list (build 253) both ask it and must ask it the same way.
     private func askingToTrash<Content: View>(_ content: Content) -> some View {
         content
-            .confirmationDialog("Delete \u{201C}\(noteToTrash?.displayTitle ?? "")\u{201D}?",
-                                isPresented: Binding(get: { noteToTrash != nil }, set: { if !$0 { noteToTrash = nil } }),
-                                presenting: noteToTrash) { note in
-                Button("Delete", role: .destructive) { model.trash(note) }
-            } message: { _ in
-                Text("It goes to the Deleted list, where you can put it back.")
+            .questionCard(isPresented: Binding(get: { noteToTrash != nil }, set: { if !$0 { noteToTrash = nil } }),
+                          title: "Delete \u{201C}\(noteToTrash?.displayTitle ?? "")\u{201D}?",
+                          message: "It goes to the Deleted list, where you can put it back.",
+                          mainTitle: "Delete", destructive: true,
+                          cardID: "list.deleteCard", mainID: "list.deleteConfirm", secondID: "list.deleteCancel") {
+                if let note = noteToTrash { model.trash(note) }
             }
     }
 

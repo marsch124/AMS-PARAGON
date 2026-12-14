@@ -163,10 +163,11 @@ struct MapView: View {
             ShareSheet(url: file.url)
         }
         #endif
-        .confirmationDialog("Place every box automatically again?", isPresented: $confirmResetAll) {
-            Button("Reset all", role: .destructive) { model.clearMapPositions() }
-        } message: {
-            Text("The `map:` line is taken out of every note. Nothing else changes.")
+        .questionCard(isPresented: $confirmResetAll, title: "Place every box automatically again?",
+                      message: "The `map:` line is taken out of every note. Nothing else changes.",
+                      mainTitle: "Reset all", destructive: true,
+                      cardID: "map.resetCard", mainID: "map.resetConfirm", secondID: "map.resetCancel") {
+            model.clearMapPositions()
         }
         .onAppear { rebuild() }
         .onChange(of: model.notes) { _, _ in rebuild() }

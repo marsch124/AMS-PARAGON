@@ -2765,6 +2765,36 @@ final class ScreenTests: XCTestCase {
         waitForExpectations(timeout: 10)
     }
 
+    /// Build 405: the "Delete all … for good?" question wears the same card as "What is next?";
+    /// Cancel closes it. Skips when the test vault has nothing in Deleted (no Empty button).
+    func testTheEmptyDeletedQuestionIsACard() throws {
+        app.launch()
+        #if os(macOS)
+        bringTheAppToTheFront()
+        #endif
+        let empty = element("deleted.empty")
+        guard empty.waitForExistence(timeout: appears) else {
+            throw XCTSkip("Nothing is in Deleted in the test vault. On screen: \(visibleTexts())")
+        }
+        #if os(macOS)
+        empty.pressCentre()
+        #else
+        empty.press()
+        #endif
+        let card = element("deleted.emptyCard")
+        XCTAssertTrue(card.waitForExistence(timeout: appears), "The question card did not show. On screen: \(visibleTexts())")
+        XCTAssertTrue(element("deleted.emptyConfirm").exists, "No main button.")
+        let cancel = element("deleted.emptyCancel")
+        XCTAssertTrue(cancel.exists, "No Cancel.")
+        #if os(macOS)
+        cancel.pressCentre()
+        #else
+        cancel.press()
+        #endif
+        expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: card)
+        waitForExpectations(timeout: 10)
+    }
+
     #if os(iOS)
     /// Build 366: the live page of a recording. The test recording (`-paragon-voice-demo`: sample
     /// words for about 20 seconds, then the real write-up and filing into the test notes) brings

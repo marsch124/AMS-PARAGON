@@ -236,26 +236,7 @@ struct StewardQuestionCard: View {
     private var tint: Color { ParaKind.project.tint }
 
     var body: some View {
-        ZStack {
-            Color.black.opacity(dim)
-                .ignoresSafeArea()
-                .contentShape(Rectangle())
-                .onTapGesture(perform: secondAction)
-                .accessibilityHidden(true)
-            card
-        }
-    }
-
-    private var dim: Double {
-        #if os(macOS)
-        0.25
-        #else
-        0.35
-        #endif
-    }
-
-    private var card: some View {
-        VStack(spacing: 0) {
+        QuestionCardShell(cardID: cardID, dismiss: secondAction) {
             MarkImage(ChainSymbol.project, size: 18)
                 .foregroundStyle(Color.white)
                 .frame(width: 36, height: 36)
@@ -274,22 +255,8 @@ struct StewardQuestionCard: View {
                 .buttonStyle(MainButtonStyle(color: tint))
                 .padding(.top, 14)
                 .accessibilityIdentifier(mainID)
-            Button(second, action: secondAction)
-                .buttonStyle(.plain)
-                .font(Txt.value)
-                .foregroundStyle(.secondary)
-                .padding(.top, 12)
-                .padding(.bottom, 2)
-                .keyboardShortcut(.cancelAction)
-                .accessibilityIdentifier(secondID)
+            QuestionQuietButton(title: second, id: secondID, action: secondAction)
         }
-        .padding(16)
-        .frame(maxWidth: 340)
-        .background(Color(PlatformColor.systemBackgroundColour), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
-        .padding(.horizontal, 24)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier(cardID)
     }
 }
 

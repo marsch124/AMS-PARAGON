@@ -574,12 +574,12 @@ struct SettingsView: View {
                                     set: { shown in if !shown { model.cancelOutsideRestore() } })) {
             OutsideRestoreView().environmentObject(model)
         }
-        .confirmationDialog("Restore the backup from \(backupToRestore.map { DayWords.plainWithTime($0.date) } ?? "")?",
-                            isPresented: Binding(get: { backupToRestore != nil }, set: { if !$0 { backupToRestore = nil } }),
-                            presenting: backupToRestore) { backup in
-            Button("Restore", role: .destructive) { model.restore(backup) }
-        } message: { backup in
-            Text("\(backup.noteCount) notes are written back into your notes folder, replacing the current versions. What you have now is saved as a backup first.")
+        .questionCard(isPresented: Binding(get: { backupToRestore != nil }, set: { if !$0 { backupToRestore = nil } }),
+                      title: "Restore the backup from \(backupToRestore.map { DayWords.plainWithTime($0.date) } ?? "")?",
+                      message: backupToRestore.map { "\($0.noteCount) notes are written back into your notes folder, replacing the current versions. What you have now is saved as a backup first." },
+                      mainTitle: "Restore", destructive: true,
+                      cardID: "settings.restoreCard", mainID: "settings.restoreConfirm", secondID: "settings.restoreCancel") {
+            if let backup = backupToRestore { model.restore(backup) }
         }
         .onAppear {
             model.refreshBackups()

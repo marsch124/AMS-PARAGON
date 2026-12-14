@@ -44,13 +44,14 @@ struct DeletedView: View {
                 ToolbarItem {
                     Button("Empty") { confirmEmpty = true }
                         .help("Delete everything here for good")
+                        .accessibilityIdentifier("deleted.empty")
                 }
             }
         }
-        .confirmationDialog("Delete all \(listed.count) for good?", isPresented: $confirmEmpty) {
-            Button("Delete for good", role: .destructive) { model.emptyDeleted() }
-        } message: {
-            Text("This cannot be undone.")
+        .questionCard(isPresented: $confirmEmpty, title: "Delete all \(listed.count) for good?",
+                      message: "This cannot be undone.", mainTitle: "Delete for good", destructive: true,
+                      cardID: "deleted.emptyCard", mainID: "deleted.emptyConfirm", secondID: "deleted.emptyCancel") {
+            model.emptyDeleted()
         }
         .onAppear { model.refreshDeleted() }
     }

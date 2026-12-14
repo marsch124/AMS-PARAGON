@@ -124,14 +124,12 @@ struct TemplatesView: View {
                 renaming = nil
             }
         }
-        .confirmationDialog("Delete the \u{201C}\(deleting ?? "")\u{201D} template?",
-                            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
-            Button("Delete", role: .destructive) {
-                if let deleting { model.deleteTemplate(named: deleting) }
-                deleting = nil
-            }
-        } message: {
-            Text("Only the template goes; notes already made from it are untouched. Delete the one a kind uses by default and new notes get a bare note instead.")
+        .questionCard(isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                      title: "Delete the \u{201C}\(deleting ?? "")\u{201D} template?",
+                      message: "Only the template goes; notes already made from it are untouched. Delete the one a kind uses by default and new notes get a bare note instead.",
+                      mainTitle: "Delete", destructive: true,
+                      cardID: "template.deleteCard", mainID: "template.deleteConfirm", secondID: "template.deleteCancel") {
+            if let deleting { model.deleteTemplate(named: deleting) }
         }
         #if os(macOS)
         .onAppear { if model.templateSelection == nil { model.templateSelection = model.templates.first?.name } }

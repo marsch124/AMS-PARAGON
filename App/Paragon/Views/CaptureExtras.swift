@@ -106,12 +106,10 @@ struct ManyLinesDialog: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .confirmationDialog(title, isPresented: $isPresented, titleVisibility: .visible) {
-                Button("One task each", action: each)
-                    .accessibilityIdentifier("capture.many.each")
-                Button("Keep as one", role: .cancel, action: one)
-                    .accessibilityIdentifier("capture.many.one")
-            }
+            .questionCard(isPresented: $isPresented, title: title, mainTitle: "One task each",
+                          secondTitle: "Keep as one", cardID: "capture.many.card",
+                          mainID: "capture.many.each", secondID: "capture.many.one",
+                          main: each, second: one)
     }
 }
 

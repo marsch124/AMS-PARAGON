@@ -106,15 +106,12 @@ struct TagsView: View {
         } message: {
             Text("Every note and every task that carries it is changed.")
         }
-        .confirmationDialog("Delete #\(deleting ?? "") everywhere?",
-                            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
-            Button("Delete", role: .destructive) {
-                if let deleting { model.changeTag(deleting, to: nil) }
-                deleting = nil
-            }
-            Button("Cancel", role: .cancel) { deleting = nil }
-        } message: {
-            Text("The tag is taken out of every note and every task. The notes and the tasks themselves are kept.")
+        .questionCard(isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                      title: "Delete #\(deleting ?? "") everywhere?",
+                      message: "The tag is taken out of every note and every task. The notes and the tasks themselves are kept.",
+                      mainTitle: "Delete", destructive: true,
+                      cardID: "tag.deleteCard", mainID: "tag.deleteConfirm", secondID: "tag.deleteCancel") {
+            if let deleting { model.changeTag(deleting, to: nil) }
         }
     }
 

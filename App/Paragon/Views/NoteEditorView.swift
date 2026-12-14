@@ -174,16 +174,16 @@ struct NoteEditorView: View {
             }
             text = displayText
         }
-        .confirmationDialog("Delete \u{201C}\(note?.displayTitle ?? "")\u{201D}?", isPresented: $confirmTrash) {
-            Button("Delete", role: .destructive) {
-                guard let note else { return }
-                pendingSave?.cancel()
-                pendingSave = nil
-                isDirty = false
-                model.trash(note)
-            }
-        } message: {
-            Text("It goes to the Deleted list, where you can put it back.")
+        .questionCard(isPresented: $confirmTrash,
+                      title: "Delete \u{201C}\(note?.displayTitle ?? "")\u{201D}?",
+                      message: "It goes to the Deleted list, where you can put it back.",
+                      mainTitle: "Delete", destructive: true,
+                      cardID: "note.deleteCard", mainID: "note.deleteConfirm", secondID: "note.deleteCancel") {
+            guard let note else { return }
+            pendingSave?.cancel()
+            pendingSave = nil
+            isDirty = false
+            model.trash(note)
         }
         .alert("Rename \u{201C}\(note?.displayTitle ?? "")\u{201D}", isPresented: $renamingNote) {
             TextField("Title", text: $noteTitleDraft)

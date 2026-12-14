@@ -135,26 +135,11 @@ struct WhatNextCard: View {
     private var addMark: String { question.isAspiration ? ChainSymbol.datedGoal : ChainSymbol.project }
 
     var body: some View {
-        ZStack {
-            Color.black.opacity(dim)
-                .ignoresSafeArea()
-                .contentShape(Rectangle())
-                .onTapGesture(perform: notNow)
-                .accessibilityHidden(true)
-            card
-        }
-    }
-
-    private var dim: Double {
-        #if os(macOS)
-        0.25
-        #else
-        0.35
-        #endif
+        card
     }
 
     private var card: some View {
-        VStack(spacing: 0) {
+        QuestionCardShell(cardID: "whatnext.card", dismiss: notNow) {
             Text(WhatNextQuestion.cardTitle)
                 .font(Txt.sectionTitle)
                 .foregroundStyle(.primary)
@@ -174,22 +159,8 @@ struct WhatNextCard: View {
                 }
             }
             .padding(.top, 14)
-            Button(WhatNextQuestion.notNowTitle, action: notNow)
-                .buttonStyle(.plain)
-                .font(Txt.value)
-                .foregroundStyle(.secondary)
-                .padding(.top, 12)
-                .padding(.bottom, 2)
-                .keyboardShortcut(.cancelAction)
-                .accessibilityIdentifier("whatnext.notNow")
+            QuestionQuietButton(title: WhatNextQuestion.notNowTitle, id: "whatnext.notNow", action: notNow)
         }
-        .padding(16)
-        .frame(maxWidth: 340)
-        .background(Color(PlatformColor.systemBackgroundColour), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
-        .padding(.horizontal, 24)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("whatnext.card")
     }
 
     /// One big tile: the mark white in a full-colour circle, the title in the tint's ink, and

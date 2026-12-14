@@ -64,16 +64,12 @@ struct VoiceNotesView: View {
             }
         }
         .navigationTitle("Voice notes")
-        .confirmationDialog("Throw away this thought?",
-                            isPresented: Binding(get: { throwing != nil }, set: { if !$0 { throwing = nil } })) {
-            Button("Throw away", role: .destructive) {
-                if let throwing { model.throwAwayVoice(throwing) }
-                throwing = nil
-            }
-            .accessibilityIdentifier("voice.throw.confirm")
-            Button("Cancel", role: .cancel) { throwing = nil }
-        } message: {
-            Text("The note goes to Deleted, where it stays for 30 days. Its tasks and its line leave the Inbox.")
+        .questionCard(isPresented: Binding(get: { throwing != nil }, set: { if !$0 { throwing = nil } }),
+                      title: "Throw away this thought?",
+                      message: "The note goes to Deleted, where it stays for 30 days. Its tasks and its line leave the Inbox.",
+                      mainTitle: "Throw away", destructive: true,
+                      cardID: "voice.throw.card", mainID: "voice.throw.confirm", secondID: "voice.throw.cancel") {
+            if let throwing { model.throwAwayVoice(throwing) }
         }
     }
 
