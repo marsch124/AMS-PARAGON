@@ -250,6 +250,9 @@ extension Theme {
     /// The colour of anything that belongs to no part: Browse, Settings, a plain link. Purple,
     /// Today's colour — the home screen's. Its own colour set, FallbackTint.
     static let fallbackTint = Color("FallbackTint")
+    /// Build 405: Ask your notes has a colour of its own, a leaf green (day #37801C, night
+    /// #8FD66B) between the Inbox's olive and the projects' sea green. Nothing else wears it.
+    static let askTint = Color("AskTint")
     /// Hairlines and the night border round a panel.
     static let line = Color(day: 0xE2E6EB, night: 0x2E333A)
     /// Build 394: the fill of a field that must be seen as a place to type (the iPhone Jump page).

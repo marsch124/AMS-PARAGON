@@ -2663,6 +2663,28 @@ final class ScreenTests: XCTestCase {
                       "\"sync\" was typed and there is no Reminders sync row (jump.row.Reminders sync). On screen: \(visibleTexts())")
     }
 
+    /// Build 405: Browse has the tile **Ask your notes** (`browse.ask`); its page has the field,
+    /// the Ask button, the line that nothing leaves the device and Done. A question no note
+    /// fits says so in one line (`ask.notice`), with or without the on-device model.
+    func testAskYourNotesOpensFromBrowseAndSaysWhenNoNoteFits() {
+        let browse = element("tab.browse")
+        XCTAssertTrue(browse.waitForExistence(timeout: appears), "No Browse tab.")
+        browse.press()
+        let tile = element("browse.ask")
+        XCTAssertTrue(tile.waitForExistence(timeout: 20), "Browse has no Ask your notes tile (browse.ask). On screen: \(visibleTexts())")
+        tile.press()
+        let field = element("ask.field")
+        XCTAssertTrue(field.waitForExistence(timeout: 20), "The Ask your notes page has no field (ask.field). On screen: \(visibleTexts())")
+        XCTAssertTrue(element("ask.privacy").exists, "The page does not say that nothing leaves the device (ask.privacy).")
+        XCTAssertTrue(element("ask.done").exists, "The page has no Done (ask.done).")
+        field.press()
+        field.typeText("zzqqxx")
+        element("ask.button").press()
+        XCTAssertTrue(element("ask.notice").waitForExistence(timeout: 20),
+                      "A question no note fits was asked and the page says nothing (ask.notice). On screen: \(visibleTexts())")
+        element("ask.done").press()
+    }
+
     /// Build 393 (pick 20): Settings opens with a search field (`settings.search`) and tiles
     /// (`settings.tile.<name>`); words typed keep only the blocks that hold them.
     func testSettingsHasASearchFieldAndTiles() {

@@ -26,18 +26,23 @@ struct JumpField: View {
     /// One row under the field.
     private enum Row: Identifiable {
         case target(JumpRule.Target)
+        /// Build 405: "Ask your notes: <typed words>".
+        case ask
         case searchAll
 
         var id: String {
             switch self {
             case .target(let target): return target.id
+            case .ask: return "jump.ask"
             case .searchAll: return "jump.searchAll"
             }
         }
     }
 
     private var rows: [Row] {
-        model.jumpTargets(typed: typed).map(Row.target) + [.searchAll]
+        // Build 405: with words typed, the line before the last one asks the notes about them.
+        let asks: [Row] = typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? [] : [.ask]
+        return model.jumpTargets(typed: typed).map(Row.target) + asks + [.searchAll]
     }
 
     var body: some View {
@@ -152,6 +157,7 @@ struct JumpField: View {
     private func identifier(of row: Row) -> String {
         switch row {
         case .target(let target): return "jump.row.\(target.title)"
+        case .ask: return "jump.ask"
         case .searchAll: return "jump.searchAll"
         }
     }
@@ -159,6 +165,7 @@ struct JumpField: View {
     private func rowTitle(_ row: Row) -> String {
         switch row {
         case .target(let target): return target.title
+        case .ask: return AskNotes.jumpLine(typed)
         case .searchAll:
             let words = typed.trimmingCharacters(in: .whitespacesAndNewlines)
             return words.isEmpty ? "Search all notes" : "Search all notes for \u{201C}\(words)\u{201D}"
@@ -177,6 +184,7 @@ struct JumpField: View {
     private func rowTint(_ row: Row) -> Color {
         switch row {
         case .searchAll: return SidebarSection.search.tint
+        case .ask: return Theme.askTint
         case .target(let target):
             if target.isScreen { return section(of: target)?.tint ?? Theme.fallbackTint }
             return model.note(at: target.id)?.tint ?? Theme.fallbackTint
@@ -188,6 +196,8 @@ struct JumpField: View {
         switch row {
         case .searchAll:
             PartMark(markName: SidebarSection.search.markName, color: SidebarSection.search.tint)
+        case .ask:
+            PartMark(markName: "ask.notes", color: Theme.askTint)
         case .target(let target):
             if target.isScreen {
                 PartMark(markName: section(of: target)?.markName ?? "gear",
@@ -211,6 +221,10 @@ struct JumpField: View {
             willOpen(nil)
             close()
             model.afterUpdate { model.afterUpdate { model.jumpSearchAll(words) } }
+        case .ask:
+            // Build 405: the Ask your notes page opens with these words and asks at once.
+            close()
+            model.afterUpdate { model.afterUpdate { model.openAsk(words) } }
         case .target(let target):
             willOpen(target)
             close()

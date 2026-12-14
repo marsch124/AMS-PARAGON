@@ -14,6 +14,7 @@
 		21377D2262626913A626AACB /* PutAwayScreenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45DD9B84C79609BF782D018E /* PutAwayScreenTests.swift */; };
 		22C9DAD4998A986F0473429B /* ParagonWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 1847519BE0051EFAB44AA4D3 /* ParagonWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		257B573BA8DBE27CEC19DF21 /* ParagonCore in Frameworks */ = {isa = PBXBuildFile; productRef = F7C362F03D42E9BC8FBE7A65 /* ParagonCore */; };
+		28B9672BAF7337756A655879 /* guide-who-row-night.png in Resources */ = {isa = PBXBuildFile; fileRef = 7BF702B262A36C8BCEFFD65C /* guide-who-row-night.png */; };
 		2DE65A6140F1B8674A911988 /* AMSIcons in Frameworks */ = {isa = PBXBuildFile; productRef = B6C6B82F7E49A3CAFD602C03 /* AMSIcons */; };
 		3752069BA243D43F74CAC588 /* ParagonCore in Frameworks */ = {isa = PBXBuildFile; productRef = B5861B3AD6F50041A1F8A8B9 /* ParagonCore */; };
 		3BA6401900B83781207CA428 /* AMSKeys in Frameworks */ = {isa = PBXBuildFile; productRef = 6A8DC64FA4ACFBC0EAD7D04D /* AMSKeys */; };
@@ -36,6 +37,7 @@
 		D0761C51B3731FF3CC98D777 /* guide-task-menu-day.png in Resources */ = {isa = PBXBuildFile; fileRef = 46F929CA3BA7878BC8A8E026 /* guide-task-menu-day.png */; };
 		D1E880036A65093134509C6F /* guide-review-indigo-night.png in Resources */ = {isa = PBXBuildFile; fileRef = C9C845046E9F766A1B5A713A /* guide-review-indigo-night.png */; };
 		D8353C6A9A9F64B540CF2311 /* guide-put-back-day.png in Resources */ = {isa = PBXBuildFile; fileRef = 4BBD76B9AADE3A46D76B42F0 /* guide-put-back-day.png */; };
+		F94D1DD675C3CC59269C7247 /* guide-who-row-day.png in Resources */ = {isa = PBXBuildFile; fileRef = B3FD2F86B446BFF677A69FF3 /* guide-who-row-day.png */; };
 		FD201D15E2B58DF729309497 /* Guide.md in Resources */ = {isa = PBXBuildFile; fileRef = 9187F98112AF98AD8FA34641 /* Guide.md */; };
 		FE7F5DC055850D7FC4750F90 /* Look.md in Resources */ = {isa = PBXBuildFile; fileRef = C1D60C15B6874D11DD911583 /* Look.md */; };
 /* End PBXBuildFile section */
@@ -97,7 +99,9 @@
 		6BD311D35F38F0FEFC26141A /* HowItWorks.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = HowItWorks.md; sourceTree = "<group>"; };
 		78AE22FC8C9C0A80A3D7CF78 /* ParagonUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = ParagonUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		793D5A9351FA1CCD45E6A334 /* guide-jump-day.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "guide-jump-day.png"; sourceTree = "<group>"; };
+		7BF702B262A36C8BCEFFD65C /* guide-who-row-night.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "guide-who-row-night.png"; sourceTree = "<group>"; };
 		9187F98112AF98AD8FA34641 /* Guide.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = Guide.md; sourceTree = "<group>"; };
+		B3FD2F86B446BFF677A69FF3 /* guide-who-row-day.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "guide-who-row-day.png"; sourceTree = "<group>"; };
 		C1D60C15B6874D11DD911583 /* Look.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = Look.md; sourceTree = "<group>"; };
 		C67B6C85C915EA73D2627A59 /* guide-jump-night.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "guide-jump-night.png"; sourceTree = "<group>"; };
 		C74E0E4FD330D93AADA9E12C /* guide-review-strip-night.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "guide-review-strip-night.png"; sourceTree = "<group>"; };
@@ -266,6 +270,8 @@
 				CAA0F9D770F7DCF041C2250B /* guide-show-on-map-night.png */,
 				46F929CA3BA7878BC8A8E026 /* guide-task-menu-day.png */,
 				3718DA6F0004A27D717E66FD /* guide-task-menu-night.png */,
+				B3FD2F86B446BFF677A69FF3 /* guide-who-row-day.png */,
+				7BF702B262A36C8BCEFFD65C /* guide-who-row-night.png */,
 			);
 			path = Pictures;
 			sourceTree = "<group>";
@@ -461,6 +467,8 @@
 				9138A119960027464F74DB87 /* guide-show-on-map-night.png in Resources */,
 				D0761C51B3731FF3CC98D777 /* guide-task-menu-day.png in Resources */,
 				78EA7964EE66BB7F186433D1 /* guide-task-menu-night.png in Resources */,
+				F94D1DD675C3CC59269C7247 /* guide-who-row-day.png in Resources */,
+				28B9672BAF7337756A655879 /* guide-who-row-night.png in Resources */,
 				C0C9FA8EFC31D5DE0C6C61CE /* index.html in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

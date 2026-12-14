@@ -83,6 +83,10 @@ struct PhoneRootView: View {
         // A section asked for from another tab — the **Week** button on **Plan** is the first
         // (build 225). Browse is the tab that can hold any section, so the request chooses it
         // here and `PhoneStack` pushes the screen in the same turn.
+        // Build 405: a note opened from Ask your notes is shown by Browse, whose stack can push it.
+        .onChange(of: model.askNoteOpened) { _, _ in
+            if tab != .browse { tab = .browse }
+        }
         .onChange(of: model.sectionRequest) { _, request in
             guard request.count > 0 else { return }
             // Round 8 (build 315): a section that is a tab of its own (Today, Inbox) is shown
@@ -681,6 +685,7 @@ struct PhoneBrowseView: View {
             // the page itself, not on a card, so they read as the head of the screen.
             Section {
                 searchField
+                askTile
                 if !model.pinnedNotes.isEmpty {
                     pinnedBlock
                 }
@@ -903,6 +908,29 @@ struct PhoneBrowseView: View {
         .navigationLinkIndicatorVisibility(.hidden)
         .accessibilityLabel("Search or jump to")
         .accessibilityIdentifier("browse.\(SidebarSection.search.key)")
+    }
+
+    /// Build 405 (his pick): **Ask your notes**, a tile in its own leaf green under the search
+    /// field: the mark large and white, like the six tiles below. It opens the question page.
+    private var askTile: some View {
+        Button { model.openAsk() } label: {
+            HStack(spacing: Theme.gap) {
+                MarkImage("ask.notes", size: 26)
+                Text(AskNotes.title)
+                    .font(Txt.label.weight(.semibold))
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(Color.white)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity)
+            .background(Theme.askTint.deep, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .padding(.top, Theme.gap)
+        .accessibilityIdentifier("browse.ask")
     }
 
     /// The notes opened last, one press each (round 6): a single line that scrolls sideways,
