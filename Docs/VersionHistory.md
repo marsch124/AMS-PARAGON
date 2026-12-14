@@ -1,6 +1,31 @@
 # Version history
 
-The version is shown as 1.0 (403) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (404) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 404 · 14 December 2026
+
+**Task words with a link now show only the words, underlined, and a click opens the link.**
+
+### Fixed
+- **Mail lines were raw and could not be clicked.** Found when you tried build 403 on 14 December. The lines made by Send Mail to PARAGON showed the square brackets and the long address, and a click did nothing. Now only the words show, and a click opens the mail.
+- **Where it works.** Inbox lines, the **File it** card in the Mac Inbox, the whole-text view you get with a long press on the iPhone, and every task row (Today, Actions and in notes).
+
+### Before / Now
+- Before: `Invoice 12 — from Anna Berg [Open the mail](message://%3Cabc@…%3E)`, all of it as text.
+- Now: "Invoice 12 — from Anna Berg Open the mail", with **Open the mail** underlined in the link colour. A click or tap on it opens that very mail.
+- This works for any link in a task's words, not only for mail.
+
+### Unchanged
+- The words stored in your note are not changed. Only how they look is.
+- Everything else in the Inbox and in the task rows is as it was.
+- Works together with AMS Mail Companion 0.20: its **PARAGON task** button (key T) now sends the same tidy line, `Subject — from Name` and **Open the mail**, so mails from that app read the same way. Before, it sent `Subject [Mail from Name: Subject](…)`.
+
+### Signs
+- **Underlined words in the link colour** in a task: a link. A click or tap opens another app, or the mail.
+
+### Not proven yet
+- Seen on the Mac test copy: Inbox, the File it card and Actions show the clean link, and a real click on **Open the mail** opened that mail in Apple Mail.
+- Not seen yet: the iPhone and the iPad.
 
 ## Build 403 · 11 December 2026
 

@@ -1025,3 +1025,30 @@ extension PlatformColor {
         #endif
     }
 }
+
+/// Build 404: a task's words with every `[words](address)` drawn as a link — only the words,
+/// in the link colour, and a click or tap opens the address (a mail in Mail or AMS Mail
+/// Companion, a board in Seedboard). Before, the brackets and the long address showed as
+/// they are stored. Everything else about the `Text` (font, lines, colour) is the caller's.
+struct TaskTitleText: View {
+    let title: String
+    init(_ title: String) { self.title = title }
+
+    var body: some View { Text(Self.attributed(title)) }
+
+    static func attributed(_ title: String) -> AttributedString {
+        var out = AttributedString()
+        for piece in MarkdownLinks.titlePieces(title) {
+            switch piece {
+            case .words(let words):
+                out += AttributedString(words)
+            case .link(let words, let url):
+                var link = AttributedString(words)
+                link.link = url
+                link.underlineStyle = .single
+                out += link
+            }
+        }
+        return out
+    }
+}

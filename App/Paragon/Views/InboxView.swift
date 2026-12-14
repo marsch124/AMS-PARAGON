@@ -473,7 +473,7 @@ struct InboxRow: View {
                 } else {
                     // Build 367: two lines, and the whole of it for the line that is picked, so a
                     // long line can be read right above the buttons that decide about it.
-                    Text(Note.removingTag(Note.nextActionTag, from: ref.task.title))
+                    TaskTitleText(Note.removingTag(Note.nextActionTag, from: ref.task.title))
                         .lineLimit(InboxOrder.titleLines(picked: isSelected))
                 }
                 // Round 9 (build 316): the date and the deadline on one small line, each mark
@@ -618,7 +618,7 @@ struct InboxWholeText: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(Note.removingTag(Note.nextActionTag, from: ref.task.title))
+            TaskTitleText(Note.removingTag(Note.nextActionTag, from: ref.task.title))
                 .font(Txt.value)
                 .foregroundStyle(Color.primary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -896,7 +896,7 @@ struct InboxFileItView: View {
     private var selectedCard: some View {
         if let ref = selected {
             VStack(alignment: .leading, spacing: 6) {
-                Text(Note.removingTag(Note.nextActionTag, from: ref.task.title))
+                TaskTitleText(Note.removingTag(Note.nextActionTag, from: ref.task.title))
                     .font(Txt.sectionTitle)
                     .fixedSize(horizontal: false, vertical: true)
                     // Build 398: it had no menu at all. Right-click → Rename… opens the

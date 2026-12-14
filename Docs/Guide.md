@@ -391,6 +391,7 @@ In Safari, Photos, Files, Mail and others, press **Share** and choose PARAGON. I
 - In Mail, click one or more mails.
 - Choose **Mail › Services › Send Mail to PARAGON**.
 - Each mail becomes one open task in the Inbox: subject, sender and **Open the mail**.
+- **Open the mail** shows as an underlined link, without the long address (since build 404). A click opens that mail.
 - **Open the mail** opens that very mail in Mail.
 - Other ways: **File › Send Mail to PARAGON**, the button **Send chosen mail to Inbox** in PARAGON's menu bar window, or the link `amspara://mail`.
 - A coral note at the top right says how many mails went to the Inbox. Up to 20 at a time.
@@ -422,6 +423,7 @@ In Safari, Photos, Files, Mail and others, press **Share** and choose PARAGON. I
 - **Leaf green** is the Inbox, and **purple** is Today, Calendar and Plan.
 - **Indigo** is Weekly review and Done, and the **Look back** group in the sidebar (since build 395; before, teal).
 - **Orange** only ever means "needs a look".
+- **Underlined words in the link colour** (since build 404) are a link: a click opens another app, or the mail.
 - **A coral note at the top right of the Mac screen** (since build 403) means the mails went to the Inbox. A **dark red** one means nothing was sent, and says why.
 
 Every detail is in Settings › Every detail.

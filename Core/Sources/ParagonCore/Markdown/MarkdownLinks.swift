@@ -74,3 +74,30 @@ public enum MarkdownLinks {
         return nil
     }
 }
+
+/// Build 404: a task's words cut into plain words and links, so a line like
+/// `Invoice — from Anna [Open the mail](message://%3Cid%3E)` shows as
+/// "Invoice — from Anna Open the mail" with only the last words a link — never the raw
+/// brackets and address. Used by every screen that shows a task's words.
+public enum TitlePiece: Equatable, Sendable {
+    case words(String)
+    case link(String, URL)
+}
+
+extension MarkdownLinks {
+    public static func titlePieces(_ text: String) -> [TitlePiece] {
+        let ns = text as NSString
+        var pieces: [TitlePiece] = []
+        var at = 0
+        for m in matches(in: text) {
+            if m.range.location > at {
+                pieces.append(.words(ns.substring(with: NSRange(location: at, length: m.range.location - at))))
+            }
+            let label = ns.substring(with: m.label)
+            pieces.append(.link(String(label.dropFirst().dropLast()), m.url))
+            at = NSMaxRange(m.range)
+        }
+        if at < ns.length { pieces.append(.words(ns.substring(from: at))) }
+        return pieces
+    }
+}

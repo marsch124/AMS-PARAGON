@@ -6034,3 +6034,11 @@ The shared "All keys" window (AMS-Keys package, fixed-keys form `KeysWindow(grou
 - `App/Config/Paragon/Info.plist`: `NSServices` entry (menu item "Send Mail to PARAGON", `NSMessage` = `sendMail`, `NSRequiredContext` = `com.apple.mail`) and `NSAppleEventsUsageDescription`.
 - Test: `MailCaptureTests` (Core). The macOS question "PARAGON wants to control Mail" and the Services entry in Mail were not tried by hand.
 - Docs: VersionHistory (Build 403, header 1.0 (403)), Guide (Sharing into PARAGON + Signs), HowItWorks (Sharing into PARAGON + Signs in this app: coral and dark red note).
+
+## Build 404 — mail links shown clean and clickable
+- Core: `Core/Sources/ParagonCore/Markdown/MarkdownLinks.swift`, `MarkdownLinks.titlePieces` splits a task's words into plain and link pieces (`[words](address)` becomes the words plus the address). Test: `TitlePieceTests`.
+- App: `TaskTitleText` in `App/Paragon/Views/Look.swift` draws the pieces: link words underlined in the link colour, a click or tap opens the address. Used by Inbox lines, the Inbox File it card (Mac), the long-press whole-text view (iPhone) and every task row (Today, Actions, notes). The stored text is not changed.
+- Found in Martin's 403 try-out (14 Dec 2026): the mail lines from Send Mail to PARAGON showed raw text and could not be clicked.
+- Works together with AMS Mail Companion 0.20: its "PARAGON task" button (key T) sends `Subject — from Name [Open the mail](amsmailcompanion://…)`; before `Subject [Mail from Name: Subject](…)`.
+- Seen on the Mac test copy: Inbox, File it card and Actions show the clean link; a real click on "Open the mail" opened that mail in Apple Mail. Not seen: iPhone, iPad.
+- Docs: VersionHistory (Build 404, header 1.0 (404)), HowItWorks (Sharing into PARAGON + Signs in this app), Guide (Sharing into PARAGON + Signs).

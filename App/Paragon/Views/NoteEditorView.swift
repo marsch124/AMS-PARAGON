@@ -2166,7 +2166,7 @@ struct TaskRow: View {
                         .onSubmit(commitRename)
                 } else {
                     HStack(spacing: 6) {
-                        Text(isNext ? Note.removingTag(Note.nextActionTag, from: ref.task.title) : ref.task.title)
+                        TaskTitleText(isNext ? Note.removingTag(Note.nextActionTag, from: ref.task.title) : ref.task.title)
                             .strikethrough(ref.task.isDone)
                             .foregroundStyle(ref.task.isDone ? .secondary : .primary)
                             .animation(Motion.tick, value: ref.task.isDone)
