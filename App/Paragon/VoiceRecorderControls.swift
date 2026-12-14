@@ -8,12 +8,16 @@ import Speech
 // Settings › Voice says so.
 @available(iOS 26.0, macOS 26.0, *)
 extension VoiceRecorder {
-    func afterFiling(path: String, title: String, thought: VoiceThought, day: DateOnly, locale: String) {
+    func afterFiling(path: String, title: String, thought: VoiceThought, day: DateOnly, locale: String,
+                     project: String? = nil) {
         let model = AppModel.shared
         let waitsForCheck = VoiceSettings.checksFirst
-        let filed = VoiceFiled(path: path, title: title, toToday: place == .today, day: day.description,
+        var filed = VoiceFiled(path: path, title: title, toToday: place == .today, day: day.description,
                                tasks: thought.finalTasks, duration: thought.duration, locale: locale,
                                madeAt: Date(), checked: !waitsForCheck)
+        // Build 405: a meeting from the calendar, and the project that took its actions.
+        filed.project = project
+        if thought.meeting != nil { filed.meeting = true }
         VoiceHistoryStore.remember(filed)
         model.voiceHistoryStamp += 1
         // The thought is already filed, so nothing is lost if he never opens the card. It shows

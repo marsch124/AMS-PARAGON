@@ -118,8 +118,18 @@ struct CalendarEventRow: View {
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { model.openInCalendar(event) }
         .contextMenu {
+            // Build 405: Record a Thought in meeting mode, already knowing this meeting.
+            // Not on PARAGON's own time blocks: those are work alone, not meetings.
+            if !event.isTimeBlock {
+                Button {
+                    model.recordNotes(for: event)
+                } label: {
+                    MarkLabel(MeetingContext.action, "mic")
+                }
+                .accessibilityIdentifier("event.recordNotes")
+            }
             Button("Open in Calendar") { model.openInCalendar(event) }
         }
-        .help("\(event.title) (\(event.calendarTitle)). Double-click to open in Calendar.")
+        .help("\(event.title) (\(event.calendarTitle)). Double-click to open in Calendar.\(event.isTimeBlock ? "" : " Right-click for \(MeetingContext.action).")")
     }
 }

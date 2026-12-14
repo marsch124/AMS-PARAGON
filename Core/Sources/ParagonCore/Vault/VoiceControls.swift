@@ -333,6 +333,11 @@ public struct VoiceFiled: Codable, Equatable, Sendable {
     public var madeAt: Date
     /// He has seen the check card for it (or the check is switched off).
     public var checked: Bool
+    /// Build 405: recorded from a calendar event. `project` is the project note that took its
+    /// actions and its line (nil = the Inbox or the day, as before); `meeting` true = a meeting
+    /// note whatever its length. Both nil in entries saved before 405.
+    public var project: String? = nil
+    public var meeting: Bool? = nil
 
     public init(path: String, title: String, toToday: Bool, day: String, tasks: [String],
                 duration: TimeInterval, locale: String, madeAt: Date, checked: Bool) {
@@ -387,6 +392,7 @@ public extension Vault {
     /// The note a filed thought's tasks and line went into.
     private func voiceTarget(_ filed: VoiceFiled) throws -> Note {
         if filed.toToday { return try dailyNote(for: DateOnly(filed.day) ?? DateOnly.today()) }
+        if let project = filed.project, CloudFiles.exists(url(for: project)) { return try loadNote(relativePath: project) }
         return try inboxNote()
     }
 
@@ -413,7 +419,7 @@ public extension Vault {
             }
         }
         if andLine {
-            let wanted = VoiceThought.inboxNoteLine(title: filed.title, duration: filed.duration)
+            let wanted = VoiceThought.inboxNoteLine(title: filed.title, duration: filed.duration, meeting: filed.meeting == true)
             if let at = lines.lastIndex(where: { $0.trimmingCharacters(in: .whitespaces) == wanted }) { lines.remove(at: at) }
         }
         if lines != target.lines {

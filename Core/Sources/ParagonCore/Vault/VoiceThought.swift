@@ -43,6 +43,9 @@ public struct VoiceThought: Equatable, Sendable {
     public var language: String = ""
     /// Build 402: a meeting note's decisions (what was agreed), from Apple's model.
     public var decisions: [String] = []
+    /// Build 405: recorded from a calendar event (**Record notes**). It is then a meeting note
+    /// whatever its length, says who was invited, and names its project.
+    public var meeting: MeetingContext?
 
     /// True when it was spoken in German.
     public var speaksGerman: Bool { SpokenWhen.isGerman(language) }
@@ -67,7 +70,7 @@ public struct VoiceThought: Equatable, Sendable {
     public static let meetingTag = "meeting"
     /// Build 402: whether a recording of this length is a meeting.
     public static func isMeeting(duration: TimeInterval) -> Bool { duration >= meetingFrom }
-    public var isMeeting: Bool { Self.isMeeting(duration: duration) }
+    public var isMeeting: Bool { meeting != nil || Self.isMeeting(duration: duration) }
     /// At most this many tasks from one thought go to the Inbox.
     public static let mostTasks = 10
     /// The tag every voice note carries.
@@ -296,10 +299,20 @@ public struct VoiceThought: Equatable, Sendable {
             "created: \(today.description)",
             "source: voice",
             "tags: [\(tagList)]",
+        ]
+        // Build 405: a meeting recorded from the calendar names its project, so the two are linked.
+        if let project = meeting?.projectTitle, !project.isEmpty,
+           !project.contains(where: { ",[]:#\"".contains($0) }) {
+            lines.append("related: [\(project)]")
+        }
+        lines += [
             "---",
             "# \(title)",
             "",
             "\(isMeeting ? "Meeting note" : "Voice note") · \(day) \(time) · \(Self.clock(duration))",
+        ]
+        if let with = meeting?.noteLine { lines += ["", with] }
+        lines += [
             "",
             "## Summary",
             "",
@@ -422,8 +435,9 @@ public struct VoiceThought: Equatable, Sendable {
     }
 
     /// The Inbox's line under Notes that leads to the new note.
-    public static func inboxNoteLine(title: String, duration: TimeInterval) -> String {
-        "- [[\(title)]] — \(isMeeting(duration: duration) ? "meeting" : "voice note"), \(clock(duration))"
+    /// Build 405: `meeting` true = recorded from a calendar event, a meeting whatever its length.
+    public static func inboxNoteLine(title: String, duration: TimeInterval, meeting: Bool = false) -> String {
+        "- [[\(title)]] — \(meeting || isMeeting(duration: duration) ? "meeting" : "voice note"), \(clock(duration))"
     }
 
     /// The note an Inbox line leads to when it starts with `[[Title]]` (a voice note's line),
@@ -523,8 +537,13 @@ public extension Vault {
     ///
     /// Build 349: `into: .today` puts the tasks and the line into today's daily note instead
     /// of the Inbox (the note itself still goes to Resources). Any other place is the Inbox.
+    ///
+    /// Build 405: `project` (a project note's path, from **Record notes** on a calendar event)
+    /// takes the actions and the line instead of the Inbox. A project that is gone, or
+    /// `into: .today`, files as before.
     func fileVoiceThoughtNote(_ thought: VoiceThought, today: DateOnly = .today(),
-                              into place: CaptureTarget = .inbox) throws -> (title: String, path: String) {
+                              into place: CaptureTarget = .inbox,
+                              project: String? = nil) throws -> (title: String, path: String) {
         guard !thought.isEmpty else { throw VaultError.invalidTitle }
         guard let folder = config.folder(for: .resource) else { throw VaultError.invalidTitle }
         let title = thought.finalTitle
@@ -533,11 +552,17 @@ public extension Vault {
                         text: thought.noteText(today: today), modifiedAt: Date())
         try save(note)
 
-        var target = try (place == .today ? dailyNote(for: today) : inboxNote())
+        var target: Note
+        if place != .today, let project, CloudFiles.exists(url(for: project)),
+           let found = try? loadNote(relativePath: project) {
+            target = found
+        } else {
+            target = try (place == .today ? dailyNote(for: today) : inboxNote())
+        }
         for item in thought.finalTaskItems() {
             target.append(task: item)
         }
-        target.appendLine(VoiceThought.inboxNoteLine(title: title, duration: thought.duration), under: "Notes")
+        target.appendLine(VoiceThought.inboxNoteLine(title: title, duration: thought.duration, meeting: thought.isMeeting), under: "Notes")
         try save(target)
         return (title, note.relativePath)
     }
@@ -547,8 +572,9 @@ public extension Vault {
     @discardableResult
     ///
     /// Build 349: `intoDay` is the day whose daily note took the thought; its tasks go there.
+    /// Build 405: `intoProject` is the project note that took a meeting recorded from the calendar.
     func addLateVoiceSummary(path: String, summary: String, tasks: [String], intoDay: DateOnly? = nil,
-                             decisions: [String] = []) throws -> Bool {
+                             decisions: [String] = [], intoProject: String? = nil) throws -> Bool {
         guard CloudFiles.exists(url(for: path)) else { return false }
         var note = try loadNote(relativePath: path)
         guard let text = VoiceThought.enriched(note.text, summary: summary, tasks: tasks,
@@ -557,7 +583,13 @@ public extension Vault {
         try save(note)
         let list = VoiceThought(transcript: "x", tasks: tasks, recordedAt: Date(), duration: 0).finalTasks
         if !list.isEmpty {
-            var target = try intoDay.map { try dailyNote(for: $0) } ?? inboxNote()
+            var target: Note
+            if intoDay == nil, let intoProject, CloudFiles.exists(url(for: intoProject)),
+               let found = try? loadNote(relativePath: intoProject) {
+                target = found
+            } else {
+                target = try intoDay.map { try dailyNote(for: $0) } ?? inboxNote()
+            }
             for task in list { target.append(task: TaskParser.normalized(TaskItem(title: task))) }
             try save(target)
         }

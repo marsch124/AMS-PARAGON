@@ -37,8 +37,10 @@ public enum VoiceLivePage {
 
     /// The first line of the result: "Recorded 1:12 · saved to the Inbox". The same words as
     /// the check card's.
-    public static func recordedLine(length: String, intoToday: Bool) -> String {
-        let place = intoToday ? "today\u{2019}s note" : "the Inbox"
+    /// Build 405: `project` = the project a meeting recorded from the calendar was filed in.
+    public static func recordedLine(length: String, intoToday: Bool, project: String? = nil) -> String {
+        let named = intoToday ? nil : project.flatMap { $0.isEmpty ? nil : $0 }
+        let place = named ?? (intoToday ? "today\u{2019}s note" : "the Inbox")
         return length.isEmpty ? "Saved to \(place)" : "Recorded \(length) \u{00B7} saved to \(place)"
     }
 

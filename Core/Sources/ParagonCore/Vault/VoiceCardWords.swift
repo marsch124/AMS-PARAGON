@@ -16,12 +16,17 @@ public enum VoiceCardWords {
     }
 
     /// The card's first line.
-    public static func heading(_ stage: Stage, paused: Bool = false, intoToday: Bool = false) -> String {
+    ///
+    /// Build 405: `project` is the project a meeting recorded from the calendar goes to; it
+    /// stands where "Inbox" would (never for a recording that goes to today's note).
+    public static func heading(_ stage: Stage, paused: Bool = false, intoToday: Bool = false,
+                               project: String? = nil) -> String {
+        let project = intoToday ? nil : project.flatMap { $0.isEmpty ? nil : $0 }
         switch stage {
         case .preparing: return "Getting ready"
-        case .listening: return (paused ? "Paused" : "Listening") + " \u{00B7} " + place(intoToday: intoToday)
+        case .listening: return (paused ? "Paused" : "Listening") + " \u{00B7} " + (project ?? place(intoToday: intoToday))
         case .writing: return "Writing it up\u{2026}"
-        case .saved: return intoToday ? "Saved to today's note" : "Saved to Inbox"
+        case .saved: return project.map { "Saved to \($0)" } ?? (intoToday ? "Saved to today's note" : "Saved to Inbox")
         case .nothing: return "Nothing saved"
         }
     }

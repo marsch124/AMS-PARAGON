@@ -233,6 +233,8 @@ struct VoiceLivePageLayer: View {
 /// The page itself.
 struct VoiceLivePageView: View {
     @ObservedObject var center: VoiceLiveCenter
+    /// Build 405: the meeting this recording belongs to (**Record notes** on a calendar event).
+    @ObservedObject private var meetingNow = MeetingNow.shared
     @EnvironmentObject private var model: AppModel
     @Environment(\.openURL) private var openURL
     /// Build 381: the summary and key points, folded while there are cards.
@@ -282,6 +284,10 @@ struct VoiceLivePageView: View {
     private func content(_ state: VoiceCardState, _ stage: VoiceCardWords.Stage) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             header(state, stage)
+            // Build 405: the meeting, its people, the brief and where the note goes.
+            if let meeting = meetingNow.context, stage == .preparing || stage == .listening || stage == .writing {
+                MeetingBox(meeting: meeting, intoToday: state.intoToday)
+            }
             switch stage {
             case .preparing, .listening:
                 running(state, stage)
@@ -302,7 +308,8 @@ struct VoiceLivePageView: View {
         let listening = stage == .listening && !state.paused
         return HStack(alignment: .center, spacing: 10) {
             dot(stage, state: state)
-            Text(VoiceCardWords.heading(stage, paused: state.paused, intoToday: state.intoToday))
+            Text(VoiceCardWords.heading(stage, paused: state.paused, intoToday: state.intoToday,
+                                        project: meetingNow.projectTitle(saved: stage == .saved)))
                 .font(Txt.sectionTitle)
                 .foregroundStyle(listening ? Self.red : Color.white)
                 .lineLimit(1)
@@ -435,7 +442,8 @@ struct VoiceLivePageView: View {
     private func saved(_ state: VoiceCardState) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                Text(VoiceLivePage.recordedLine(length: state.length, intoToday: state.intoToday))
+                Text(VoiceLivePage.recordedLine(length: state.length, intoToday: state.intoToday,
+                                                project: meetingNow.projectTitle(saved: true)))
                     .font(Txt.label)
                     .foregroundStyle(Self.quiet)
                     .accessibilityIdentifier("voiceLive.where")
@@ -670,7 +678,8 @@ struct VoiceLivePageView: View {
                         .padding(.vertical, 3)
                         .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(tint.opacity(0.22)))
                         .foregroundStyle(tint)
-                    Text(VoiceItems.whereLine(item, today: today, intoToday: intoToday))
+                    Text(VoiceItems.whereLine(item, today: today, intoToday: intoToday,
+                                              project: center.result?.project == nil ? nil : meetingNow.projectTitle(saved: true)))
                         .font(Txt.label)
                         .foregroundStyle(Self.quiet)
                 }
@@ -807,7 +816,9 @@ struct VoiceLivePageView: View {
         case .action:
             if !item.filedAsTask { model.capture(text: item.text, target: target, asTask: true) }
             center.removed.remove(item.text)
-            center.items[i].createdPath = filed.toToday ? todayPath : model.notes.first(where: { $0.kind == .inbox })?.relativePath
+            // Build 405: an action already filed in the meeting's project opens there.
+            center.items[i].createdPath = filed.toToday ? todayPath
+                : (item.filedAsTask ? filed.project : nil) ?? model.notes.first(where: { $0.kind == .inbox })?.relativePath
         case .meeting:
             // Build 375 (review): the task leaves the Inbox only once the event really exists
             // (`makeMeeting` takes it out on success).

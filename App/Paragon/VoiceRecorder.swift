@@ -204,7 +204,8 @@ final class VoiceRecorder {
 
     // MARK: Start
 
-    func start(into target: CaptureTarget = .inbox) async throws {
+    /// Build 405: `meeting` = started with **Record notes** on a calendar event.
+    func start(into target: CaptureTarget = .inbox, meeting: MeetingContext? = nil) async throws {
         VoiceLog.note("Press to start. PARAGON was \(VoiceLog.appState()).")
         guard !isRecording else { VoiceLog.note("Already recording."); return }
         guard !isWriting else { VoiceLog.note("Refused: still writing up the last thought."); throw Problem.busy }
@@ -215,6 +216,9 @@ final class VoiceRecorder {
             throw error
         }
         loggedFirstWords = false
+        // Build 405: the meeting of this recording, or none (a plain thought).
+        MeetingNow.shared.context = meeting
+        MeetingNow.shared.filedInProject = false
 
         place = target == .today ? .today : .inbox
         stopHeardAlready = false
@@ -542,6 +546,8 @@ final class VoiceRecorder {
         thought.readWords(replacements: Self.savedWords(), linkTitles: AppModel.shared.voiceLinkTitles())
         let english = Self.wantsEnglish()
         thought.marks = markOffsets
+        // Build 405: recorded from a calendar event: a meeting note whatever its length.
+        thought.meeting = MeetingNow.shared.context
         guard !thought.isEmpty else {
             await showActivity(.init(stage: .nothing, words: "Nothing heard — nothing saved", title: "", tasksFound: 0, length: length, intoToday: intoToday),
                                endAfter: 60)
@@ -576,6 +582,8 @@ final class VoiceRecorder {
             case .none:
                 break
             }
+            // Build 405: a meeting from the calendar keeps the name it has there.
+            if let name = thought.meeting?.name, !name.isEmpty { thought.title = name }
         } else {
         switch await Self.writeUp(thought.transcript, locale: locale, within: within, english: english) {
         case .done(let title, let summary, let tasks):
@@ -610,15 +618,19 @@ final class VoiceRecorder {
 
         let model = AppModel.shared
         await model.vaultOnceOpen()
-        if let filed = model.fileVoiceThought(thought, into: place, today: day) {
+        // Build 405: a meeting whose name matches a project is filed there (not when he chose
+        // today's note, and not when the project is gone meanwhile: then as before).
+        let project: String? = intoToday ? nil : thought.meeting?.projectPath.flatMap { model.note(at: $0)?.relativePath }
+        if let filed = model.fileVoiceThought(thought, into: place, today: day, project: project) {
             let title = filed.title
+            MeetingNow.shared.filedInProject = project != nil
             if thought.summaryPending {
                 Self.remember(LateSummary(path: filed.path, transcript: thought.transcript, locale: locale.identifier,
                                           day: intoToday ? day.description : nil, english: english,
-                                          meeting: thought.isMeeting ? true : nil))
+                                          meeting: thought.isMeeting ? true : nil, project: project))
             }
             let tasks = thought.finalTasks.count
-            afterFiling(path: filed.path, title: title, thought: thought, day: day, locale: locale.identifier)
+            afterFiling(path: filed.path, title: title, thought: thought, day: day, locale: locale.identifier, project: project)
             // Build 375: the better speech model, now that nothing records.
             if let later = fetchAfterStop {
                 fetchAfterStop = nil
@@ -1425,6 +1437,8 @@ extension VoiceRecorder {
         /// Build 402: a meeting note (Decisions and Actions, read whole). Nil in entries saved
         /// before 402: those are plain voice notes.
         var meeting: Bool? = nil
+        /// Build 405: the project note that took a meeting recorded from the calendar.
+        var project: String? = nil
     }
 
     private static let lateKey = "voiceLateSummaries"
@@ -1484,7 +1498,8 @@ extension VoiceRecorder {
                 }
                 model.flushPendingEdits()
                 _ = try? vault.addLateVoiceSummary(path: late.path, summary: summary, tasks: tasks,
-                                                   intoDay: late.day.flatMap { DateOnly($0) }, decisions: decisions)
+                                                   intoDay: late.day.flatMap { DateOnly($0) }, decisions: decisions,
+                                                   intoProject: late.project)
                 Self.waiting.removeAll { $0 == late }
                 model.reload()
                 continue
@@ -1517,11 +1532,11 @@ extension AppModel {
     /// Build 348: files a recorded thought into the open vault and refreshes the lists.
     /// Nil when no vault is open or it could not be written.
     func fileVoiceThought(_ thought: VoiceThought, into place: CaptureTarget = .inbox,
-                          today: DateOnly = .today()) -> (title: String, path: String)? {
+                          today: DateOnly = .today(), project: String? = nil) -> (title: String, path: String)? {
         guard let vault else { return nil }
         flushPendingEdits()
         do {
-            let filed = try vault.fileVoiceThoughtNote(thought, today: today, into: place)
+            let filed = try vault.fileVoiceThoughtNote(thought, today: today, into: place, project: project)
             reload()
             return filed
         } catch {

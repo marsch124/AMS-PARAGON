@@ -17,6 +17,8 @@ struct CalendarEvent: Identifiable, Equatable {
     var location: String?
     /// True for events PARAGON created in the Time Blocks section.
     var isTimeBlock: Bool = false
+    /// Build 405: the people invited, by name, without the calendar's owner (**Record notes**).
+    var people: [String] = []
 
     /// "All day", "09:00 – 10:30", or an arrow when the event runs past the day's edges.
     func timeLabel(on day: DateOnly, calendar: Calendar = .current) -> String {
@@ -151,8 +153,24 @@ final class EventKitCalendarStore {
                                      calendarTitle: event.calendar?.title ?? "",
                                      color: event.calendar?.cgColor.map { Color(cgColor: $0) } ?? .accentColor,
                                      location: event.location?.isEmpty == false ? event.location : nil,
-                                     isTimeBlock: Self.isTimeBlock(event))
+                                     isTimeBlock: Self.isTimeBlock(event),
+                                     people: Self.people(of: event))
             }
+    }
+
+    /// Build 405: the names of the people invited, without him. An invitation without a name
+    /// gives the part of its mail address before the @.
+    private static func people(of event: EKEvent) -> [String] {
+        var names: [String] = []
+        for person in event.attendees ?? [] where !person.isCurrentUser && person.participantType != .room && person.participantType != .resource {
+            var name = (person.name ?? "").trimmingCharacters(in: .whitespaces)
+            if name.isEmpty || name.contains("@") {
+                let address = name.isEmpty ? person.url.absoluteString.replacingOccurrences(of: "mailto:", with: "") : name
+                name = String(address.split(separator: "@").first ?? "")
+            }
+            if !name.isEmpty, !names.contains(name) { names.append(name) }
+        }
+        return names
     }
 
     // MARK: Time blocks
