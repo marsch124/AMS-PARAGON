@@ -1,0 +1,10 @@
+Build 406 (15 Dec 2026) — How it works is a picture guide
+1. Settings › How it works: 32 short parts (was 13 long ones). Each part with a screen has a picture by day and by night, and 3 to 7 one-sentence lines.
+2. Numbered circles on busy pictures match the lines that start with the same number.
+3. Tap a picture (or "Tap to see it bigger"): it opens large with its circles and lines. Done closes it; Escape on the Mac.
+4. Help › About This Screen (Mac) and the "About" line (iPhone) still open the right part.
+5. The old long text is in Every detail, chapter "The guide in long form (until build 405)".
+6. Signs in this app: 25 signs (was 14).
+7. iPhone tab bar icons are drawn once and reused (nothing looks different).
+
+Build 405 (14 Dec 2026): Record notes on a meeting, a blue Record button while a meeting is on, Ask your notes, question boxes as PARAGON cards, "+ Create" no longer breaks its word.

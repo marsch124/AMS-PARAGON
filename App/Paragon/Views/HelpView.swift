@@ -152,7 +152,7 @@ struct HelpDocument: View {
                     DisclosureGroup(isExpanded: binding(for: section)) {
                         VStack(alignment: .leading, spacing: 8) {
                             ForEach(Array(section.blocks.enumerated()), id: \.offset) { _, block in
-                                render(block)
+                                render(block, lines: Self.lines(in: section))
                             }
                         }
                         .padding(.top, 6)
@@ -175,6 +175,7 @@ struct HelpDocument: View {
                     .foregroundStyle(.soft)
                 TextField("Search this page", text: $search)
                     .textFieldStyle(.roundedBorder)
+                    .accessibilityIdentifier("help.search")
                 if !query.isEmpty {
                     Button("Clear") { search = "" }
                         .buttonStyle(.borderless)
@@ -183,6 +184,7 @@ struct HelpDocument: View {
                     open = open.isEmpty ? Set(document.sections.map(\.id)) : []
                 }
                 .buttonStyle(.borderless)
+                .accessibilityIdentifier("help.openAll")
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 8)
@@ -199,8 +201,16 @@ struct HelpDocument: View {
         #endif
     }
 
+    /// Build 406: the lines of a part, shown again beside its picture when it is seen bigger.
+    private static func lines(in section: HelpSection) -> [String] {
+        section.blocks.flatMap { block -> [String] in
+            if case .bullets(let items) = block { return items }
+            return []
+        }
+    }
+
     @ViewBuilder
-    private func render(_ block: HelpBlock) -> some View {
+    private func render(_ block: HelpBlock, lines: [String] = []) -> some View {
         switch block {
         case .title(let text):
             Text(text).font(Txt.pageTitle.bold()).padding(.bottom, 4)
@@ -211,15 +221,7 @@ struct HelpDocument: View {
         case .paragraph(let text):
             Text(Self.inline(text))
         case .bullets(let items):
-            VStack(alignment: .leading, spacing: 4) {
-                ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text("•").foregroundStyle(.soft)
-                        Text(Self.inline(item))
-                    }
-                }
-            }
-            .padding(.leading, 4)
+            GuideLinesView(items: items)
         case .code(let text):
             Text(text)
                 .font(Txt.mono)
@@ -227,12 +229,12 @@ struct HelpDocument: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 6))
         case .picture(let name, let caption):
-            GuidePicture(name: name, caption: caption)
+            GuidePicture(name: name, caption: caption, lines: lines)
         }
     }
 
     /// Bold, italics and `code` inside a line.
-    private static func inline(_ text: String) -> AttributedString {
+    static func inline(_ text: String) -> AttributedString {
         (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
             ?? AttributedString(text)
     }
@@ -345,53 +347,163 @@ struct HelpAboutHost: ViewModifier {
 #endif
 
 
-/// Build 394: a picture of the real screen in How it works — the day or the night picture by
-/// the device's look, at most 300 points tall, its words under it. A press shows it bigger,
-/// with Done (Escape on the Mac).
+/// Build 406: the circle with a number, on a guide picture and in front of its line. Black by
+/// day, white by night, so it reads on both pictures.
+struct GuideNumber: View {
+    let n: Int
+    var size: CGFloat = 20
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        Text("\(n)")
+            .font(size >= 24 ? Txt.listTitle : Txt.pill.weight(.bold))
+            .foregroundStyle(scheme == .dark ? Color.black : Color.white)
+            .frame(width: size, height: size)
+            .background(Circle().fill(scheme == .dark ? Color.white : Color.black))
+            .overlay(Circle().strokeBorder(scheme == .dark ? Color.black.opacity(0.5) : Color.white.opacity(0.7), lineWidth: 1))
+            .accessibilityHidden(true)
+    }
+}
+
+/// Build 406: the one-sentence lines of a guide part. "1. …" lines start with their circle,
+/// "- …" lines with a quiet dot.
+struct GuideLinesView: View {
+    let items: [String]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    if let n = GuideLine.number(of: item) {
+                        GuideNumber(n: n, size: 18).alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
+                    } else {
+                        Text("\u{2022}").foregroundStyle(.soft).frame(width: 18)
+                    }
+                    Text(HelpDocument.inline(GuideLine.words(of: item)))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .padding(.leading, 2)
+    }
+}
+
+/// Build 406: the circles of every guide picture (`Docs/Pictures/guide-marks.json`), read once.
+enum GuidePictureMarks {
+    static let all: [String: [GuideMark]] = {
+        guard let url = Bundle.main.url(forResource: "guide-marks", withExtension: "json"),
+              let data = try? Data(contentsOf: url) else { return [:] }
+        return GuideMarks.parse(data)
+    }()
+
+    static func marks(_ name: String) -> [GuideMark] { GuideMarks.usable(all[name] ?? []) }
+}
+
+/// Build 394, picture guide since 406: a picture of the real screen in How it works — the day
+/// or the night picture by the device's look, its numbered circles on it, at most 340 points
+/// tall. A press shows it bigger, with its lines beside it and Done (Escape on the Mac).
 struct GuidePicture: View {
     let name: String
     let caption: String
+    var lines: [String] = []
     @Environment(\.colorScheme) private var scheme
     @State private var big = false
 
-    private var image: Image? {
+    private var loaded: (image: Image, ratio: CGFloat)? {
         let file = name + (scheme == .dark ? "-night" : "-day")
-        guard let url = Bundle.main.url(forResource: file, withExtension: "png") else { return nil }
-        #if os(macOS)
-        return NSImage(contentsOf: url).map { Image(nsImage: $0) }
-        #else
-        return UIImage(contentsOfFile: url.path).map { Image(uiImage: $0) }
-        #endif
+        for kind in ["jpg", "png"] {
+            guard let url = Bundle.main.url(forResource: file, withExtension: kind) else { continue }
+            #if os(macOS)
+            if let picture = NSImage(contentsOf: url), picture.size.height > 0 {
+                return (Image(nsImage: picture), picture.size.width / picture.size.height)
+            }
+            #else
+            if let picture = UIImage(contentsOfFile: url.path), picture.size.height > 0 {
+                return (Image(uiImage: picture), picture.size.width / picture.size.height)
+            }
+            #endif
+        }
+        return nil
+    }
+
+    private func marked(_ image: Image, circle: CGFloat) -> some View {
+        image.resizable().scaledToFit()
+            .overlay {
+                GeometryReader { box in
+                    ForEach(GuidePictureMarks.marks(name), id: \.n) { mark in
+                        GuideNumber(n: mark.n, size: circle)
+                            .position(x: box.size.width * mark.x, y: box.size.height * mark.y)
+                    }
+                }
+            }
     }
 
     var body: some View {
-        if let image {
-            VStack(alignment: .leading, spacing: 4) {
+        if let (image, ratio) = loaded {
+            VStack(alignment: .leading, spacing: 6) {
                 Button { big = true } label: {
-                    image.resizable().scaledToFit()
-                        .frame(maxHeight: 300)
+                    // The border hugs the picture: as wide as the picture is at 340 points tall.
+                    marked(image, circle: 18)
+                        .aspectRatio(ratio, contentMode: .fit)
                         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Theme.line))
+                        .frame(maxWidth: 340 * ratio, maxHeight: 340)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(caption + ". Press to see it bigger.")
                 .accessibilityIdentifier("guide.picture.\(name)")
-                Text(caption + " \u{00B7} press to see it bigger").font(Txt.label).foregroundStyle(.soft)
+                Button { big = true } label: {
+                    Text("Tap to see it bigger")
+                        .font(Txt.label)
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .background(Capsule().fill(Color.secondary.opacity(0.14)))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.soft)
+                .accessibilityIdentifier("guide.bigger.\(name)")
             }
             .padding(.vertical, 4)
-            .sheet(isPresented: $big) {
-                NavigationStack {
-                    image.resizable().scaledToFit().padding()
-                        .navigationTitle(caption)
-                        .toolbar {
-                            ToolbarItem(placement: .confirmationAction) {
-                                Button("Done") { big = false }.keyboardShortcut(.cancelAction)
-                            }
+            #if os(macOS)
+            .sheet(isPresented: $big) { viewer(image).frame(minWidth: 760, minHeight: 680) }
+            #else
+            .fullScreenCover(isPresented: $big) { viewer(image) }
+            #endif
+        }
+    }
+
+    /// The picture as large as the window allows, its lines beside it (wide) or under it.
+    private func viewer(_ image: Image) -> some View {
+        NavigationStack {
+            GeometryReader { box in
+                let wide = box.size.width > box.size.height * 0.9
+                ScrollView {
+                    if wide {
+                        HStack(alignment: .top, spacing: 20) {
+                            marked(image, circle: 26)
+                                .frame(maxHeight: max(0, box.size.height - 24))
+                            GuideLinesView(items: lines).frame(maxWidth: 360, alignment: .leading)
                         }
+                        .padding(12)
+                    } else {
+                        VStack(alignment: .leading, spacing: 14) {
+                            marked(image, circle: 26)
+                                .frame(maxWidth: .infinity)
+                            GuideLinesView(items: lines)
+                        }
+                        .padding(12)
+                    }
                 }
-                #if os(macOS)
-                .frame(minWidth: 520, minHeight: 640)
-                #endif
+            }
+            .navigationTitle(caption)
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { big = false }
+                        .keyboardShortcut(.cancelAction)
+                        .accessibilityIdentifier("guide.viewer.done")
+                }
             }
         }
     }

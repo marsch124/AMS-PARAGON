@@ -14,8 +14,8 @@ final class HelpPlaceTests: XCTestCase {
                     "Map", "Search", "Calendar", "Done", "Deleted", "Reminders sync", "Settings"] {
             XCTAssertNotNil(HelpPlace.heading(forKey: key, in: titles), "\(key) has no part in the Guide")
         }
-        XCTAssertEqual(HelpPlace.heading(forKey: "Today", in: titles), "3. Today")
-        XCTAssertEqual(HelpPlace.heading(forKey: "Weekly review", in: titles), "8. Weekly review")
+        XCTAssertEqual(HelpPlace.heading(forKey: "Today", in: titles), "5. Today")
+        XCTAssertEqual(HelpPlace.heading(forKey: "Weekly review", in: titles), "15. Weekly review")
         XCTAssertNil(HelpPlace.heading(forKey: "Nowhere", in: titles))
     }
 }

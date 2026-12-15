@@ -1,6 +1,25 @@
 # Version history
 
-The version is shown as 1.0 (405) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (406) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 406 · 15 December 2026
+
+**How it works is now a picture guide: one picture of the real screen and a few short lines for each part.**
+
+### Changed
+- **How it works is short now.** Before: 13 long parts with 10,255 words, mostly paragraphs. Now: 32 short parts with 2,899 words. Each part has 3 to 7 lines of one sentence each. No paragraphs.
+- **A picture for each part that has a screen.** Before: 10 pictures, 6 of them from before build 400 (they still showed the old magnifier button and the small tab icons). Now: 23 pictures, each by day and by night; it follows your device's look. 9 parts have no screen of their own (for example Widgets, Siri and Keys on the Mac); they have lines only.
+- **New pictures:** the start screen, Catch a thought, the Inbox, Today, One thing, Picking for the day, Plan, Focus, Close the day, a project note, a goal, Browse, Settings and the live recording page.
+- **Pictures taken again** (they were out of date): the task menu, Weekly review, Jump, the Map and Where did it go?.
+- **Numbered circles.** Before: no picture had marks. Now: busy pictures carry small black circles with a number (white at night). The line that starts with the same number says what that thing does. 65 circles on 18 pictures.
+- **Tap to see it bigger.** Before: a press showed the picture alone in a small sheet. Now: a capsule **Tap to see it bigger** sits under each picture. A tap shows the picture as large as the screen allows, with its circles and all its lines beside it (or under it on the iPhone). **Done** closes it; on the Mac, Escape does too. On the iPad it fills the screen (before, a small sheet).
+- **The old long text is kept.** Every detail of the old How it works is now in **Every detail**, in the chapter **The guide in long form (until build 405)**. Nothing was lost.
+- **About This Screen still finds its part.** The parts have new numbers; Help › About This Screen and the **About** line on the iPhone open the right one (for example Today is part 5, Weekly review part 15).
+- **Signs in this app** has 25 signs now (before: 14). New: the numbered circle, **Tap to see it bigger**, the sync ring colours, the amber **!**, the red deadline flag, the pie of small steps, the dashed chip, copper brown, coral, the red recording dot and the filled review chip.
+- **Numbered lines in Every detail and What's new** now stand one under the other. Before, lines such as "1. Empty the inbox." were run together into one paragraph.
+
+### Fixed
+- **The iPhone tab bar drew its icons again and again.** Before: each redraw of the bar made a new picture of each icon. Now: each icon is drawn once and then reused. Nothing looks different; it is a guard against the slow-down that hit two other apps.
 
 ## Build 405 · 14 December 2026
 

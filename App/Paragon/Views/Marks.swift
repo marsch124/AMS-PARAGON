@@ -445,8 +445,17 @@ extension Marks {
         Image(uiImage: uiImage(name, size: size))
     }
 
+    /// Build 406: each name and size is drawn once and then handed out again. The tab bar asks
+    /// for its marks on every redraw; before, every ask drew a new picture (prevention: the same
+    /// fault made menu labels loop in two other apps).
+    private static let drawnOnce = DrawnOnce<UIImage>()
+
     /// The same drawing as a UIKit image, for the bar above the keyboard (build 286).
     static func uiImage(_ name: String, size: CGFloat = 24) -> UIImage {
+        drawnOnce.value(for: "\(name)|\(size)") { drawUIImage(name, size: size) }
+    }
+
+    private static func drawUIImage(_ name: String, size: CGFloat) -> UIImage {
         let ref = ref(name)
         let path = ref.path
         let scale: CGFloat = size / 24

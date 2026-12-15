@@ -7,19 +7,23 @@ public enum HelpPlace {
     /// The Guide part for a screen, by `SidebarSection.key` (the name the screen tests know
     /// the row by). Nil for a screen with no part of its own.
     public static func guideNumber(forKey key: String) -> Int? {
+        // Build 406: the picture guide has 32 short parts (before, 13 long ones).
         switch key {
-        case "Inbox", "Voice notes": return 2          // Catch a thought
-        case "Today": return 3                         // Today
-        case "Time Blocks": return 4                   // Picking for the day, Plan, Focus, Close the day
-        case "All actions": return 5                   // Tasks
+        case "Inbox": return 4                         // Sorting the Inbox
+        case "Voice notes": return 28                  // Record a thought
+        case "Today": return 5                         // Today
+        case "Time Blocks": return 8                   // Plan
+        case "All actions": return 11                  // Tasks
         case "Templates", "Snippets",
-             "Projects", "Areas", "Resources", "Archive", "Work": return 6   // Notes
-        case "Aspirations", "Goals": return 7          // Goals and aspirations
-        case "Weekly review": return 8                 // Weekly review
-        case "Map", "Search", "Calendar", "Done", "Deleted",
-             "Recent", "Tags", "Where did it go?": return 9                  // Finding things
-        case "Reminders sync": return 10               // Reminders sync
-        case "Settings": return 11                     // Your notes are safe
+             "Projects", "Areas", "Resources", "Archive", "Work": return 13  // Notes
+        case "Aspirations", "Goals": return 14         // Goals and aspirations
+        case "Weekly review": return 15                // Weekly review
+        case "Map": return 19                          // The Map
+        case "Where did it go?": return 20             // Where did it go?
+        case "Search", "Calendar", "Done", "Deleted",
+             "Recent", "Tags": return 22               // Search, Calendar, Done and more
+        case "Reminders sync": return 23               // Reminders sync
+        case "Settings": return 25                     // Your notes are safe
         default: return nil
         }
     }

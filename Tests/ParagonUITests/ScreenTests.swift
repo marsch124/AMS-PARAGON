@@ -700,6 +700,53 @@ final class ScreenTests: XCTestCase {
     }
 
     #if os(iOS)
+    /// Build 406: a picture for the one who checks the look, only when a folder is named.
+    private func lookAt(_ name: String) {
+        let env = ProcessInfo.processInfo.environment
+        guard let folder = env["TEST_RUNNER_LOOK_DIR"] ?? env["LOOK_DIR"] else { return }
+        sleep(1)
+        let night = (env["TEST_RUNNER_NIGHT"] ?? env["NIGHT"]) == "1" ? "night" : "day"
+        try? XCUIScreen.main.screenshot().pngRepresentation
+            .write(to: URL(fileURLWithPath: folder).appendingPathComponent("\(name)-\(night).png"))
+    }
+
+    /// **Build 406: How it works is a picture guide.** Settings › How it works, a search for a
+    /// part, its picture (found by `guide.picture.<name>`), a press shows it bigger with Done,
+    /// and Done takes it away again.
+    func testHowItWorksShowsAPictureThatOpensBigger() {
+        go(to: .today)
+        let browse = element("tab.browse")
+        XCTAssertTrue(browse.waitForExistence(timeout: appears))
+        browse.tap()
+        let gear = element("browse.settings")
+        XCTAssertTrue(gear.waitForExistence(timeout: 20), "Browse has no Settings button.")
+        gear.tap()
+        let help = element("settings.tile.Help")
+        if help.waitForExistence(timeout: 30) { help.tap() }
+        let row = reveal("settings.howItWorks")
+        XCTAssertTrue(row.waitForExistence(timeout: 20), "Settings has no How it works row. On screen: \(visibleTexts())")
+        row.tap()
+        let search = element("help.search")
+        XCTAssertTrue(search.waitForExistence(timeout: 20), "How it works did not open.")
+        search.tap()
+        search.typeText("Not now\n")
+        // The keyboard would cover the picture: it goes away with Return.
+        _ = app.keyboards.firstMatch.waitForNonExistence(timeout: 5)
+        let picture = element("guide.picture.guide-one")
+        XCTAssertTrue(picture.waitForExistence(timeout: 20),
+                      "The One thing part shows no picture. On screen: \(visibleTexts())")
+        lookAt("guide-part")
+        picture.tap()
+        let done = element("guide.viewer.done")
+        let opened = done.waitForExistence(timeout: 20)
+        lookAt("guide-bigger")
+        XCTAssertTrue(opened, "The picture did not open bigger with Done. On screen: \(visibleTexts())")
+        done.tap()
+        XCTAssertTrue(done.waitForNonExistence(timeout: 20), "Done did not close the bigger picture.")
+    }
+    #endif
+
+    #if os(iOS)
     /// **Build 305 (his ask): swipe from the right moves a task to tomorrow.**
     func testSwipingATaskLeftMovesItToTomorrow() {
         go(to: .allActions)

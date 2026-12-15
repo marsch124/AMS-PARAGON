@@ -67,6 +67,15 @@ public enum HelpBlock: Equatable, Sendable {
                 bulletWordsColumn = indent(of: rawLine) + 2
                 continue
             }
+            // Build 406: a numbered line ("1. …") is a line of its own too, kept WITH its number:
+            // in the picture guide the number is the circle on the picture. Before, such lines
+            // were glued into one paragraph.
+            if let number = GuideLine.number(of: line) {
+                if !paragraph.isEmpty { blocks.append(.paragraph(paragraph.joined(separator: " "))); paragraph = [] }
+                bullets.append(line)
+                bulletWordsColumn = indent(of: rawLine) + "\(number). ".count
+                continue
+            }
             if !bullets.isEmpty {
                 if indent(of: rawLine) >= bulletWordsColumn {
                     // The bullet goes on. The last item is the one this line belongs to.
