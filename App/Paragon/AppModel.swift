@@ -168,7 +168,7 @@ enum AppSheet: String, Identifiable {
 
 /// Bumped on every push so the running build can be told apart from an older one.
 enum BuildStamp {
-    static let number = 406
+    static let number = 407
 }
 
 @MainActor

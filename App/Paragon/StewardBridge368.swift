@@ -55,8 +55,12 @@ final class StewardBridgeState {
                                             planned: 120_000, spent: 95_000, finished: day(-9),
                                             project: "Projects/\(TestVault.project).md", projectTitle: TestVault.project))
         }
-        return EventBridge.EventList(written: Date(), events: events)
+        // Build 407: one made-up wish in "Thinking about it", linked to the Lisbon project.
+        let wishes = [EventBridge.Wish(id: sampleWishID, name: "New running watch", amount: 450_000, state: "parked",
+                                       project: "Projects/\(TestVault.sampleProject).md", projectTitle: TestVault.sampleProject)]
+        return EventBridge.EventList(written: Date(), events: events, wishes: wishes)
     }
+    static let sampleWishID = "sample-wish-watch"
     #endif
 }
 
@@ -119,7 +123,9 @@ extension AppModel {
     /// Steward's list as it was written last. Kept so the review step and the question can use it.
     func refreshStewardEvents() {
         let list = stewardState.store.list(EventBridge.EventList.self, .events)
-        if list?.written != stewardEvents?.written || list?.events.count != stewardEvents?.events.count {
+        // Build 407: a changed wish list counts too (an older Steward writes none).
+        if list?.written != stewardEvents?.written || list?.events.count != stewardEvents?.events.count
+            || list?.wishes != stewardEvents?.wishes {
             stewardEvents = list
         }
     }
@@ -179,6 +185,12 @@ extension AppModel {
     /// Events running now or starting in the next 8 weeks (the review's step "Events ahead").
     var stewardEventsAhead: [EventBridge.Event] {
         EventBridge.ahead(stewardEvents?.events ?? [], today: DateOnly.today().description)
+    }
+
+    /// Build 407: the wishes in Steward's "Thinking about it" that are linked to this project.
+    func stewardWishes(for note: Note) -> [EventBridge.Wish] {
+        guard note.isStewardProject else { return [] }
+        return EventBridge.wishes(for: note.relativePath, in: stewardEvents)
     }
 
     /// The project an event is linked to, found by the link on the note (not by what Steward remembers).
@@ -263,11 +275,26 @@ struct StewardQuestionCard: View {
 // MARK: Menus and the project page
 
 /// "Open in Steward" for a linked project, "Make a Steward event" for one that is not.
+/// Build 407: then "Open the wish in Steward" for each wish linked to the project.
 struct StewardMenuItem: View {
     let note: Note
+    @EnvironmentObject private var model: AppModel
     @Environment(\.openURL) private var openURL
 
     var body: some View {
+        eventItem
+        let wishes = model.stewardWishes(for: note)
+        ForEach(wishes) { wish in
+            if let url = StewardLink.wishURL(id: wish.id) {
+                Button { openURL(url) } label: {
+                    MarkLabel(wishes.count == 1 ? "Open the wish in Steward" : "Open the wish in Steward: \(wish.name)", "arrow.up.forward.app")
+                }
+                .accessibilityIdentifier("steward.openWish")
+            }
+        }
+    }
+
+    @ViewBuilder private var eventItem: some View {
         if note.isStewardProject, note.noteStatus != .archived, let url = StewardLink.stewardURL(for: note) {
             if note.stewardEvent != nil {
                 Button { openURL(url) } label: { MarkLabel("Open in Steward", "arrow.up.forward.app") }
@@ -294,6 +321,28 @@ struct StewardFactChip: View {
             .foregroundStyle(ParaKind.project.tint.ink)
             .help("Open this project's event in Finance Steward")
             .accessibilityIdentifier("steward.open")
+        }
+    }
+}
+
+/// Build 407: "Thinking about it in Steward · New running watch · 4 500 kr" on a project's page,
+/// one per wish linked to the project. A tap opens Steward at that wish.
+struct StewardWishChips: View {
+    @ObservedObject var model: AppModel
+    let note: Note
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        ForEach(model.stewardWishes(for: note)) { wish in
+            if let url = StewardLink.wishURL(id: wish.id) {
+                Button { openURL(url) } label: {
+                    MarkLabel(StewardLink.wishWords(wish), "arrow.up.forward.app")
+                }
+                .buttonStyle(.bordered)
+                .foregroundStyle(ParaKind.project.tint.ink)
+                .help("Open this wish in Finance Steward")
+                .accessibilityIdentifier("steward.wish.\(wish.id)")
+            }
         }
     }
 }

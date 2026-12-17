@@ -1,6 +1,15 @@
 # Version history
 
-The version is shown as 1.0 (406) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (407) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 407 · 17 December 2026
+
+**A wish in Finance Steward can belong to a project.**
+
+### New
+- **Wishes on the project page.** Before: a project page showed only the Steward event it is linked to. Now: in Finance Steward 1.9.1 or newer you can link a wish in **Thinking about it** to a project. The project's page then shows it as a small fact, for example **Thinking about it in Steward · New tent · 4 500 kr**. The amount is in whole kronor; a wish with no amount shows only its name. One fact per wish.
+- **Open the wish in Steward.** Press the fact and Steward opens at that wish. The project's menu (on its page and on its row) also has **Open the wish in Steward**, under **Open in Steward**. With two or more wishes each item carries the wish's name.
+- **Nothing changes with an older Steward.** Its list has no wishes, and PARAGON reads it as before.
 
 ## Build 406 · 15 December 2026
 

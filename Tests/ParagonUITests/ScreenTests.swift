@@ -3271,6 +3271,25 @@ final class ScreenTests: XCTestCase {
                       "Step 10 does not name Lisbon Marathon. On screen: \(visibleTexts())")
     }
 
+    /// **Build 407: a wish from Steward on its project's page.** With the made-up wish of
+    /// `-paragon-bridge-sample` (memory only, never the keychain) the Lisbon Marathon page shows
+    /// "Thinking about it in Steward · New running watch · 4 500 kr".
+    func testAProjectShowsItsWishFromSteward() {
+        app.terminate()
+        app = XCUIApplication()
+        app.launchArguments += ["-paragon-test-vault", "-paragon-bridge-sample", "-paragon-bridge-no-finished"]
+        app.launch()
+
+        go(to: .projects)
+        let row = element("note.Projects/Lisbon Marathon.md")
+        XCTAssertTrue(row.waitForExistence(timeout: 20), "The Projects list does not show Lisbon Marathon. On screen: \(visibleTexts())")
+        row.press()
+        let chip = element("steward.wish.sample-wish-watch")
+        XCTAssertTrue(chip.waitForExistence(timeout: 20), "The project page shows no wish from Steward. On screen: \(visibleTexts())")
+        XCTAssertTrue(chip.label.contains("Thinking about it in Steward") && chip.label.contains("New running watch"),
+                      "The wish says: \(chip.label)")
+    }
+
     /// **Build 369: the "Training:" line on Today.** With the made-up note
     /// (`-paragon-training-sample`, kept in memory, never read from the keychain) the line
     /// stands on Today and says what Triathlon Training would say.

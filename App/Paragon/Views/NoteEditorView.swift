@@ -1941,6 +1941,8 @@ struct NoteHeader: View {
                 ProjectDeadlineChip(model: model, note: note)
                 // Build 368: the event it is linked to in Finance Steward.
                 StewardFactChip(note: note)
+                // Build 407: the wishes in Steward's "Thinking about it" linked to this project.
+                StewardWishChips(model: model, note: note)
             } else if let due = note.dueDate {
                 fact("Due", due.description)
             }

@@ -169,6 +169,7 @@ Each part is one picture of the real screen and a few short lines. A number on a
 - Moving a linked project's deadline asks whether to move the event too.
 - When the event is finished, PARAGON asks once: **Mark the project done?**
 - Money stays in Steward. Only review step 10, **Events ahead**, shows it.
+- A wish in Steward's **Thinking about it** linked to the project shows on its page: **Thinking about it in Steward · New tent · 4 500 kr**. A press opens it in Steward.
 
 ## 17. Browse
 

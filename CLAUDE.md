@@ -6067,3 +6067,10 @@ The shared "All keys" window (AMS-Keys package, fixed-keys form `KeysWindow(grou
 - Old long guide text → `Docs/HowItWorks.md` chapter "The guide in long form (until build 405)".
 - `Marks.uiImage` (iPhone tab bar) now cached per name+size via Core `DrawnOnce` (prevention; test in Build406Tests).
 - Screen test `testHowItWorksShowsAPictureThatOpensBigger` (iPhone).
+
+## Build 407 — Steward's wishes on a project (17 Dec 2026)
+- Contract `EventBridge.swift` = Steward 1.9.1's copy (only difference allowed: the header line naming StewardCore/ParagonCore). New: `EventBridge.Wish` (id, name, amount öre, state parked/planned, project path, projectTitle), `EventList.wishes: [Wish]?` (optional, format stays 1), `EventBridge.wishes(for:in:)`.
+- Core `StewardLink.wishURL(id:)` = `amsfinancialsteward://thinking/<id>` (unreserved kept, rest percent-encoded); `StewardLink.wishWords` = "Thinking about it in Steward · <name> · <N kr>" (no amount when 0).
+- App `StewardBridge368.swift`: `AppModel.stewardWishes(for:)`, `StewardWishChips` (page fact after **Steward event**, id `steward.wish.<id>`), `StewardMenuItem` adds **Open the wish in Steward** (`steward.openWish`; name added with 2+ wishes). `refreshStewardEvents` also refreshes when only the wishes changed. Sample (`-paragon-bridge-sample`): wish "New running watch", 4 500 kr, on Lisbon Marathon.
+- Tests: `StewardWishTests` (Core), `testAProjectShowsItsWishFromSteward` (ScreenTests).
+- Docs: VersionHistory (Build 407, header 1.0 (407)), Guide part 16 (one line), HowItWorks (PARAGON and Finance Steward + technical part + Signs line 138: same "opens another app" mark). No new mark or colour.

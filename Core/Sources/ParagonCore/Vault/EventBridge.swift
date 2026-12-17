@@ -79,12 +79,38 @@ public enum EventBridge {
             self.planned = planned; self.spent = spent; self.finished = finished; self.project = project; self.projectTitle = projectTitle
         }
     }
+    /// 1.9.1 (his idea 17 Dec 2026): a wish in Steward's "Thinking about it" that is linked to a PARAGON project, so the
+    /// project page can say "Thinking about it in Steward" and open it. `project` is the note's path, as for events.
+    /// Added as an OPTIONAL list: an older app reads the event list as before and simply has no wishes (format stays 1).
+    public struct Wish: Codable, Hashable, Sendable, Identifiable {
+        public var id: String
+        public var name: String
+        /// The amount he thinks of, in kronor öre (0 when none was typed).
+        public var amount: Int64
+        /// "parked" or "planned".
+        public var state: String
+        public var project: String
+        public var projectTitle: String
+        public init(id: String, name: String, amount: Int64 = 0, state: String = "parked", project: String, projectTitle: String) {
+            self.id = id; self.name = name; self.amount = amount; self.state = state; self.project = project; self.projectTitle = projectTitle
+        }
+    }
+
     /// Every linked event, plus every event that is not over yet or ended in the last 60 days.
     public struct EventList: Codable, Sendable {
         public var format: Int
         public var written: Date
         public var events: [Event]
-        public init(written: Date, events: [Event]) { format = EventBridge.format; self.written = written; self.events = events }
+        /// 1.9.1: the wishes linked to a PARAGON project (nil from an older Steward).
+        public var wishes: [Wish]?
+        public init(written: Date, events: [Event], wishes: [Wish]? = nil) {
+            format = EventBridge.format; self.written = written; self.events = events; self.wishes = wishes
+        }
+    }
+
+    /// 1.9.1: the wishes linked to the project at `path`, by name.
+    public static func wishes(for path: String, in list: EventList?) -> [Wish] {
+        (list?.wishes ?? []).filter { $0.project == path }.sorted { $0.name < $1.name }
     }
 
     // MARK: Messages

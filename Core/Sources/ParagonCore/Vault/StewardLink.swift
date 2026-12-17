@@ -158,6 +158,22 @@ public enum StewardLink {
     public static func moneyLine(_ e: EventBridge.Event) -> String {
         "Planned \(EventBridge.kronor(e.planned)) · spent \(EventBridge.kronor(e.spent))"
     }
+
+    /// Build 407: opens Steward at a wish in "Thinking about it".
+    public static func wishURL(id: String) -> URL? {
+        URL(string: "amsfinancialsteward://thinking/" + (id.addingPercentEncoding(withAllowedCharacters: unreserved) ?? id))
+    }
+    /// Letters, digits and - . _ ~ stay; a slash, space or ? in an id is encoded.
+    private static var unreserved: CharacterSet {
+        CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+    }
+
+    /// Build 407: "Thinking about it in Steward · New tent · 4 500 kr" (whole kronor; no amount when 0).
+    public static func wishWords(_ w: EventBridge.Wish) -> String {
+        var words = "Thinking about it in Steward \u{00B7} \(w.name)"
+        if w.amount >= 50 { words += " \u{00B7} \(EventBridge.kronor(w.amount))" }
+        return words
+    }
 }
 
 private extension NoteStatus {
