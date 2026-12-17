@@ -10,6 +10,13 @@ The version is shown as 1.0 (407) in Settings › About, at the foot of the Mac 
 - **Wishes on the project page.** Before: a project page showed only the Steward event it is linked to. Now: in Finance Steward 1.9.1 or newer you can link a wish in **Thinking about it** to a project. The project's page then shows it as a small fact, for example **Thinking about it in Steward · New tent · 4 500 kr**. The amount is in whole kronor; a wish with no amount shows only its name. One fact per wish.
 - **Open the wish in Steward.** Press the fact and Steward opens at that wish. The project's menu (on its page and on its row) also has **Open the wish in Steward**, under **Open in Steward**. With two or more wishes each item carries the wish's name.
 - **Nothing changes with an older Steward.** Its list has no wishes, and PARAGON reads it as before.
+- **A planned wish says so.** A wish you have planned in Steward shows **Planned in Steward · Bike · 9 000 kr**; a wish you are only thinking about shows **Thinking about it in Steward · …**.
+- **The wish follows the project.** Before: a wish was found only at the project's file name, so renaming or archiving the project lost it. Now: the project remembers its old names (a line `former-paths:` in its settings block) and tells Steward, so the wish stays with it.
+- **Long names are cut.** A wish name longer than 28 letters ends with "…", so the fact never makes the page wider on the iPhone.
+- **On an archived project** the menu does not offer **Open the wish in Steward**, as it does not offer **Open in Steward**.
+
+### Fixed
+- **Open in Steward never fails silently.** Before: when Finance Steward was not installed (or too old), pressing **Open in Steward**, **Steward event** or **Make a Steward event** did nothing. Now PARAGON says "Finance Steward is not on this device." The same for the new wish fact and menu item.
 
 ## Build 406 · 15 December 2026
 

@@ -62,6 +62,9 @@ final class StewardBridgeState {
     }
     static let sampleWishID = "sample-wish-watch"
     #endif
+
+    /// Build 407: what PARAGON says when Steward cannot be opened.
+    static let notOnDevice = "Finance Steward is not on this device."
 }
 
 /// "Stockholm 10 km is finished in Steward. Mark the project done?"
@@ -189,8 +192,16 @@ extension AppModel {
 
     /// Build 407: the wishes in Steward's "Thinking about it" that are linked to this project.
     func stewardWishes(for note: Note) -> [EventBridge.Wish] {
-        guard note.isStewardProject else { return [] }
-        return EventBridge.wishes(for: note.relativePath, in: stewardEvents)
+        StewardLink.wishes(for: note, in: stewardEvents)
+    }
+
+    /// Opens Finance Steward. Never silent: when the system cannot open it (not installed, or too old to know
+    /// the link), PARAGON says so.
+    func openSteward(_ url: URL, with openURL: OpenURLAction) {
+        openURL(url) { [weak self] ok in
+            guard !ok, let self else { return }
+            self.afterUpdate { self.errorMessage = StewardBridgeState.notOnDevice }
+        }
     }
 
     /// The project an event is linked to, found by the link on the note (not by what Steward remembers).
@@ -283,10 +294,10 @@ struct StewardMenuItem: View {
 
     var body: some View {
         eventItem
-        let wishes = model.stewardWishes(for: note)
+        let wishes = note.noteStatus == .archived ? [] : model.stewardWishes(for: note)
         ForEach(wishes) { wish in
             if let url = StewardLink.wishURL(id: wish.id) {
-                Button { openURL(url) } label: {
+                Button { model.openSteward(url, with: openURL) } label: {
                     MarkLabel(wishes.count == 1 ? "Open the wish in Steward" : "Open the wish in Steward: \(wish.name)", "arrow.up.forward.app")
                 }
                 .accessibilityIdentifier("steward.openWish")
@@ -297,10 +308,10 @@ struct StewardMenuItem: View {
     @ViewBuilder private var eventItem: some View {
         if note.isStewardProject, note.noteStatus != .archived, let url = StewardLink.stewardURL(for: note) {
             if note.stewardEvent != nil {
-                Button { openURL(url) } label: { MarkLabel("Open in Steward", "arrow.up.forward.app") }
+                Button { model.openSteward(url, with: openURL) } label: { MarkLabel("Open in Steward", "arrow.up.forward.app") }
                     .accessibilityIdentifier("steward.open")
             } else {
-                Button { openURL(url) } label: { MarkLabel("Make a Steward event", "plus") }
+                Button { model.openSteward(url, with: openURL) } label: { MarkLabel("Make a Steward event", "plus") }
                     .accessibilityIdentifier("steward.makeEvent")
             }
         }
@@ -310,11 +321,12 @@ struct StewardMenuItem: View {
 /// The small fact on a linked project's page: "Steward event". A tap opens it in Steward.
 struct StewardFactChip: View {
     let note: Note
+    @EnvironmentObject private var model: AppModel
     @Environment(\.openURL) private var openURL
 
     var body: some View {
         if note.isStewardProject, note.stewardEvent != nil, let url = StewardLink.stewardURL(for: note) {
-            Button { openURL(url) } label: {
+            Button { model.openSteward(url, with: openURL) } label: {
                 MarkLabel("Steward event", "arrow.up.forward.app")
             }
             .buttonStyle(.bordered)
@@ -335,7 +347,7 @@ struct StewardWishChips: View {
     var body: some View {
         ForEach(model.stewardWishes(for: note)) { wish in
             if let url = StewardLink.wishURL(id: wish.id) {
-                Button { openURL(url) } label: {
+                Button { model.openSteward(url, with: openURL) } label: {
                     MarkLabel(StewardLink.wishWords(wish), "arrow.up.forward.app")
                 }
                 .buttonStyle(.bordered)
@@ -401,7 +413,7 @@ struct StewardEventsStep: View {
                     .accessibilityIdentifier("review.eventsAhead.project")
                 }
                 if let url = URL(string: "amsfinancialsteward://event/" + (event.id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? event.id)) {
-                    Button { openURL(url) } label: { MarkLabel("Open in Steward", "arrow.up.forward.app", text: .caption) }
+                    Button { model.openSteward(url, with: openURL) } label: { MarkLabel("Open in Steward", "arrow.up.forward.app", text: .caption) }
                         .buttonStyle(.plain)
                         .foregroundStyle(SidebarSection.review.tint.ink)
                         .accessibilityIdentifier("steward.open")

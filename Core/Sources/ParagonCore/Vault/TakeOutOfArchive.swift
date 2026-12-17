@@ -30,6 +30,7 @@ public extension Vault {
         }
         back.relativePath = target
         back.kind = kind
+        back = back.rememberingFormerPath(note.relativePath)  // build 407
         back.modifiedAt = nil
         let saved = try save(back, force: true)
         try FileManager.default.removeItem(at: url(for: note.relativePath))

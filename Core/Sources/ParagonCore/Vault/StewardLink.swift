@@ -18,6 +18,22 @@ public extension Note {
     /// He said "Not now" to the question about marking this project done.
     var stewardAskedDone: Bool { frontmatter.string(Note.stewardAskedKey)?.lowercased() == "done" }
 
+    /// Build 407: the paths this project had before a rename or a move, oldest first, so a Steward wish
+    /// linked by path still finds it. Written on rename, archive and Put back.
+    static let formerPathsKey = "former-paths"
+    var formerPaths: [String] { frontmatter.list(Note.formerPathsKey) }
+
+    /// This note, already given its new path, remembering `oldPath` as a former path
+    /// (projects only; at most the last 10; no doubles; never its own path now).
+    func rememberingFormerPath(_ oldPath: String) -> Note {
+        guard isStewardProject, !oldPath.isEmpty, oldPath != relativePath else { return self }
+        var paths = formerPaths.filter { $0 != oldPath && $0 != relativePath }
+        paths.append(oldPath)
+        var n = self
+        n.frontmatter.set(Note.formerPathsKey, list: Array(paths.suffix(10)))
+        return n
+    }
+
     /// A project as far as the link is concerned: a project note, or an archived one that still says it was a project.
     var isStewardProject: Bool { kind == .project || frontmatter.string("type")?.lowercased() == "project" }
 }
@@ -38,10 +54,12 @@ public enum StewardLink {
     /// The project list PARAGON writes for Steward: every live project (active or on hold) and every project that
     /// carries a link, whatever its state. Sorted by title so an unchanged vault gives an unchanged list.
     public static func projectList(from notes: [Note]) -> [EventBridge.Project] {
-        notes.filter { $0.isStewardProject && ($0.stewardEvent != nil || $0.noteStatus == .active || $0.noteStatus == .onHold) }
+        notes.filter { $0.isStewardProject && ($0.stewardEvent != nil || $0.noteStatus == .active || $0.noteStatus == .onHold
+                                               || !$0.formerPaths.isEmpty) }
             .map { n in
                 EventBridge.Project(path: n.relativePath, title: n.displayTitle, status: n.noteStatus.rawValue,
-                                    due: n.dueDate?.description, event: n.stewardEvent)
+                                    due: n.dueDate?.description, event: n.stewardEvent,
+                                    formerPaths: n.formerPaths.isEmpty ? nil : n.formerPaths)
             }
             .sorted { ($0.title, $0.path) < ($1.title, $1.path) }
     }
@@ -168,9 +186,18 @@ public enum StewardLink {
         CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
     }
 
+    /// The wishes linked to this project, by its path now or any path it had before.
+    public static func wishes(for note: Note, in list: EventBridge.EventList?) -> [EventBridge.Wish] {
+        guard note.isStewardProject else { return [] }
+        return EventBridge.wishes(for: note.relativePath, in: list, formerPaths: note.formerPaths)
+    }
+
     /// Build 407: "Thinking about it in Steward · New tent · 4 500 kr" (whole kronor; no amount when 0).
+    /// A planned wish says "Planned in Steward · …". A name longer than 28 letters is cut with "…".
     public static func wishWords(_ w: EventBridge.Wish) -> String {
-        var words = "Thinking about it in Steward \u{00B7} \(w.name)"
+        let name = w.name.count > 28 ? String(w.name.prefix(27)).trimmingCharacters(in: .whitespaces) + "\u{2026}" : w.name
+        let lead = w.state == "planned" ? "Planned in Steward" : "Thinking about it in Steward"
+        var words = "\(lead) \u{00B7} \(name)"
         if w.amount >= 50 { words += " \u{00B7} \(EventBridge.kronor(w.amount))" }
         return words
     }

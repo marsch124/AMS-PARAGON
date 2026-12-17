@@ -39,11 +39,17 @@ public enum EventBridge {
         public var due: String?
         /// The Steward event this project is linked to (the event's id), when linked.
         public var event: String?
+        /// 1.9.1 / PARAGON 407: the paths this note had before a rename or a move (newest last), so a Steward wish
+        /// linked by path follows the project. Nil from an older PARAGON.
+        public var formerPaths: [String]?
         public var id: String { path }
+        /// 1.9.1: this project is (or was) at `path`.
+        public func isAt(_ path: String) -> Bool { self.path == path || (formerPaths ?? []).contains(path) }
         public var isLive: Bool { status == "active" || status == "on-hold" }
         public var isDone: Bool { status == "done" }
-        public init(path: String, title: String, status: String = "active", due: String? = nil, event: String? = nil) {
-            self.path = path; self.title = title; self.status = status; self.due = due; self.event = event
+        public init(path: String, title: String, status: String = "active", due: String? = nil, event: String? = nil,
+                    formerPaths: [String]? = nil) {
+            self.path = path; self.title = title; self.status = status; self.due = due; self.event = event; self.formerPaths = formerPaths
         }
     }
     /// Every live project, plus every linked one whatever its state.
@@ -109,8 +115,8 @@ public enum EventBridge {
     }
 
     /// 1.9.1: the wishes linked to the project at `path`, by name.
-    public static func wishes(for path: String, in list: EventList?) -> [Wish] {
-        (list?.wishes ?? []).filter { $0.project == path }.sorted { $0.name < $1.name }
+    public static func wishes(for path: String, in list: EventList?, formerPaths: [String] = []) -> [Wish] {
+        (list?.wishes ?? []).filter { $0.project == path || formerPaths.contains($0.project) }.sorted { $0.name < $1.name }
     }
 
     // MARK: Messages

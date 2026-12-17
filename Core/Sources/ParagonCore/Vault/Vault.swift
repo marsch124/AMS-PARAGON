@@ -650,6 +650,9 @@ public final class Vault {
             // Only capitals changed ("Trip" -> "TRIP") on a disk that takes both spellings for
             // one file: the target "exists" because it is this very note. The words are saved
             // where the file is, then the file is given its new spelling in one step.
+            var moved = renamed
+            moved.relativePath = target
+            renamed.frontmatter = moved.rememberingFormerPath(note.relativePath).frontmatter  // build 407
             var saved = try save(renamed)
             try respell(note.relativePath, as: target)
             saved.relativePath = target
@@ -657,6 +660,8 @@ public final class Vault {
         }
         // Write the new file before removing the old one, so a failure never loses the note.
         renamed.relativePath = target
+        // Build 407: a project remembers its old path, so a Steward wish linked by path follows it.
+        renamed = renamed.rememberingFormerPath(note.relativePath)
         renamed.modifiedAt = nil
         let saved = try save(renamed)
         try fm.removeItem(at: url(for: note.relativePath))
@@ -746,6 +751,7 @@ public final class Vault {
             }
         }
         archived.relativePath = target
+        archived = archived.rememberingFormerPath(note.relativePath)  // build 407 (still kind project here)
         archived.kind = .archive
         archived.modifiedAt = nil
         try save(archived)
