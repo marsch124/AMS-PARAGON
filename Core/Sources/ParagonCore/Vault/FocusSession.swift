@@ -116,25 +116,42 @@ public struct FocusSession: Codable, Equatable, Sendable {
     }
 }
 
-/// One line under `## Worked`: `- 08:02-08:54 Write the offer for the shed`.
+/// One line under `## Worked`: `- 08:02-08:54 Write the offer for the shed`, and since build
+/// 408 `- 08:02-08:54 Write the offer · [[Garden shed]]` when the task lives in a project, an
+/// area or a goal.
 public struct WorkedSpan: Equatable, Sendable {
     /// Minutes since midnight. `end` may be 1440, written as 24:00, for a stretch that ran to
     /// midnight.
     public var start: Int
     public var end: Int
+    /// What was worked on, **without** the place: `PlannedAndWorked` matches on it.
     public var title: String
+    /// Build 408: the note the time went into, as the link at the end of the line names it
+    /// (`· [[Garden shed]]`). Nil for a line without one — every line before build 408, and a
+    /// task from a daily note, the Inbox or the day's plan.
+    public var place: String?
 
-    public init(start: Int, end: Int, title: String) {
+    public init(start: Int, end: Int, title: String, place: String? = nil) {
         self.start = start
         self.end = max(end, start)
         self.title = title
+        self.place = place
     }
 
     public var minutes: Int { end - start }
 
     /// The line as written: always a bullet, so markdown keeps each on its own row (build 153).
     public var line: String {
-        "- \(Self.clock(start))-\(Self.clock(end)) \(title)"
+        let base = "- \(Self.clock(start))-\(Self.clock(end)) \(title)"
+        guard let place, !place.isEmpty else { return base }
+        return base + WorkLog.placeMark + "[[\(place)]]"
+    }
+
+    /// The note the minutes count for: the place at the end of the line, else the first link
+    /// in a line he typed by hand (`- 09:00-10:00 Sorted the [[Garden shed]] papers`).
+    public var countedPlace: String? {
+        if let place, !place.isEmpty { return place }
+        return WikiLinks.titles(in: title).first
     }
 
     static func clock(_ minutes: Int) -> String {
@@ -177,8 +194,36 @@ public enum WorkLog {
               (0...23).contains(h1), (0...59).contains(m1), (0...24).contains(h2), (0...59).contains(m2),
               h2 < 24 || m2 == 0
         else { return nil }
-        let title = ns.substring(with: match.range(at: 5)).trimmingCharacters(in: .whitespaces)
-        return WorkedSpan(start: h1 * 60 + m1, end: h2 * 60 + m2, title: title)
+        let words = ns.substring(with: match.range(at: 5)).trimmingCharacters(in: .whitespaces)
+        let (title, place) = splitPlace(words)
+        return WorkedSpan(start: h1 * 60 + m1, end: h2 * 60 + m2, title: title, place: place)
+    }
+
+    /// Build 408: what stands between the words and the place: ` · `.
+    static let placeMark = " \u{B7} "
+
+    static let placeRegex = try! NSRegularExpression(pattern: #"^(.*\S)\s*·\s*\[\[([^\]\n]+)\]\]$"#)
+
+    /// "Write the offer · [[Garden shed]]" as its words and its place. Words with no place at
+    /// the end come back as they are.
+    static func splitPlace(_ words: String) -> (title: String, place: String?) {
+        let ns = words as NSString
+        guard let match = placeRegex.firstMatch(in: words, range: NSRange(location: 0, length: ns.length)) else {
+            return (words, nil)
+        }
+        let place = WikiLinks.target(of: ns.substring(with: match.range(at: 2)))
+        guard !place.isEmpty else { return (words, nil) }
+        return (ns.substring(with: match.range(at: 1)), place)
+    }
+
+    /// The name a worked line links to `note` by: its title, the name every other link to it
+    /// uses and the one a rename rewrites. Nil when the name cannot stand inside `[[ ]]`.
+    public static func placeName(for note: Note) -> String? {
+        for name in [note.title, note.fileName] {
+            let clean = name.trimmingCharacters(in: .whitespaces)
+            if !clean.isEmpty, clean.rangeOfCharacter(from: CharacterSet(charactersIn: "[]|#\n")) == nil { return clean }
+        }
+        return nil
     }
 
     /// The spans written in a note, in the order they stand.
@@ -192,7 +237,11 @@ public enum WorkLog {
     /// lines add up to exactly what the stop question says was worked. A stretch under half a
     /// minute is no line at all. One that runs past midnight is split there, so each daily note
     /// holds only its own day.
-    public static func spans(from runs: [FocusSession.Run], title: String, calendar: Calendar = .current) -> [DatedSpan] {
+    public static func spans(from runs: [FocusSession.Run], title: String, place: String? = nil,
+                             calendar: Calendar = .current) -> [DatedSpan] {
+        // The words are read the way the line will be read back, so a title that itself ends
+        // in a link is one span when written and the same span when found again.
+        let (title, place) = place == nil ? splitPlace(title) : (title, place)
         var result: [DatedSpan] = []
         for run in runs {
             let length = Int((run.end.timeIntervalSince(run.start) / 60).rounded())
@@ -203,7 +252,7 @@ public enum WorkLog {
             var left = length
             while left > 0 {
                 let piece = min(left, 1440 - start)
-                result.append(DatedSpan(day: day, span: WorkedSpan(start: start, end: start + piece, title: title)))
+                result.append(DatedSpan(day: day, span: WorkedSpan(start: start, end: start + piece, title: title, place: place)))
                 left -= piece
                 day = day.adding(days: 1, calendar: calendar)
                 start = 0

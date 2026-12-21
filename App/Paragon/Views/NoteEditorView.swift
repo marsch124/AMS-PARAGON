@@ -1946,6 +1946,10 @@ struct NoteHeader: View {
             } else if let due = note.dueDate {
                 fact("Due", due.description)
             }
+            if note.kind == .project || note.kind == .area || note.kind == .goal {
+                // Build 408: the clock's time on this note and everything under it.
+                TimeSpentFact(model: model, note: note)
+            }
             if note.kind != .inbox {
                 NoteTagsChip(model: model, note: note)
                 NotePeopleChip(model: model, note: note)

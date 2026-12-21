@@ -295,3 +295,24 @@ struct FocusStopView: View {
         return "\(from)\u{2013}\(to)"
     }
 }
+
+/// Build 408: "Time spent: 2 h 10 min this week · 14 h 5 min in all" on the page of a project,
+/// an area or a goal — the clock's lines under `## Worked`, added up (`TimeSpent`). Nothing at
+/// all while no time was written for it. Words only, no button: there is nothing to press.
+struct TimeSpentFact: View {
+    @ObservedObject var model: AppModel
+    let note: Note
+
+    var body: some View {
+        if let total = model.timeSpent.total(for: note.relativePath) {
+            MarkLabel(TimeSpent.line(total), "clock")
+                .font(Txt.value)
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+                .help("The clock\u{2019}s time on this note and on everything under it, from the Worked lines in your daily notes")
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("page.timeSpent")
+        }
+    }
+}

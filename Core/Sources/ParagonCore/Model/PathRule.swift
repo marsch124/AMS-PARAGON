@@ -42,6 +42,17 @@ public enum PathRule {
         return chain
     }
 
+    /// Build 408: **every** note straight above `note` — its goal, and for a project its area,
+    /// for an area its parent. `steps` shows one way up; time spent counts for all of them, so
+    /// a project with a goal and an area gives its minutes to both.
+    public static func above(_ note: Note, in index: NoteIndex) -> [Note] {
+        var found: [Note] = []
+        if let goal = note.goal, let n = index.goal(matching: goal) { found.append(n) }
+        if note.kind == .project, let area = note.area, !area.isEmpty, let n = index.area(named: area) { found.append(n) }
+        if note.kind == .area, let parent = note.parent, let n = index.note(matching: parent) { found.append(n) }
+        return found.filter { $0.relativePath != note.relativePath }
+    }
+
     /// True when there is anything above the note.
     public static func hasPath(_ steps: [Step]) -> Bool { steps.count > 1 }
 
