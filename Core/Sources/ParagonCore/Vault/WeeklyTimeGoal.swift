@@ -114,7 +114,14 @@ public struct WhereTimeWent: Equatable, Sendable {
             // one that is gone keeps its row under its old name, so the rows still add up.
             let note = index.note(path: path) ?? index.note(nowAt: path)
             let title = note?.displayTitle ?? ((path as NSString).lastPathComponent as NSString).deletingPathExtension
-            areas.append(Row(path: note?.relativePath ?? path, title: title, kind: .area, minutes: minutes,
+            let at = note?.relativePath ?? path
+            // Re-review of 410: an old and a new path of one renamed area make one row.
+            if let i = areas.firstIndex(where: { $0.path == at }) {
+                areas[i].minutes += minutes
+                areas[i].lastWeek += last
+                continue
+            }
+            areas.append(Row(path: at, title: title, kind: .area, minutes: minutes,
                              goal: note.flatMap { WeeklyTimeGoal.minutes(of: $0) }, lastWeek: last))
         }
         self.areas = areas.sorted {

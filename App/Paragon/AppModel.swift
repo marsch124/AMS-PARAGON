@@ -4917,11 +4917,14 @@ final class AppModel: ObservableObject {
                 flash("\(waiting.title) can no longer get a clock, so nothing was changed.")
                 return
             }
+            // Re-review of 410: renamed or moved while the question was open.
+            waiting = waiting.following(index) ?? waiting
         } else if waiting.hasTask, let path = waiting.notePath {
             guard let note = note(at: path) ?? index.note(nowAt: path), waiting.task(in: note.tasks) != nil else {
                 flash("\(waiting.title) is no longer open, so nothing was changed.")
                 return
             }
+            waiting.notePath = note.relativePath
         }
         waiting.runs = []
         waiting.runningSince = Date()

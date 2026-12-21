@@ -368,25 +368,31 @@ struct TimeSpentFact: View {
         }
     }
 
+    private func hinted(_ words: String, hint: String?) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(words)
+            if let hint {
+                Text(hint)
+                    .font(Txt.label.weight(.semibold))
+                    .foregroundStyle(note.declaredKind.tint.ink)
+            }
+        }
+    }
+
     private func line(total: TimeSpent.Total?, goal: Int?, hint: String?) -> some View {
         let lines = Self.lines(total: total, goal: goal, stillCounting: model.timeSpentStillCounting)
         return HStack(alignment: .top, spacing: 6) {
             MarkImage("timer", size: 17)
                 .padding(.top, 2)
             VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(lines.first)
-                    if let hint {
-                        Text(hint)
-                            .font(Txt.label.weight(.semibold))
-                            .foregroundStyle(note.declaredKind.tint.ink)
-                    }
-                }
+                // Picture check of 410: at the end of the long first line the word ran off the
+                // iPhone's edge, so it ends the LAST line (the shorter one).
+                hinted(lines.first, hint: lines.second == nil ? hint : nil)
                 if let goal {
                     GoalBar(share: WeeklyTimeGoal.share(spent: total?.thisWeek ?? 0, goal: goal),
                             tint: note.declaredKind.tint)
                 }
-                if let second = lines.second { Text(second) }
+                if let second = lines.second { hinted(second, hint: hint) }
             }
         }
         .font(Txt.value)
