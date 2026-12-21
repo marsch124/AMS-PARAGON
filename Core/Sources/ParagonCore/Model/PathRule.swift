@@ -48,8 +48,10 @@ public enum PathRule {
     public static func above(_ note: Note, in index: NoteIndex) -> [Note] {
         var found: [Note] = []
         if let goal = note.goal, let n = index.goal(matching: goal) { found.append(n) }
-        if note.kind == .project, let area = note.area, !area.isEmpty, let n = index.area(named: area) { found.append(n) }
-        if note.kind == .area, let parent = note.parent, let n = index.note(matching: parent) { found.append(n) }
+        // `declaredKind` (review of 408): an archived project sits in the Archive folder but
+        // still says `type: project`, and its minutes still count for its area, as for its goal.
+        if note.declaredKind == .project, let area = note.area, !area.isEmpty, let n = index.area(named: area) { found.append(n) }
+        if note.declaredKind == .area, let parent = note.parent, let n = index.note(matching: parent) { found.append(n) }
         return found.filter { $0.relativePath != note.relativePath }
     }
 

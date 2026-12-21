@@ -291,14 +291,31 @@ final class AppModel: ObservableObject {
     @Published private(set) var timeSpent = TimeSpent()
     private var timeSpentTask: Task<Void, Never>?
 
+    /// False until the first scan has landed: that one starts at once, later ones wait.
+    private var timeSpentRead = false
+
+    /// Review of 408: **two seconds after the last change**, so typing does not start a scan of
+    /// every daily note per keystroke, and a scan nobody waits for any more stops at its next
+    /// note. The first scan after launch does not wait.
     private func refreshTimeSpentSoon() {
         timeSpentTask?.cancel()
-        let index = index
+        let wait: UInt64 = timeSpentRead ? 2_000_000_000 : 0
         timeSpentTask = Task { [weak self] in
-            let fresh = await Task.detached(priority: .utility) { TimeSpent(index: index) }.value
-            guard !Task.isCancelled, let self, fresh != self.timeSpent else { return }
-            self.timeSpent = fresh
+            if wait > 0 { try? await Task.sleep(nanoseconds: wait) }
+            guard !Task.isCancelled, let index = self?.index else { return }
+            let scan = Task.detached(priority: .utility) { TimeSpent(index: index, stop: { Task.isCancelled }) }
+            let fresh = await withTaskCancellationHandler { await scan.value } onCancel: { scan.cancel() }
+            guard !Task.isCancelled, let self else { return }
+            self.timeSpentRead = true
+            if fresh != self.timeSpent { self.timeSpent = fresh }
         }
+    }
+
+    /// Review of 408: a daily note is still coming from iCloud, or is being brought up to date,
+    /// so Time spent can only be too low. The line then ends " · still counting".
+    var timeSpentStillCounting: Bool {
+        guard let vault else { return false }
+        return (notesWaitingForCloud + notesBeingUpdated).contains { vault.kind(forRelativePath: $0) == .daily }
     }
     /// Build 294: the words read in the vault's pictures (path → words), for Search.
     @Published var pictureText: [String: String] = [:] { didSet { pictureGeneration &+= 1 } }
@@ -2683,6 +2700,8 @@ final class AppModel: ObservableObject {
             let result = try vault.rename(note, to: clean, updating: notes)
             reload()
             if selectedNotePath == note.relativePath { selectedNotePath = result.renamed.relativePath }
+            // Review of 408: the running clock follows its note.
+            if focus?.notePath == note.relativePath { focus?.notePath = result.renamed.relativePath }
             if result.staleLinks.isEmpty {
                 log("renamed \(note.relativePath) -> \(result.renamed.relativePath)")
             } else {
@@ -2741,6 +2760,7 @@ final class AppModel: ObservableObject {
                        originalSyncOff: note.frontmatter.string("sync") == "false")
             reload()
             if selectedNotePath == note.relativePath { selectedNotePath = archived.relativePath }
+            if focus?.notePath == note.relativePath { focus?.notePath = archived.relativePath }
             flash("\u{201C}\(note.displayTitle)\u{201D} archived.", showing: .section(.kind(.archive)))
         } catch VaultError.modifiedOnDisk {
             readAgainAndSay(note, "was not archived")
@@ -4887,8 +4907,10 @@ final class AppModel: ObservableObject {
         guard let vault else { return (0, "No notes folder is open.") }
         // Build 408: a task in a project, an area or a goal says so at the end of its line
         // (` · [[Garden shed]]`), so the time can be added up for that note (`TimeSpent`).
-        let home = session.notePath.flatMap { index.note(path: $0) }
-        let place = home.flatMap { [.project, .area, .goal].contains($0.kind) ? WorkLog.placeName(for: $0) : nil }
+        // `nowAt`, `declaredKind` (review): a project renamed, moved or archived while the clock
+        // ran is still the place.
+        let home = session.notePath.flatMap { index.note(nowAt: $0) }
+        let place = home.flatMap { [.project, .area, .goal].contains($0.declaredKind) ? WorkLog.placeName(for: $0) : nil }
         let dated = WorkLog.spans(from: session.allRuns(endingAt: now), title: session.title, place: place)
         var written = 0
         var problem: String?
@@ -4898,9 +4920,10 @@ final class AppModel: ObservableObject {
             do {
                 var note = try vault.dailyNote(for: day)
                 for attempt in 0..<2 {
-                    // By the written line: a line reads back with its place taken off its words.
-                    let already = Set(note.workedSpans.map(\.line))
-                    let fresh = spans.filter { !already.contains($0.line) }
+                    // Start, end and words, **not the place** (review of 408): a line written by
+                    // build 407, or before the project was renamed, is the same stretch.
+                    let already = note.workedSpans
+                    let fresh = spans.filter { span in !already.contains { $0.isSameStretch(as: span) } }
                     guard !fresh.isEmpty else { break }
                     do {
                         try vault.save(note.addingWorkedSpans(fresh))

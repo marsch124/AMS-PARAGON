@@ -147,6 +147,13 @@ public struct WorkedSpan: Equatable, Sendable {
         return base + WorkLog.placeMark + "[[\(place)]]"
     }
 
+    /// The same stretch of work: start, end and words, **whatever place** either names. A line
+    /// written before build 408, or before its project was renamed, is still that stretch, so
+    /// trying again never writes it twice.
+    public func isSameStretch(as other: WorkedSpan) -> Bool {
+        start == other.start && end == other.end && title == other.title
+    }
+
     /// The note the minutes count for: the place at the end of the line, else the first link
     /// in a line he typed by hand (`- 09:00-10:00 Sorted the [[Garden shed]] papers`).
     public var countedPlace: String? {
@@ -223,6 +230,9 @@ public enum WorkLog {
             let clean = name.trimmingCharacters(in: .whitespaces)
             if !clean.isEmpty, clean.rangeOfCharacter(from: CharacterSet(charactersIn: "[]|#\n")) == nil { return clean }
         }
+        // Neither name can stand in a link: the path without ".md", which a link also finds.
+        let path = note.relativePath.hasSuffix(".md") ? String(note.relativePath.dropLast(3)) : note.relativePath
+        if !path.isEmpty, path.rangeOfCharacter(from: CharacterSet(charactersIn: "[]|#\n")) == nil { return path }
         return nil
     }
 

@@ -305,7 +305,7 @@ struct TimeSpentFact: View {
 
     var body: some View {
         if let total = model.timeSpent.total(for: note.relativePath) {
-            MarkLabel(TimeSpent.line(total), "timer")
+            MarkLabel(TimeSpent.line(total, stillCounting: model.timeSpentStillCounting), "timer")
                 .font(Txt.value)
                 .foregroundStyle(.secondary)
                 .lineLimit(2)

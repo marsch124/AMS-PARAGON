@@ -44,8 +44,16 @@ public struct NoteIndex: Sendable {
     public func note(matching reference: String) -> Note? {
         let ref = reference.trimmingCharacters(in: .whitespaces)
         if let n = byPath[ref] ?? byPath[ref + ".md"] { return n }
+        // The whole name first (review of 408): a title may itself hold a "/".
         let last = ref.split(separator: "/").last.map(String.init) ?? ref
-        return byLowercasedTitle[last.lowercased()] ?? byLowercasedTitle[ref.lowercased()]
+        return byLowercasedTitle[ref.lowercased()] ?? byLowercasedTitle[last.lowercased()]
+    }
+
+    /// The note that is at `path` now: the note there, else the project that remembers `path`
+    /// as one it had before (`former-paths:`, build 407) — it was renamed, moved or archived
+    /// since. The running clock holds a path from when it was started.
+    public func note(nowAt path: String) -> Note? {
+        byPath[path] ?? notes.first { $0.formerPaths.contains(path) }
     }
 
     public func notes(kind: ParaKind) -> [Note] {

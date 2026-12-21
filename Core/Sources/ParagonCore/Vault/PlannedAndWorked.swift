@@ -110,8 +110,11 @@ public struct PlannedAndWorked: Equatable, Sendable {
     }
 
     /// The name a row is matched by: case and runs of spaces ignored.
+    /// Without a place at the end (` · [[Garden shed]]`, review of 408): a worked line is read
+    /// with its place taken off, so a block or a task whose words end that way must match it.
     static func key(_ title: String) -> String {
-        title.split(whereSeparator: \.isWhitespace).joined(separator: " ").lowercased()
+        let words = title.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return WorkLog.splitPlace(words).title.lowercased()
     }
 
     private static func tidy(_ title: String) -> String {

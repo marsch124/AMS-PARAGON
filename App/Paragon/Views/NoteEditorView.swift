@@ -1946,8 +1946,9 @@ struct NoteHeader: View {
             } else if let due = note.dueDate {
                 fact("Due", due.description)
             }
-            if note.kind == .project || note.kind == .area || note.kind == .goal {
-                // Build 408: the clock's time on this note and everything under it.
+            if [.project, .area, .goal].contains(note.declaredKind) {
+                // Build 408: the clock's time on this note and everything under it (an archived
+                // project still says `type: project`, and shows its time too).
                 TimeSpentFact(model: model, note: note)
             }
             if note.kind != .inbox {
