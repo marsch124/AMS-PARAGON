@@ -282,6 +282,22 @@ final class AppModel: ObservableObject {
             readPicturesSoon()
             // Build 368: a changed project, deadline, status or link reaches Finance Steward.
             stewardListMayHaveChanged()
+            refreshTimeSpentSoon()
+        }
+    }
+    /// Build 408: the clock's minutes per project, area and goal, added up from every daily
+    /// note's `## Worked` lines. Worked out on a thread of its own after the notes change and
+    /// kept here, so a page reads two numbers and never the vault.
+    @Published private(set) var timeSpent = TimeSpent()
+    private var timeSpentTask: Task<Void, Never>?
+
+    private func refreshTimeSpentSoon() {
+        timeSpentTask?.cancel()
+        let index = index
+        timeSpentTask = Task { [weak self] in
+            let fresh = await Task.detached(priority: .utility) { TimeSpent(index: index) }.value
+            guard !Task.isCancelled, let self, fresh != self.timeSpent else { return }
+            self.timeSpent = fresh
         }
     }
     /// Build 294: the words read in the vault's pictures (path → words), for Search.
@@ -4869,7 +4885,11 @@ final class AppModel: ObservableObject {
     private func writeWorked(_ session: FocusSession, at now: Date) -> (minutes: Int, problem: String?) {
         flushPendingEdits()
         guard let vault else { return (0, "No notes folder is open.") }
-        let dated = WorkLog.spans(from: session.allRuns(endingAt: now), title: session.title)
+        // Build 408: a task in a project, an area or a goal says so at the end of its line
+        // (` · [[Garden shed]]`), so the time can be added up for that note (`TimeSpent`).
+        let home = session.notePath.flatMap { index.note(path: $0) }
+        let place = home.flatMap { [.project, .area, .goal].contains($0.kind) ? WorkLog.placeName(for: $0) : nil }
+        let dated = WorkLog.spans(from: session.allRuns(endingAt: now), title: session.title, place: place)
         var written = 0
         var problem: String?
         var changed = false
@@ -4878,8 +4898,9 @@ final class AppModel: ObservableObject {
             do {
                 var note = try vault.dailyNote(for: day)
                 for attempt in 0..<2 {
-                    let already = note.workedSpans
-                    let fresh = spans.filter { !already.contains($0) }
+                    // By the written line: a line reads back with its place taken off its words.
+                    let already = Set(note.workedSpans.map(\.line))
+                    let fresh = spans.filter { !already.contains($0.line) }
                     guard !fresh.isEmpty else { break }
                     do {
                         try vault.save(note.addingWorkedSpans(fresh))

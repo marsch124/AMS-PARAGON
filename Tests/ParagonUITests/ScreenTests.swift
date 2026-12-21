@@ -3290,6 +3290,25 @@ final class ScreenTests: XCTestCase {
                       "The wish says: \(chip.label)")
     }
 
+    /// **Build 408: time spent on a project's page.** With the made-up worked line of
+    /// `-paragon-time-sample` (2 h 10 min today, ending in the project's link) the project page
+    /// says "Time spent: 2 h 10 min this week · 2 h 10 min in all".
+    func testAProjectShowsItsTimeSpent() {
+        app.terminate()
+        app = XCUIApplication()
+        app.launchArguments += ["-paragon-test-vault", "-paragon-time-sample"]
+        app.launch()
+
+        go(to: .projects)
+        let row = element("note.Projects/Plan the Kungsleden trip.md")
+        XCTAssertTrue(row.waitForExistence(timeout: 20), "The Projects list does not show the trip. On screen: \(visibleTexts())")
+        row.press()
+        let line = element("page.timeSpent")
+        XCTAssertTrue(line.waitForExistence(timeout: 20), "The project page shows no Time spent line. On screen: \(visibleTexts())")
+        XCTAssertTrue(line.label.contains("Time spent: 2 h 10 min this week") && line.label.contains("2 h 10 min in all"),
+                      "The line says: \(line.label)")
+    }
+
     /// **Build 369: the "Training:" line on Today.** With the made-up note
     /// (`-paragon-training-sample`, kept in memory, never read from the keychain) the line
     /// stands on Today and says what Triathlon Training would say.

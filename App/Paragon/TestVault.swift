@@ -161,6 +161,14 @@ enum TestVault {
         // build 221's fixture still holds: no dated open task, no plan, no `#next`.
         let yesterday = try vault.dailyNote(for: DateOnly.today().adding(days: -1))
         _ = try vault.save(yesterday.settingLookingBack(lastEvening))
+        // Build 408 (`-paragon-time-sample`): 2 h 10 min of the clock on the project, written
+        // today, so its page — and its goal's — has a "Time spent" line to show. Only with the
+        // flag: a worked line in today's note would change what other tests count.
+        if ProcessInfo.processInfo.arguments.contains(timeSampleArgument) {
+            let today = try vault.dailyNote(for: .today())
+            _ = try vault.save(today.addingWorkedSpans([
+                WorkedSpan(start: 8 * 60, end: 10 * 60 + 10, title: action, place: project)]))
+        }
         return root
     }
 
@@ -177,5 +185,7 @@ enum TestVault {
     static let lastEvening = "A quiet day by the sea."
     /// Build 402: adds a name and Anna's actions, for the Who row's pictures.
     static let shareSampleArgument = "-paragon-share-sample"
+    /// Build 408: adds one worked line with a place to today's note.
+    static let timeSampleArgument = "-paragon-time-sample"
 }
 #endif
