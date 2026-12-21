@@ -97,6 +97,7 @@ Each part is one picture of the real screen and a few short lines. A number on a
 3. Stop writes the time into today's note.
 - Start it with **Focus on this**, the first line of a task's menu, or with Siri.
 - On the Mac the time also shows in the menu bar.
+- The time also counts on the page of the task's project, area or goal: **Time spent**, this week and in all.
 
 ## 10. Close the day
 
@@ -279,9 +280,9 @@ Each part is one picture of the real screen and a few short lines. A number on a
 2. Up to 3 key points of what you said.
 3. Your last words, live.
 - Start it with the Action Button, Siri, Control Center, or **File › Record a Thought** on the Mac.
-- Press again or **Stop**: a note goes to Resources and its tasks to the Inbox.
+- Press again or **Stop**: a note goes to Resources, its tasks to the Inbox; 30 minutes or more makes a meeting note.
+- Each card has a pink **Skip** and a button that says what it makes: **Create action**, **Create meeting** or **Create note**.
 - Before the first press, open **Settings › Voice** and press **Get ready**.
-- A recording of 30 minutes or more becomes a meeting note.
 
 ## 29. Record a meeting
 
@@ -332,6 +333,7 @@ Each part is one picture of the real screen and a few short lines. A number on a
 - **A pie in a task's circle** with "2/4": how many small steps are done.
 - **A dashed chip** under the capture field: what PARAGON understood.
 - **Copper brown:** your time blocks and the focus timer.
+- **A stopwatch** with "Time spent" on a project, area or goal page: time the focus clock measured there.
 - **Coral:** the morning (**Start** on Today) and new things after an update.
 - **A red dot** on the Lock Screen or the Dynamic Island: PARAGON is recording your voice now.
 - **A filled review chip** with a white figure: nothing is left to do in that step.
@@ -343,5 +345,8 @@ Each part is one picture of the real screen and a few short lines. A number on a
 - **Blue Record button on a meeting row:** the meeting is on now. Press it to record notes.
 - **Blue box on the recording page:** the meeting: name, people, earlier notes and where the notes go.
 - **Wine-red speech bubble with a question mark:** Ask your notes.
+- **Pink Skip and pink "Skipped"** on the recording page: that card is left out. (Elsewhere pink is Areas.)
+- **Check box, calendar, page** on the recording page: an action, a meeting, a note — made, once the card is one line.
+- **"Training:" line on Today:** today's session from AMS Triathlon Training; a press opens it there.
 - **Underlined words in the link colour:** a link. A click opens another app, or the mail.
 - **A coral note at the top right of the Mac screen:** the mails went to the Inbox. A **dark red** one means nothing was sent, and says why.

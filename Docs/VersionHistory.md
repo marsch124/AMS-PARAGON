@@ -1,6 +1,25 @@
 # Version history
 
-The version is shown as 1.0 (407) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (408) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 408 · 21 December 2026
+
+**Your notes from early December: time spent per project, a clearer recording page, and the Training line on the iPad.**
+
+### New
+- **Time spent on a project, area and goal.** Before: the focus clock wrote its time only under **Worked** in the day's note, with the task's name. Now: when the task lives in a project, an area or a goal, the line also names that note, for example `- 08:02-08:54 Write the offer · [[Garden shed]]`. The page of that note shows one line, for example **Time spent: 2 h 10 min this week · 14 h 5 min in all**, with the stopwatch mark.
+- **The time adds up.** Time on a project also counts for its area and its goal, and on up to the aspiration. A week runs Monday to Sunday. With no time this week the line says only the total; with no time at all there is no line.
+- **Your own lines count too.** A line you type under **Worked** with a link, like `- 09:00-10:00 Sorted the [[Garden shed]] papers`, counts for that note. Lines written before this build have no link and are not counted for any project.
+- **Renamed projects keep their time**, through the old names the project remembers since build 407.
+
+### Changed
+- **Skip is a small pink pill.** Before: the plain grey word "Skip" on each card of the recording page. Now: a small pink pill, so it reads as a button.
+- **"Skipped" is pink.** Before: grey. Now: pink and bold, the same pink as Skip.
+- **The Create button says what it makes.** Before: a small "+ Create" button. Now: a bigger full-colour button with the thing's icon: **Create action** (check box), **Create meeting** (calendar) or **Create note** (page). Your pick 2 of 3.
+- **Made cards show what they are.** Before: after **Create** or **Create all**, every made card showed the same tick, only in green, blue or orange. Now: a check box for an action, a calendar for a meeting, a page for a note, still in their colours. The card's own label shows the check box for an action too (was a ticked circle).
+
+### Fixed
+- **The Training line on the iPad.** Before: the iPad showed no **Training:** line on Today, because AMS Triathlon Training keeps today's session only on the device where it was opened. Now: PARAGON also reads the copy that iCloud Keychain brings from your other devices, and the newest one wins. This works once Triathlon Training writes that shared copy (its next release).
 
 ## Build 407 · 17 December 2026
 
