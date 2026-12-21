@@ -95,10 +95,10 @@ Each part is one picture of the real screen and a few short lines. A number on a
 1. The time on the task so far.
 2. Pause, in copper brown. Paused time does not count.
 3. Stop writes the time into today's note.
-- Start it with **Focus on this**, the first line of a task's menu, or with Siri.
-- On the Mac the time also shows in the menu bar.
+- Start it with **Start the clock**, the first line of a task's menu, or with Siri.
+- A new clock asks first before it replaces one that is running; on the Mac the time also shows in the menu bar.
 - The time also counts on the page of the task's project, area or goal: **Time spent**, this week and in all.
-- On a project's or an area's page: **Start the clock** for the whole project, and **Set a weekly time goal** ("2 h of 5 h this week").
+- On a project's or an area's page: **Start the clock** for the whole project; tap the **Time spent** line to set hours a week ("2 h of 5 h this week").
 
 ## 10. Close the day
 
@@ -116,7 +116,7 @@ Each part is one picture of the real screen and a few short lines. A number on a
 ![The task menu](guide-task-menu)
 
 - Tick a task by its circle. Hold it (right-click on the Mac) for its menu.
-- **Focus on this** is always first.
+- **Start the clock** is always first.
 1. **When:** Reschedule, Someday, Deadline, Repeat and Block time.
 2. **Who and where:** Waiting for, Who does it, Person and Remind me at a place.
 - **What kind:** Energy, How long, and Make this the next action.
@@ -163,7 +163,7 @@ Each part is one picture of the real screen and a few short lines. A number on a
 3. **Review done** ends the review for the week.
 - The top line says what you finished this week and what wants a look.
 - Hold a row for **I looked at it today**, **Put on hold**, **Mark done** and more.
-- Step 8 shows **Where my time went**: the clock's hours per area, and each weekly time goal.
+- Step 8 shows **Where my time went**: the clock's hours per area with an arrow against last week, and each weekly time goal.
 
 ## 16. PARAGON and Finance Steward
 
@@ -339,6 +339,8 @@ Each part is one picture of the real screen and a few short lines. A number on a
 - **A thin bar** under "Time spent": how far this week is toward the weekly time goal; full and "reached" when it is met.
 - **A play sign** on **Start the clock**: start the focus clock on this project or area; a **square** on **Stop the clock** stops it.
 - **A tick** in place of the stopwatch under **Weekly time goals** (Weekly review, step 8): that goal is reached this week.
+- **An arrow up or down** beside an area's hours in **Where my time went**: more or less time than the week before; **=** the same.
+- **More…** on a project's page: the chips not set yet (area, goal, deadline, tags…); **Fewer** folds them away again.
 - **Coral:** the morning (**Start** on Today) and new things after an update.
 - **A red dot** on the Lock Screen or the Dynamic Island: PARAGON is recording your voice now.
 - **A filled review chip** with a white figure: nothing is left to do in that step.

@@ -32,6 +32,13 @@ public struct TimeSpent: Equatable, Sendable {
 
     /// Note path → week → minutes.
     private var minutes: [String: [WeekRef: Int]] = [:]
+    /// Build 410 (H2): every stretch of a week, with a place or without — the whole of what the
+    /// clock wrote that week.
+    private var weekTotal: [WeekRef: Int] = [:]
+    /// Build 410 (H2): week → top area → minutes, **each stretch counted for one top area at
+    /// most** (the nearest one above its place), so the areas and "Not in an area" always add up
+    /// to `weekTotal`.
+    private var weekAreas: [WeekRef: [String: Int]] = [:]
 
     public init() {}
 
@@ -43,18 +50,25 @@ public struct TimeSpent: Equatable, Sendable {
             if stop() { return }
             // `contains` first: most daily notes have no worked line with a link, and finding
             // the section splits the whole body.
-            guard let day = note.dailyDate, note.body.contains(WorkLog.heading), note.body.contains("[[") else { continue }
+            guard let day = note.dailyDate, note.body.contains(WorkLog.heading) else { continue }
             let week = WeekRef(containing: day)
+            let linked = note.body.contains("[[")
             for span in note.workedSpans where span.minutes > 0 {
+                // Build 410 (H2): every stretch counts in the week's whole, linked or not.
+                weekTotal[week, default: 0] += span.minutes
+                guard linked else { continue }
                 // The place at the end of the line decides. A line typed by hand has none: then
                 // the first link that is a project, an area or a goal counts, so a person or a
                 // resource named first does not swallow the time.
                 // Review 2 of 408: a tail link that is not a place (a person) falls back to the
                 // line's own links.
                 let names = (span.place.map { [$0] } ?? []) + WikiLinks.titles(in: span.title)
-                guard let paths = names.lazy.map({ places.counted(for: $0) }).first(where: { !$0.isEmpty }) else { continue }
-                for path in paths {
+                guard let found = names.lazy.map({ places.counted(for: $0) }).first(where: { !$0.paths.isEmpty }) else { continue }
+                for path in found.paths {
                     minutes[path, default: [:]][week, default: 0] += span.minutes
+                }
+                if let area = found.topArea {
+                    weekAreas[week, default: [:]][area, default: 0] += span.minutes
                 }
             }
         }
@@ -71,6 +85,17 @@ public struct TimeSpent: Equatable, Sendable {
     /// Build 409: one note's minutes in one week (0 when none).
     public func minutes(for path: String, week: WeekRef = .current()) -> Int {
         minutes[path]?[week] ?? 0
+    }
+
+    /// Build 410 (H2): everything the clock wrote in a week, with a place or without.
+    public func weekMinutes(_ week: WeekRef) -> Int {
+        weekTotal[week] ?? 0
+    }
+
+    /// Build 410 (H2): a week's minutes per top area (path → minutes), each stretch in one area
+    /// at most. What is left of `weekMinutes` belongs to no area.
+    public func areaMinutes(_ week: WeekRef) -> [String: Int] {
+        weekAreas[week] ?? [:]
     }
 
     /// "45 min", "1 h", "2 h 10 min".
@@ -104,7 +129,7 @@ public struct TimeSpent: Equatable, Sendable {
         let named: [String: Note]
         /// A name a project had before (its old file name, or the whole old path) → the project.
         let former: [String: Note]
-        var known: [String: [String]] = [:]
+        var known: [String: (paths: [String], topArea: String?)] = [:]
 
         /// Lower is better; nil is no place at all.
         static func rank(_ note: Note) -> Int? {
@@ -149,23 +174,31 @@ public struct TimeSpent: Equatable, Sendable {
             return named[last] ?? former[key] ?? former[last]
         }
 
-        mutating func counted(for name: String) -> [String] {
+        /// The notes a name's minutes count for, nearest first, and (build 410) the one top area
+        /// its minutes go to in **Where my time went**: the first area on the way up that has no
+        /// area above it.
+        mutating func counted(for name: String) -> (paths: [String], topArea: String?) {
             let key = name.lowercased()
-            if let paths = known[key] { return paths }
+            if let found = known[key] { return found }
             var paths: [String] = []
+            var topArea: String?
             if let start = place(for: name) {
                 var seen: Set<String> = [start.relativePath]
                 var waiting = [start]
                 while !waiting.isEmpty {
                     let note = waiting.removeFirst()
                     paths.append(note.relativePath)
-                    for up in PathRule.above(note, in: index) where seen.insert(up.relativePath).inserted {
+                    let above = PathRule.above(note, in: index)
+                    if topArea == nil, note.declaredKind == .area, !above.contains(where: { $0.declaredKind == .area }) {
+                        topArea = note.relativePath
+                    }
+                    for up in above where seen.insert(up.relativePath).inserted {
                         waiting.append(up)
                     }
                 }
             }
-            known[key] = paths
-            return paths
+            known[key] = (paths, topArea)
+            return (paths, topArea)
         }
     }
 }

@@ -73,6 +73,15 @@ struct ContentView: View {
         #endif
     }
 
+    /// Build 410 (H1): "Start it on Paint instead? Its 25 min so far are written under Worked first."
+    static func switchClockWords(running: FocusSession?, next: FocusSession?) -> String {
+        let name = next.map { "\u{201C}\($0.title)\u{201D}" } ?? "the new one"
+        let minutes = running.map { Int($0.workedSeconds(at: Date()) / 60) } ?? 0
+        let kept = minutes > 0 ? "Its \(TimeSpent.words(minutes: minutes)) so far are written under Worked first."
+                               : "Its time so far is written under Worked first."
+        return "Start it on \(name) instead? \(kept)"
+    }
+
     var body: some View {
         Group {
             if model.vault == nil {
@@ -122,6 +131,17 @@ struct ContentView: View {
         // at all otherwise, so the window is exactly as before.
         .safeAreaInset(edge: .top, spacing: 0) {
             OwnFolderBanner()
+        }
+        // Build 410 (H1): a new clock never replaces a running one without a yes.
+        .questionCard(isPresented: Binding(get: { model.clockWaiting != nil }, set: { if !$0 { model.keepRunningClock() } }),
+                      title: "The clock is running on \u{201C}\(model.focus?.title ?? "")\u{201D}",
+                      message: Self.switchClockWords(running: model.focus, next: model.clockWaiting),
+                      mainTitle: "Switch the clock", tint: Theme.planBlockTint,
+                      secondTitle: "Keep it running",
+                      cardID: "clock.switchCard", mainID: "clock.switch", secondID: "clock.keep") {
+            model.replaceRunningClock()
+        } second: {
+            model.keepRunningClock()
         }
         // One sheet modifier for the whole window: stacking several of them makes
         // SwiftUI present an empty sheet and leave the window modal.

@@ -2196,13 +2196,13 @@ final class ScreenTests: XCTestCase {
                       "The note's task box has no row for the test task. On screen: \(visibleTexts())")
         #if os(macOS)
         task.rightClick()
-        let start = app.menuItems["Focus on this"].firstMatch
+        let start = app.menuItems["Start the clock"].firstMatch
         #else
         task.press(forDuration: 1.2)
-        let start = app.buttons["Focus on this"].firstMatch
+        let start = app.buttons["Start the clock"].firstMatch
         #endif
         XCTAssertTrue(start.waitForExistence(timeout: 10),
-                      "The task's menu has no Focus on this. On screen: \(visibleTexts())")
+                      "The task's menu has no Start the clock. On screen: \(visibleTexts())")
         #if os(macOS)
         start.click()
         #else
@@ -2210,7 +2210,7 @@ final class ScreenTests: XCTestCase {
         #endif
 
         XCTAssertTrue(element("focus.bar").waitForExistence(timeout: 10),
-                      "Focus on this was pressed and no timer bar appeared. On screen: \(visibleTexts())")
+                      "Start the clock was pressed and no timer bar appeared. On screen: \(visibleTexts())")
         #if os(macOS)
         // The clock in the menu bar (build 257): there while the clock runs, gone after Stop.
         let menuBarClock = app.statusItems.matching(identifier: "focus.menuBar").firstMatch
@@ -3354,7 +3354,11 @@ final class ScreenTests: XCTestCase {
         let line = element("page.timeSpent")
         XCTAssertTrue(line.waitForExistence(timeout: 20), "No Time spent line. On screen: \(visibleTexts())")
         XCTAssertTrue(spokenText(of: line).contains("2 h 10 min of 5 h this week"), "The line says: \(spokenText(of: line))")
-        XCTAssertTrue(element("page.weeklyGoal").exists, "No weekly goal chip. On screen: \(visibleTexts())")
+        // Build 410 (S3): the line itself sets the goal, so there is no separate chip; (S2) the
+        // chips not set yet wait behind More….
+        XCTAssertTrue(spokenText(of: line).contains("Change"), "The line does not say it can be tapped: \(spokenText(of: line))")
+        XCTAssertFalse(element("page.weeklyGoal").exists, "The weekly goal chip is still there. On screen: \(visibleTexts())")
+        XCTAssertTrue(element("page.more").exists, "No More… on the project page. On screen: \(visibleTexts())")
         let clock = element("page.clock")
         XCTAssertTrue(clock.exists, "No Start the clock button. On screen: \(visibleTexts())")
         let shot = XCTAttachment(screenshot: app.screenshot())

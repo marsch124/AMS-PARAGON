@@ -100,7 +100,7 @@ struct OneThingView: View {
             .buttonStyle(OutlineButtonStyle(color: tint))
             .accessibilityIdentifier("one.notNow")
             if model.canFocus(on: ref) {
-                Button("Start focus") {
+                Button("Start the clock") {
                     model.activeSheet = nil
                     model.startFocus(on: ref)
                 }

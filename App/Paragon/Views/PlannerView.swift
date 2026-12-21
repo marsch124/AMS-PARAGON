@@ -1108,7 +1108,7 @@ private struct PlanBlockCard: View {
     private var menu: some View {
         if let focus {
             Button(action: focus) {
-                MarkLabel("Focus on this", "timer")
+                MarkLabel("Start the clock", "timer")
             }
             Divider()
         }

@@ -304,36 +304,74 @@ struct FocusStopView: View {
 /// 10 min of 5 h this week" — over a thin bar in the note's own colour, and " · reached" once
 /// reached (no new colour: green is already Projects). Then
 /// the line shows even before any time was written ("0 min of 5 h this week").
+///
+/// Build 410 (S3): on a project or an area that is still open **the line itself sets the goal** —
+/// a tap opens the same list of hours the separate chip had, and a word at its end says so
+/// ("Set a goal…" / "Change…"). The chip is only left where there is no line yet.
 struct TimeSpentFact: View {
     @ObservedObject var model: AppModel
     let note: Note
 
+    /// Review of 409: an archived or ended note has no goal, so it shows none either.
+    static func takesGoal(_ note: Note) -> Bool {
+        [.project, .area].contains(note.declaredKind) && !note.isArchived && !note.isEnded
+    }
+
+    /// Whether the line is drawn: time was written for the note, or a goal is set.
+    static func shows(_ note: Note, in model: AppModel) -> Bool {
+        model.timeSpent.total(for: note.relativePath) != nil
+            || (takesGoal(note) && WeeklyTimeGoal.minutes(of: note) != nil)
+    }
+
     var body: some View {
         let total = model.timeSpent.total(for: note.relativePath)
-        // Review of 409: an archived or ended note has no goal chip, so it shows no goal either.
-        let goal = [.project, .area].contains(note.declaredKind) && !note.isArchived && !note.isEnded
-            ? WeeklyTimeGoal.minutes(of: note) : nil
+        let goal = Self.takesGoal(note) ? WeeklyTimeGoal.minutes(of: note) : nil
         if total != nil || goal != nil {
-            let lines = Self.lines(total: total, goal: goal, stillCounting: model.timeSpentStillCounting)
-            HStack(alignment: .top, spacing: 6) {
-                MarkImage("timer", size: 17)
-                    .padding(.top, 2)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(lines.first)
-                    if let goal {
-                        GoalBar(share: WeeklyTimeGoal.share(spent: total?.thisWeek ?? 0, goal: goal),
-                                tint: note.declaredKind.tint)
-                    }
-                    if let second = lines.second { Text(second) }
+            if Self.takesGoal(note) {
+                Menu {
+                    WeeklyGoalChoices(model: model, note: note, goal: goal)
+                } label: {
+                    line(total: total, goal: goal, hint: goal == nil ? "Set a goal\u{2026}" : "Change\u{2026}")
                 }
-            }
-                .font(Txt.value)
-                .foregroundStyle(.secondary)
+                .menuStyle(.button)
+                .buttonStyle(.plain)
                 .fixedSize()
-                .help("The clock\u{2019}s time on this note and on everything under it, from the Worked lines in your daily notes")
-                .accessibilityElement(children: .combine)
+                .help("The clock\u{2019}s time on this note and on everything under it. Tap to set how many hours a week you mean to give it.")
                 .accessibilityIdentifier("page.timeSpent")
+            } else {
+                line(total: total, goal: goal, hint: nil)
+                    .help("The clock\u{2019}s time on this note and on everything under it, from the Worked lines in your daily notes")
+                    .accessibilityIdentifier("page.timeSpent")
+            }
         }
+    }
+
+    private func line(total: TimeSpent.Total?, goal: Int?, hint: String?) -> some View {
+        let lines = Self.lines(total: total, goal: goal, stillCounting: model.timeSpentStillCounting)
+        return HStack(alignment: .top, spacing: 6) {
+            MarkImage("timer", size: 17)
+                .padding(.top, 2)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(lines.first)
+                    if let hint {
+                        Text(hint)
+                            .font(Txt.label.weight(.semibold))
+                            .foregroundStyle(note.declaredKind.tint.ink)
+                    }
+                }
+                if let goal {
+                    GoalBar(share: WeeklyTimeGoal.share(spent: total?.thisWeek ?? 0, goal: goal),
+                            tint: note.declaredKind.tint)
+                }
+                if let second = lines.second { Text(second) }
+            }
+        }
+        .font(Txt.value)
+        .foregroundStyle(.secondary)
+        .fixedSize()
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 
     /// Picture check of 408: in the row of page facts the line was measured as one line and then
@@ -373,6 +411,9 @@ private struct GoalBar: View {
 
 /// Build 409: **Weekly time goal** on a project's or an area's page — picked from a list, never
 /// typed. Grey and "Set a weekly time goal…" until one is chosen; then "Goal: 5 h a week".
+///
+/// Build 410 (S3): only while the page has no Time spent line; once it has one, the line sets
+/// the goal.
 struct WeeklyGoalChip: View {
     @ObservedObject var model: AppModel
     let note: Note
@@ -380,6 +421,26 @@ struct WeeklyGoalChip: View {
     var body: some View {
         let goal = WeeklyTimeGoal.minutes(of: note)
         Menu {
+            WeeklyGoalChoices(model: model, note: note, goal: goal)
+        } label: {
+            MarkLabel(goal.map { "Goal: " + WeeklyTimeGoal.perWeek($0) } ?? "Set a weekly time goal\u{2026}", "timer")
+        }
+        .menuStyle(.button)
+        .buttonStyle(.bordered)
+        .fixedSize()
+        .foregroundStyle(goal == nil ? Theme.soft : note.declaredKind.tint.ink)
+        .help("How many hours a week you mean to give this. The time line measures against it, and the weekly review shows it under Where my time went.")
+        .accessibilityIdentifier("page.weeklyGoal")
+    }
+}
+
+/// Build 410: the list of hours a week, one for the chip and the Time spent line alike.
+struct WeeklyGoalChoices: View {
+    @ObservedObject var model: AppModel
+    let note: Note
+    let goal: Int?
+
+    var body: some View {
             Section("Hours a week for \(note.displayTitle)") {
                 ForEach(WeeklyTimeGoal.choices, id: \.self) { minutes in
                     Button {
@@ -396,15 +457,6 @@ struct WeeklyGoalChip: View {
             if goal != nil {
                 Button("No weekly goal") { model.setWeeklyGoal(note, minutes: nil) }
             }
-        } label: {
-            MarkLabel(goal.map { "Goal: " + WeeklyTimeGoal.perWeek($0) } ?? "Set a weekly time goal\u{2026}", "timer")
-        }
-        .menuStyle(.button)
-        .buttonStyle(.bordered)
-        .fixedSize()
-        .foregroundStyle(goal == nil ? Theme.soft : note.declaredKind.tint.ink)
-        .help("How many hours a week you mean to give this. The time line measures against it, and the weekly review shows it under Where my time went.")
-        .accessibilityIdentifier("page.weeklyGoal")
     }
 }
 

@@ -64,12 +64,13 @@ struct ParagonShortcuts: AppShortcutsProvider {
         AppShortcut(
             intent: StartFocusIntent(),
             phrases: [
+                "Start the clock in \(.applicationName)",
                 "Start focus in \(.applicationName)",
                 "Start a focus in \(.applicationName)",
                 "Start the focus clock in \(.applicationName)",
                 "Focus with \(.applicationName)",
             ],
-            shortTitle: "Start Focus",
+            shortTitle: "Start the Clock",
             systemImageName: "timer")
         #if os(iOS)
         // Build 348: the one for the Action Button.

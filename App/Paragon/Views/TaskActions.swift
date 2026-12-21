@@ -110,7 +110,7 @@ struct TaskContextMenu: View {
             Button {
                 model.startFocus(on: ref)
             } label: {
-                MarkLabel("Focus on this", "timer")
+                MarkLabel("Start the clock", "timer")
                     .menuMarks()
             }
             Divider()
@@ -534,7 +534,7 @@ struct TaskTimeChoices: View {
             if let focus, model.canFocus(on: ref) {
                 Divider()
                 Button(action: focus) {
-                    MarkLabel("Focus on this", "timer", text: .body)
+                    MarkLabel("Start the clock", "timer", text: .body)
                         .font(Txt.value.weight(.semibold))
                         .foregroundStyle(Theme.planBlockTint.ink)
                         .contentShape(Rectangle())

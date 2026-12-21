@@ -276,7 +276,7 @@ final class GuidePictures406: XCTestCase {
         openProject()
         let task = element("task.Book the night train")
         if task.waitForExistence(timeout: 20) { task.press(forDuration: 1.2) }
-        let focus = app.buttons["Focus on this"].firstMatch
+        let focus = app.buttons["Start the clock"].firstMatch
         if focus.waitForExistence(timeout: 10) { focus.tap() }
         _ = element("focus.bar").waitForExistence(timeout: 15)
         shot("guide-focus", [(1, "focus.clock", .top), (2, "focus.pause", .top), (3, "focus.stop", .top)], settle: 4)

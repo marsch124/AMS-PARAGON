@@ -66,6 +66,18 @@ public struct FocusSession: Codable, Equatable, Sendable {
     /// True when **Done, tick it off** has a task to tick.
     public var hasTask: Bool { notePath != nil && wholeNote != true }
 
+    /// Build 410 (H4): a clock on a whole project or area follows its note when it is renamed or
+    /// moved while the clock runs — on this device or another (`former-paths:`) — so the bar,
+    /// the menu bar clock and the Lock Screen show the new name. Nil when nothing changed.
+    public func following(_ index: NoteIndex) -> FocusSession? {
+        guard wholeNote == true, let path = notePath, let note = index.note(nowAt: path) else { return nil }
+        guard note.relativePath != path || note.displayTitle != title else { return nil }
+        var moved = self
+        moved.notePath = note.relativePath
+        moved.title = note.displayTitle
+        return moved
+    }
+
     public var isPaused: Bool { runningSince == nil }
 
     /// Every stretch, the running one ended at `now`.

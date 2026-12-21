@@ -39,7 +39,7 @@ final class Build409Tests: XCTestCase {
         ]
         let index = NoteIndex(notes: notes)
         let week = WeekRef(containing: DateOnly(year: 2026, month: 12, day: 14))
-        let went = WhereTimeWent(spent: TimeSpent(index: index), index: index, week: week, workedMinutes: 150)
+        let went = WhereTimeWent(spent: TimeSpent(index: index), index: index, week: week)
         // Garden sits under Home, so only Home and Work are top areas.
         XCTAssertEqual(went.areas.map(\.title), ["Home", "Work"])
         XCTAssertEqual(went.areas.map(\.minutes), [60, 30])

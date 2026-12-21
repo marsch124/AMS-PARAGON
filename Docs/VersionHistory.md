@@ -1,6 +1,24 @@
 # Version history
 
-The version is shown as 1.0 (409) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (410) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 410 · 21 December 2026
+
+**Your time against last week, a clock that asks first, and a calmer project page.**
+
+### New
+- **This week against last week.** Before: **Where my time went** (Weekly review, step 8) showed only this week's hours per area. Now: each area has an arrow beside its hours — up = more than the week before, down = less, **=** the same — and under the hours a few words, for example **last week 2 h** or **none last week**. An area you gave time last week but none this week stays in the list with an empty bar and a down arrow. **Not in an area** gets its arrow too. Looking at an older week, the words say **the week before**.
+- **A new clock asks first.** Before: starting a clock while another one ran stopped the old one at once and only said so afterwards. Now: a question comes first — **The clock is running on "Garden shed". Start it on "Write the offer" instead? Its 25 min so far are written under Worked first.** **Switch the clock** does that; **Keep it running** leaves everything as it was. Starting the clock on the same thing again asks nothing (a paused clock just goes on). Siri still switches without asking, since there is no screen to ask on.
+- **More… on a project's page.** Before: a project's page showed every chip, set or not — "Set a deadline…", "Serves…", "Tags…", "Person…", "Share…" and the rest, up to 13 in a row. Now: the chips you haven't set wait behind one **More…** button; a press shows them all, **Fewer** folds them again. What the project already has (its area, goal, deadline, tags…) still shows at once.
+
+### Changed
+- **The Time spent line sets the weekly goal.** Before: the line "Time spent: 2 h 10 min of 5 h this week" and a separate chip "Goal: 5 h a week" sat side by side. Now: the chip is gone; tap the line itself for the same list of hours. Its first line ends in **Set a goal…** or **Change…**, so you can see it is a button. A project with no time and no goal yet keeps **Set a weekly time goal…** (behind **More…**).
+- **"Start the clock" everywhere.** Before: the task menu said **Focus on this**, the swipe button **Focus**, the One thing page **Start focus**, and Siri **Start Focus**. Now: all of them say **Start the clock**, the same words as on a project's page. "Start the clock in PARAGON" works with Siri; the old phrases still work too.
+
+### Fixed
+- **A renamed project keeps its clock's name.** Before: renaming a project while its clock ran left the old name in the clock bar, the Mac menu bar and the Lock Screen until you stopped. Now: they show the new name at once, also when it was renamed on another device.
+- **The areas and "Not in an area" always add up.** Before: the two came from two different counts, so a project in two areas, or a line typed by hand, could make them add up to more or less than the clock really ran. Now: one count; each stretch of time is in one area at most, and whatever is left is **Not in an area**.
+- **Where my time went is worked out once,** together with the time count, not again on every redraw of the review — the review scrolls more smoothly with many notes.
 
 ## Build 409 · 21 December 2026
 

@@ -118,14 +118,14 @@ struct CloseTheDayIntent: AppIntent {
 
 // MARK: Start focus
 
-/// **Start focus**: the focus clock, on a task you name or on what is next today.
+/// **Start the clock** (called Start Focus until build 410): the focus clock, on a task you name or on what is next today.
 ///
 /// It does not open the app: the clock is the app's own (`AppModel.startFocus`), so the bar,
 /// the Mac's menu bar clock and the notification at the planned end follow as they do after a
 /// press on **Focus on this**. A clock already running on something else is stopped and its
 /// time written under **Worked** first — the app's rule, unchanged.
 struct StartFocusIntent: AppIntent {
-    static let title: LocalizedStringResource = "Start Focus"
+    static let title: LocalizedStringResource = "Start the Clock"
     static let description = IntentDescription(
         "Starts PARAGON's focus clock. With no task chosen it takes the block of today's plan that is running now, else the first task due today, else the next block.",
         categoryName: "Focus")
@@ -135,7 +135,7 @@ struct StartFocusIntent: AppIntent {
     var task: FocusTaskEntity?
 
     static var parameterSummary: some ParameterSummary {
-        Summary("Start focus on \(\.$task)")
+        Summary("Start the clock on \(\.$task)")
     }
 
     @MainActor
@@ -154,7 +154,7 @@ struct StartFocusIntent: AppIntent {
             if let running = before, !running.isPaused, running.title == wanted {
                 return .result(dialog: IntentDialog(stringLiteral: "The clock is already running on \(Self.spoken(wanted))."))
             }
-            model.startFocus(on: ref)
+            model.startFocus(on: ref, asking: false)
         } else {
             switch model.focusPick() {
             case .block(let block):
@@ -162,13 +162,13 @@ struct StartFocusIntent: AppIntent {
                 if let running = before, !running.isPaused, NowAndNext.sameName(running.title, wanted) {
                     return .result(dialog: IntentDialog(stringLiteral: "The clock is already running on \(Self.spoken(wanted))."))
                 }
-                model.startFocus(onBlock: block, on: DateOnly.today())
+                model.startFocus(onBlock: block, on: DateOnly.today(), asking: false)
             case .task(let ref):
                 wanted = planBlockTitle(from: ref.task)
                 if let running = before, !running.isPaused, running.title == wanted {
                     return .result(dialog: IntentDialog(stringLiteral: "The clock is already running on \(Self.spoken(wanted))."))
                 }
-                model.startFocus(on: ref)
+                model.startFocus(on: ref, asking: false)
             case .nothing:
                 throw ShortcutProblem.nothingToFocus
             }
@@ -187,7 +187,7 @@ struct StartFocusIntent: AppIntent {
         // (`LiveActivityIntent`, below, is what lets it start with PARAGON in the background).
         await model.focusActivitySettled()
         let planned = now.plannedMinutes.map { ", \($0) minutes planned" } ?? ""
-        return .result(dialog: IntentDialog(stringLiteral: "Focus started on \(Self.spoken(wanted))\(planned)."))
+        return .result(dialog: IntentDialog(stringLiteral: "The clock started on \(Self.spoken(wanted))\(planned)."))
     }
 
     /// A title as it is read out: without `#tags`.

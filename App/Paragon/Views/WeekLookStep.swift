@@ -88,8 +88,8 @@ struct WeekLookStep: View {
         VStack(alignment: .leading, spacing: 8) {
             timerLine(look)
             // Build 409: the week's clock time per area, and each weekly time goal.
-            WhereTimeWentBox(went: WhereTimeWent(spent: model.timeSpent, index: model.index, week: shownWeek,
-                                                 workedMinutes: look.workedMinutes ?? 0),
+            // Build 410 (H3): worked out once with the time count, not here on every redraw.
+            WhereTimeWentBox(went: model.whereTimeWent(for: shownWeek),
                              weekWords: weekWords, showsGoals: shownWeek == thisWeek,
                              stillCounting: model.timeSpentStillCounting || !model.timeSpentRead)
             ForEach(look.endedProjects) { project in
@@ -664,25 +664,25 @@ struct WhereTimeWentBox: View {
     let stillCounting: Bool
 
     var body: some View {
-        if !went.areas.isEmpty || went.outside > 0 || (showsGoals && !went.goals.isEmpty) {
+        if !went.areas.isEmpty || went.outside > 0 || went.outsideLastWeek > 0 || (showsGoals && !went.goals.isEmpty) {
             VStack(alignment: .leading, spacing: 6) {
                 SectionLabel(title: "Where my time went", tint: ParaKind.area.tint)
                     .padding(.top, 4)
                 let most = max(1, went.areas.map(\.minutes).max() ?? 1, went.outside)
                 ForEach(went.areas) { row in
                     Button { open(row) } label: {
-                        bar(row.title, minutes: row.minutes, share: Double(row.minutes) / Double(most),
-                            tint: ParaKind.area.tint)
+                        bar(row.title, minutes: row.minutes, lastWeek: row.lastWeek,
+                            share: Double(row.minutes) / Double(most), tint: ParaKind.area.tint)
                     }
                     .buttonStyle(.borderless)
                     .accessibilityIdentifier("review.timeWent.\(row.title)")
                 }
-                if went.outside > 0 {
-                    bar("Not in an area", minutes: went.outside, share: Double(went.outside) / Double(most),
-                        tint: Color.secondary)
+                if went.outside > 0 || went.outsideLastWeek > 0 {
+                    bar("Not in an area", minutes: went.outside, lastWeek: went.outsideLastWeek,
+                        share: Double(went.outside) / Double(most), tint: Color.secondary)
                         .accessibilityIdentifier("review.timeWent.outside")
                 }
-                if went.areas.isEmpty && went.outside == 0 {
+                if !went.hasTimeThisWeek {
                     Text("The clock was not used \(weekWords).")
                         .font(Txt.label)
                         .foregroundStyle(.soft)
@@ -714,9 +714,11 @@ struct WhereTimeWentBox: View {
         model.show(section: .review, notePath: row.path)
     }
 
-    /// "Home ▬▬▬▬▬ 3 h 20 min" — name, bar, hours on one line.
-    private func bar(_ title: String, minutes: Int, share: Double, tint: Color) -> some View {
-        HStack(spacing: 8) {
+    /// "Home ▬▬▬▬▬ 3 h 20 min ↑" over "last week 2 h" — name, bar, hours, and (build 410, his
+    /// pick 1) an arrow against the week before: up = more, down = less, none = the same.
+    private func bar(_ title: String, minutes: Int, lastWeek: Int, share: Double, tint: Color) -> some View {
+        let change = WhereTimeWent.Change(now: minutes, before: lastWeek)
+        return HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(title)
                 .font(Txt.value)
                 .foregroundStyle(Color.primary)
@@ -724,17 +726,26 @@ struct WhereTimeWentBox: View {
                 .frame(width: 130, alignment: .leading)
             GeometryReader { proxy in
                 Capsule().fill(tint)
-                    .frame(width: max(4, proxy.size.width * share), height: 8)
+                    .frame(width: minutes > 0 ? max(4, proxy.size.width * share) : 0, height: 8)
                     .frame(maxHeight: .infinity, alignment: .center)
             }
             .frame(height: 12)
-            Text(TimeSpent.words(minutes: minutes))
-                .font(Txt.value.monospacedDigit())
-                .foregroundStyle(.secondary)
-                .fixedSize()
+            VStack(alignment: .trailing, spacing: 0) {
+                HStack(spacing: 3) {
+                    Text(TimeSpent.words(minutes: minutes))
+                        .font(Txt.value.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                    ChangeArrow(change: change)
+                }
+                Text(WhereTimeWent.lastWeekWords(lastWeek, shownIsThisWeek: showsGoals))
+                    .font(Txt.label)
+                    .foregroundStyle(.soft)
+            }
+            .fixedSize()
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+        .accessibilityValue(change == .more ? "more than before" : (change == .less ? "less than before" : "the same as before"))
     }
 
     /// "Garden shed · 2 h 10 min of 5 h" — a tick in place of the stopwatch once reached, in the
@@ -757,5 +768,26 @@ struct WhereTimeWentBox: View {
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Build 410: the arrow beside an area's hours in **Where my time went** — up = more time than
+/// the week before, down = less; the same hours get an "=" so every row says something. The
+/// app's own hand-drawn down arrow, turned round for up; in the row's soft grey, since more or
+/// less time is neither good nor bad by itself.
+struct ChangeArrow: View {
+    let change: WhereTimeWent.Change
+
+    var body: some View {
+        Group {
+            switch change {
+            case .more: MarkImage("arrow.down", size: 13).rotationEffect(.degrees(180))
+            case .less: MarkImage("arrow.down", size: 13)
+            case .same: Text("=").font(Txt.label.weight(.semibold))
+            }
+        }
+        .foregroundStyle(.secondary)
+        .frame(width: 14)
+        .accessibilityHidden(true)
     }
 }

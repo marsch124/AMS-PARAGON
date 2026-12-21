@@ -55,7 +55,12 @@ public enum WeeklyTimeGoal {
 
 /// **Where my time went** (build 409, his pick 6b of build 408): the focus clock's time of one
 /// week, per area, in the Weekly review's step 8. Read from `TimeSpent` (the `## Worked` lines,
-/// rolled up), so it always agrees with the "Time spent" line on each area's page.
+/// rolled up).
+///
+/// Build 410: **one count** (H2) — the areas and "Not in an area" both come from the same scan
+/// (`TimeSpent.areaMinutes`, `weekMinutes`), each stretch in one area at most, so they always
+/// add up to what the clock wrote. And **this week against last week** (his pick 1): each row
+/// knows the week before's minutes, for its arrow.
 public struct WhereTimeWent: Equatable, Sendable {
     public struct Row: Equatable, Sendable, Identifiable {
         public var path: String
@@ -64,45 +69,77 @@ public struct WhereTimeWent: Equatable, Sendable {
         public var minutes: Int
         /// The weekly time goal, when one is set (`WeeklyTimeGoal`).
         public var goal: Int?
+        /// Build 410: the minutes of the week before (areas only; 0 for goal rows).
+        public var lastWeek: Int = 0
         public var id: String { path }
     }
 
-    /// Areas at the top (no area above them) that got time this week, most first.
+    /// Build 410: how this week compares with the week before — the arrow beside the hours.
+    public enum Change: Equatable, Sendable {
+        case more, less, same
+
+        public init(now: Int, before: Int) {
+            self = now > before ? .more : (now < before ? .less : .same)
+        }
+    }
+
+    /// Areas at the top (no area above them) that got time this week or the week before, most
+    /// this week first.
     public var areas: [Row]
     /// Minutes of the week that belong to no area: a task in the Inbox, a project without an
-    /// area, a block of the day's plan.
+    /// area, a block of the day's plan, a line typed by hand with no link.
     public var outside: Int
+    /// Build 410: the same, the week before.
+    public var outsideLastWeek: Int
     /// Every open project and area with a weekly time goal, the furthest behind first.
     public var goals: [Row]
 
-    public var isEmpty: Bool { areas.isEmpty && outside == 0 && goals.isEmpty }
+    public var isEmpty: Bool { areas.isEmpty && outside == 0 && outsideLastWeek == 0 && goals.isEmpty }
+    /// Build 410: the clock wrote something this week (an area row may stand only for last week).
+    public var hasTimeThisWeek: Bool { outside > 0 || areas.contains { $0.minutes > 0 } }
 
-    /// `workedMinutes`: everything the clock wrote that week (`WeekLook.workedMinutes`), so the
-    /// part outside any area is what is left over.
-    public init(spent: TimeSpent, index: NoteIndex, week: WeekRef, workedMinutes: Int) {
+    public init(spent: TimeSpent, index: NoteIndex, week: WeekRef) {
+        let before = week.adding(weeks: -1)
+        let now = spent.areaMinutes(week)
+        let then = spent.areaMinutes(before)
         var areas: [Row] = []
+        for path in Set(now.keys).union(then.keys) {
+            guard let note = index.note(path: path) else { continue }
+            let minutes = now[path] ?? 0
+            let last = then[path] ?? 0
+            guard minutes > 0 || last > 0 else { continue }
+            areas.append(Row(path: path, title: note.displayTitle, kind: .area, minutes: minutes,
+                             goal: WeeklyTimeGoal.minutes(of: note), lastWeek: last))
+        }
+        self.areas = areas.sorted {
+            if $0.minutes != $1.minutes { return $0.minutes > $1.minutes }
+            if $0.lastWeek != $1.lastWeek { return $0.lastWeek > $1.lastWeek }
+            return $0.title < $1.title
+        }
+        // One count: whatever of the week went into no area. Never below zero, since each
+        // stretch is in the week's whole and in one area at most.
+        self.outside = max(0, spent.weekMinutes(week) - now.values.reduce(0, +))
+        self.outsideLastWeek = max(0, spent.weekMinutes(before) - then.values.reduce(0, +))
+
         var goals: [Row] = []
         for note in index.notes {
             let kind = note.declaredKind
-            guard kind == .area || kind == .project else { continue }
-            let minutes = spent.minutes(for: note.relativePath, week: week)
-            let goal = WeeklyTimeGoal.minutes(of: note)
-            let row = Row(path: note.relativePath, title: note.displayTitle, kind: kind,
-                          minutes: minutes, goal: goal)
-            if kind == .area, minutes > 0,
-               !PathRule.above(note, in: index).contains(where: { $0.declaredKind == .area }) {
-                areas.append(row)
-            }
-            if goal != nil, !note.isArchived, !note.isEnded {
-                goals.append(row)
-            }
+            guard kind == .area || kind == .project, let goal = WeeklyTimeGoal.minutes(of: note),
+                  !note.isArchived, !note.isEnded else { continue }
+            goals.append(Row(path: note.relativePath, title: note.displayTitle, kind: kind,
+                             minutes: spent.minutes(for: note.relativePath, week: week), goal: goal))
         }
-        self.areas = areas.sorted { $0.minutes != $1.minutes ? $0.minutes > $1.minutes : $0.title < $1.title }
-        self.outside = max(0, workedMinutes - areas.reduce(0) { $0 + $1.minutes })
         self.goals = goals.sorted {
             let a = WeeklyTimeGoal.share(spent: $0.minutes, goal: $0.goal ?? 1)
             let b = WeeklyTimeGoal.share(spent: $1.minutes, goal: $1.goal ?? 1)
             return a != b ? a < b : $0.title < $1.title
         }
+    }
+
+    /// Build 410: the few words after the arrow — "last week 3 h", "none last week". When the
+    /// step shows an older week, its week before is "the week before".
+    public static func lastWeekWords(_ minutes: Int, shownIsThisWeek: Bool = true) -> String {
+        let name = shownIsThisWeek ? "last week" : "the week before"
+        return minutes > 0 ? "\(name) \(TimeSpent.words(minutes: minutes))" : "none \(name)"
     }
 }

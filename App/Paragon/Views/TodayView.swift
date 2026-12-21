@@ -686,7 +686,7 @@ private struct NowAndNextLines: View {
                 .help(Self.runningWords(session))
         } else if focusBarShown {
             // `timer`, the symbol **Focus on this** already has on every menu.
-            HeaderActionButton(spokenTitle: "Start the focus timer on \(block.title)",
+            HeaderActionButton(spokenTitle: "Start the clock on \(block.title)",
                                markName: "timer",
                                tint: Theme.planBlockTint) {
                 model.startFocus(onBlock: block, on: day)

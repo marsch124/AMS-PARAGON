@@ -1726,6 +1726,26 @@ struct NoteHeader: View {
         note.kind.takesIcon && !model.isWorkNote(note)
     }
 
+    /// Build 410 (S2): on a project's page the chips not set yet (no area, no goal, no deadline,
+    /// no tags…) wait behind one **More…** button, so the row shows what the project IS. A press
+    /// shows them all; **Fewer** folds them again. Per page, not remembered.
+    @State private var showsUnset = false
+    private var foldsUnset: Bool { note.kind == .project && !note.isArchived }
+    /// A chip is drawn when it is set, when this page does not fold, or once More… was pressed.
+    private func shows(set isSet: Bool) -> Bool { isSet || !foldsUnset || showsUnset }
+    private var unsetChips: Int {
+        guard foldsUnset else { return 0 }
+        var count = 0
+        if note.area == nil { count += 1 }
+        if note.goal == nil { count += 1 }
+        if note.dueDate == nil { count += 1 }
+        if !TimeSpentFact.shows(note, in: model) { count += 1 }
+        if note.tags.isEmpty { count += 1 }
+        if note.people.isEmpty { count += 1 }
+        if note.isSyncEnabled && !note.isShared { count += 1 }
+        return count
+    }
+
     /// A goal with a date, as opposed to an aspiration. Only this kind has a target date and
     /// serves something above it.
     private func isDatedGoal(_ note: Note) -> Bool {
@@ -1906,14 +1926,14 @@ struct NoteHeader: View {
                 NoteStatusChip(model: model, note: note)
             }
             if note.kind == .project {
-                ProjectAreaChip(model: model, note: note)
+                if shows(set: note.area != nil) { ProjectAreaChip(model: model, note: note) }
             } else if let area = note.area {
                 fact("In area", area, tint: ParaKind.area.tint)
             }
             if note.kind == .area {
                 AreaParentChip(model: model, note: note)
             }
-            if note.kind == .area || note.kind == .project || isDatedGoal(note) {
+            if note.kind == .area || note.kind == .project || isDatedGoal(note), shows(set: note.goal != nil) {
                 NoteGoalChip(model: model, note: note)
             }
             // Build 393 (pick 9): a note of another kind that served a goal said "Serves <goal>"
@@ -1938,7 +1958,7 @@ struct NoteHeader: View {
                 LookedAtChip(model: model, note: note)
             }
             if note.kind == .project {
-                ProjectDeadlineChip(model: model, note: note)
+                if shows(set: note.dueDate != nil) { ProjectDeadlineChip(model: model, note: note) }
                 // Build 368: the event it is linked to in Finance Steward.
                 StewardFactChip(note: note)
                 // Build 407: the wishes in Steward's "Thinking about it" linked to this project.
@@ -1954,18 +1974,33 @@ struct NoteHeader: View {
             if [.project, .area].contains(note.declaredKind), !note.isArchived, !note.isEnded {
                 // Build 409: the clock for the whole note, and hours a week to aim for.
                 NoteClockButton(model: model, note: note)
-                WeeklyGoalChip(model: model, note: note)
+                // Build 410 (S3): once there is a Time spent line, the line sets the goal.
+                if !TimeSpentFact.shows(note, in: model), shows(set: false) {
+                    WeeklyGoalChip(model: model, note: note)
+                }
             }
             if note.kind != .inbox {
-                NoteTagsChip(model: model, note: note)
-                NotePeopleChip(model: model, note: note)
+                if shows(set: !note.tags.isEmpty) { NoteTagsChip(model: model, note: note) }
+                if shows(set: !note.people.isEmpty) { NotePeopleChip(model: model, note: note) }
             }
             if note.kind.isTaskKind {
                 fact("Reminders list:", note.isSyncEnabled && !note.isArchived ? listName(for: note) : "Not synced")
                 // Build 361: share the list with someone (projects and areas that sync).
-                if (note.kind == .project || note.kind == .area) && note.isSyncEnabled && !note.isArchived {
+                if (note.kind == .project || note.kind == .area) && note.isSyncEnabled && !note.isArchived,
+                   shows(set: note.isShared) {
                     SharedListChip(model: model, note: note)
                 }
+            }
+            if unsetChips > 0 {
+                Button {
+                    withAnimation(Motion.arrive) { showsUnset.toggle() }
+                } label: {
+                    MarkLabel(showsUnset ? "Fewer" : "More\u{2026}", "more.dots")
+                }
+                .foregroundStyle(Theme.soft)
+                .help(showsUnset ? "Folds the chips not set yet back into More\u{2026}"
+                                 : "Shows the chips not set yet: area, goal, deadline, weekly goal, tags, person, sharing")
+                .accessibilityIdentifier("page.more")
             }
             ForEach(notices, id: \.self) { notice in
                 Pill(text: notice, color: Theme.attention)
@@ -2303,8 +2338,8 @@ struct TaskRow: View {
                 }
                 .buttonStyle(.plain)
                 .opacity(hovering ? 1 : 0)
-                .help("Focus on this: start a clock on this task")
-                .accessibilityLabel("Focus on this")
+                .help("Start the clock on this task")
+                .accessibilityLabel("Start the clock")
                 .accessibilityIdentifier("task.focus.\(ref.task.title)")
             }
             #endif
@@ -2366,7 +2401,7 @@ struct TaskRow: View {
                         model.startFocus(on: ref)
                     } label: {
                         Label {
-                            Text("Focus")
+                            Text("Start the clock")
                         } icon: {
                             Marks.templateImage("timer", size: 20)
                         }

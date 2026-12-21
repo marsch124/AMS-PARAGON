@@ -168,7 +168,7 @@ enum AppSheet: String, Identifiable {
 
 /// Bumped on every push so the running build can be told apart from an older one.
 enum BuildStamp {
-    static let number = 409
+    static let number = 410
 }
 
 @MainActor
@@ -283,6 +283,9 @@ final class AppModel: ObservableObject {
             // Build 368: a changed project, deadline, status or link reaches Finance Steward.
             stewardListMayHaveChanged()
             refreshTimeSpentSoon()
+            // Build 410 (H4): a clock on a whole project follows a rename or a move, from here or
+            // from another device, so the bar shows the new name.
+            if let moved = focus?.following(index) { focus = moved }
         }
     }
     /// Build 408: the clock's minutes per project, area and goal, added up from every daily
@@ -313,9 +316,22 @@ final class AppModel: ObservableObject {
         timeSpentTask = Task { [weak self] in
             if wait > 0 { try? await Task.sleep(nanoseconds: wait) }
             guard !Task.isCancelled, let index = self?.index else { return }
-            let scan = Task.detached(priority: .utility) { TimeSpent(index: index, stop: { Task.isCancelled }) }
-            let fresh = await withTaskCancellationHandler { await scan.value } onCancel: { scan.cancel() }
+            // Build 410 (H3): Where my time went is worked out here, with the count, for the weeks
+            // the review opens on — never in a screen's body on every redraw.
+            let scan = Task.detached(priority: .utility) { () -> (TimeSpent, [WeekRef: WhereTimeWent]) in
+                let spent = TimeSpent(index: index, stop: { Task.isCancelled })
+                var went: [WeekRef: WhereTimeWent] = [:]
+                let today = DateOnly.today()
+                for week in Set([WeekRef(containing: today), WeekLook.weekToShow(today: today)]) {
+                    if Task.isCancelled { break }
+                    went[week] = WhereTimeWent(spent: spent, index: index, week: week)
+                }
+                return (spent, went)
+            }
+            let (fresh, went) = await withTaskCancellationHandler { await scan.value } onCancel: { scan.cancel() }
             guard !Task.isCancelled, let self else { return }
+            self.olderTimeWent.weeks = [:]
+            if went != self.timeWent { self.timeWent = went }
             if !self.timeSpentRead { self.timeSpentRead = true }
             self.timeSpentLanded = Date()
             self.timeSpentTask = nil
@@ -330,6 +346,22 @@ final class AppModel: ObservableObject {
         }
     }
     private var timeSpentRescan = false
+
+    /// Build 410 (H3): Where my time went for this week and the week the review opens on,
+    /// worked out once with each count.
+    @Published private(set) var timeWent: [WeekRef: WhereTimeWent] = [:]
+    /// An older week (‹ in step 8), worked out the first time it is shown and kept until the
+    /// next count. A plain box, not published: filling it while a screen draws changes nothing
+    /// on screen.
+    private final class TimeWentBox { var weeks: [WeekRef: WhereTimeWent] = [:] }
+    private let olderTimeWent = TimeWentBox()
+
+    func whereTimeWent(for week: WeekRef) -> WhereTimeWent {
+        if let ready = timeWent[week] ?? olderTimeWent.weeks[week] { return ready }
+        let went = WhereTimeWent(spent: timeSpent, index: index, week: week)
+        olderTimeWent.weeks[week] = went
+        return went
+    }
     /// Review of 409: a scan is waiting or running, so `timeSpent` may be behind the notes.
     @Published private(set) var timeSpentPending = false
 
@@ -4752,10 +4784,11 @@ final class AppModel: ObservableObject {
         !ref.task.isDone && !(vault?.isWorkPath(ref.notePath) ?? false)
     }
 
-    /// **Focus on this** on a task.
-    func startFocus(on ref: TaskRef) {
+    /// **Start the clock** on a task. `asking` false (Siri, Shortcuts: there is nobody to ask)
+    /// replaces a running clock as before; on screen the question comes first (build 410, H1).
+    func startFocus(on ref: TaskRef, asking: Bool = true) {
         guard canFocus(on: ref) else { return }
-        beginFocus(FocusSession(notePath: ref.notePath, taskTitle: ref.task.title,
+        beginFocus(asking: asking, FocusSession(notePath: ref.notePath, taskTitle: ref.task.title,
                                 // With **Use task times** off no screen shows a time, so no
                                 // time is planned either (build 257's review): no notification,
                                 // no "of 45 min", no "Planned:" line.
@@ -4775,7 +4808,7 @@ final class AppModel: ObservableObject {
 
     func startFocus(onNote note: Note) {
         guard canFocus(onNote: note) else { return }
-        beginFocus(FocusSession.onNote(path: note.relativePath, title: note.displayTitle, startedAt: Date()))
+        beginFocus(asking: true, FocusSession.onNote(path: note.relativePath, title: note.displayTitle, startedAt: Date()))
     }
 
     /// True while the clock runs on this whole note (its button then reads **Stop the clock**).
@@ -4807,14 +4840,14 @@ final class AppModel: ObservableObject {
     /// asked while a note is still coming from iCloud: a second task with the same name could be
     /// in it, and the wrong one would be ticked (build 100's rule, as in `partVaultReason`). The
     /// clock is then the block's alone, as before.
-    func startFocus(onBlock block: PlanBlock, on day: DateOnly) {
+    func startFocus(onBlock block: PlanBlock, on day: DateOnly, asking: Bool = true) {
         let tied: TaskRef? = notesWaitingForCloud.isEmpty ? index.openTask(forBlock: block, on: day) : nil
         if let ref = tied, canFocus(on: ref) {
-            beginFocus(FocusSession(notePath: ref.notePath, taskTitle: ref.task.title, title: block.title,
+            beginFocus(asking: asking, FocusSession(notePath: ref.notePath, taskTitle: ref.task.title, title: block.title,
                                     plannedMinutes: block.minutes, startedAt: Date(),
                                     taskID: ref.task.id, taskDue: ref.task.dueDate))
         } else {
-            beginFocus(FocusSession(notePath: nil, taskTitle: block.title, title: block.title,
+            beginFocus(asking: asking, FocusSession(notePath: nil, taskTitle: block.title, title: block.title,
                                     plannedMinutes: block.minutes, startedAt: Date()))
         }
     }
@@ -4825,7 +4858,22 @@ final class AppModel: ObservableObject {
     /// twelve hours was left running, and a day of 00:00–24:00 lines is not written without
     /// asking. And when its time cannot be written, it is **kept** and the new clock does not
     /// start — the measured time is never thrown away.
-    private func beginFocus(_ session: FocusSession) {
+    ///
+    /// **Build 410 (H1): asked first.** On screen a new clock never replaces a running one
+    /// without his yes: the new one waits in `clockWaiting` and a question card asks (`ContentView`).
+    private func beginFocus(asking: Bool, _ session: FocusSession) {
+        if asking, let running = focus {
+            // The same thing again: nothing to replace. A paused clock goes on.
+            if running.notePath == session.notePath, running.title == session.title,
+               running.wholeNote == session.wholeNote {
+                if running.isPaused { resumeFocus() }
+                flash("The clock is already running on \(running.title).")
+                return
+            }
+            clockWaiting = session
+            return
+        }
+        clockWaiting = nil
         if let running = focus {
             let now = Date()
             if running.workedSeconds(at: now) > FocusSession.forgottenAfter {
@@ -4849,6 +4897,20 @@ final class AppModel: ObservableObject {
             FocusNotice.takeAwayDelivered()
         }
         focus = session
+    }
+
+    /// Build 410 (H1): the clock asked for while another one runs, waiting for his answer.
+    @Published private(set) var clockWaiting: FocusSession?
+
+    /// "Stop it and start …": the running clock's time is written, as before, then the new one starts.
+    func replaceRunningClock() {
+        guard let waiting = clockWaiting else { return }
+        beginFocus(asking: false, waiting)
+    }
+
+    /// "Keep … running": the new clock is not started.
+    func keepRunningClock() {
+        clockWaiting = nil
     }
 
     func pauseFocus() {
