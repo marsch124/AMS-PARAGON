@@ -346,7 +346,7 @@ Each part is one picture of the real screen and a few short lines. A number on a
 - **Blue box on the recording page:** the meeting: name, people, earlier notes and where the notes go.
 - **Wine-red speech bubble with a question mark:** Ask your notes.
 - **Pink Skip and pink "Skipped"** on the recording page: that card is left out. (Elsewhere pink is Areas.)
-- **Check box, calendar, page** on the recording page: an action, a meeting, a note — made, once the card is one line.
+- **Open circle, calendar, page** on the recording page: an action, a meeting, a note; a made card keeps only its sign.
 - **"Training:" line on Today:** today's session from AMS Triathlon Training; a press opens it there.
 - **Underlined words in the link colour:** a link. A click opens another app, or the mail.
 - **A coral note at the top right of the Mac screen:** the mails went to the Inbox. A **dark red** one means nothing was sent, and says why.

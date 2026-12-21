@@ -305,11 +305,22 @@ struct TimeSpentFact: View {
 
     var body: some View {
         if let total = model.timeSpent.total(for: note.relativePath) {
-            MarkLabel(TimeSpent.line(total, stillCounting: model.timeSpentStillCounting), "timer")
+            // Picture check of 408: in the row of page facts the line was measured as one line and
+            // then wrapped, so "in all" ran into the Tags button. Now it is always two whole lines
+            // when there is time this week: "Time spent: 2 h 10 min this week" / "14 h 5 min in all".
+            let words = TimeSpent.line(total, stillCounting: model.timeSpentStillCounting)
+                .components(separatedBy: " this week \u{00B7} ")
+            HStack(alignment: .top, spacing: 6) {
+                MarkImage("timer", size: 17)
+                    .padding(.top, 2)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(words.count == 2 ? words[0] + " this week" : words[0])
+                    if words.count == 2 { Text(words[1]) }
+                }
+            }
                 .font(Txt.value)
                 .foregroundStyle(.secondary)
-                .lineLimit(2)
-                .fixedSize(horizontal: false, vertical: true)
+                .fixedSize()
                 .help("The clock\u{2019}s time on this note and on everything under it, from the Worked lines in your daily notes")
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("page.timeSpent")

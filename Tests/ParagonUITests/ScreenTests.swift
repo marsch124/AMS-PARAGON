@@ -3307,6 +3307,10 @@ final class ScreenTests: XCTestCase {
         XCTAssertTrue(line.waitForExistence(timeout: 20), "The project page shows no Time spent line. On screen: \(visibleTexts())")
         XCTAssertTrue(line.label.contains("Time spent: 2 h 10 min this week") && line.label.contains("2 h 10 min in all"),
                       "The line says: \(line.label)")
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "time-spent"
+        shot.lifetime = .keepAlways
+        add(shot)
     }
 
     /// **Build 369: the "Training:" line on Today.** With the made-up note

@@ -293,11 +293,19 @@ final class AppModel: ObservableObject {
 
     /// False until the first scan has landed: that one starts at once, later ones wait.
     private var timeSpentRead = false
+    /// Review 2 of 408: when the last finished scan landed. Changes that keep coming (an iCloud
+    /// burst, typing) may postpone a scan for at most 10 seconds, never for ever.
+    private var timeSpentLanded = Date.distantPast
 
     /// Review of 408: **two seconds after the last change**, so typing does not start a scan of
     /// every daily note per keystroke, and a scan nobody waits for any more stops at its next
     /// note. The first scan after launch does not wait.
     private func refreshTimeSpentSoon() {
+        // A scan already running when the last one is over 10 s old is left to finish.
+        if timeSpentTask != nil, Date().timeIntervalSince(timeSpentLanded) > 10 {
+            timeSpentRescan = true
+            return
+        }
         timeSpentTask?.cancel()
         let wait: UInt64 = timeSpentRead ? 2_000_000_000 : 0
         timeSpentTask = Task { [weak self] in
@@ -307,13 +315,25 @@ final class AppModel: ObservableObject {
             let fresh = await withTaskCancellationHandler { await scan.value } onCancel: { scan.cancel() }
             guard !Task.isCancelled, let self else { return }
             self.timeSpentRead = true
+            self.timeSpentLanded = Date()
+            self.timeSpentTask = nil
             if fresh != self.timeSpent { self.timeSpent = fresh }
+            let still = self.dailyNotesStillComing()
+            if still != self.timeSpentStillCounting { self.timeSpentStillCounting = still }
+            if self.timeSpentRescan {
+                self.timeSpentRescan = false
+                self.refreshTimeSpentSoon()
+            }
         }
     }
+    private var timeSpentRescan = false
 
     /// Review of 408: a daily note is still coming from iCloud, or is being brought up to date,
     /// so Time spent can only be too low. The line then ends " · still counting".
-    var timeSpentStillCounting: Bool {
+    /// Review 2 of 408: worked out with each scan (and kept), not on every redraw of a page.
+    @Published private(set) var timeSpentStillCounting = false
+
+    private func dailyNotesStillComing() -> Bool {
         guard let vault else { return false }
         return (notesWaitingForCloud + notesBeingUpdated).contains { vault.kind(forRelativePath: $0) == .daily }
     }
@@ -4855,7 +4875,8 @@ final class AppModel: ObservableObject {
         focusProblem = nil
         activeSheet = nil
         if done, let path = session.notePath {
-            if let note = note(at: path), let task = session.task(in: note.tasks) {
+            // Review 2 of 408: a project moved while the clock ran is found at its new place.
+            if let note = note(at: path) ?? index.note(nowAt: path), let task = session.task(in: note.tasks) {
                 toggle(TaskRef(notePath: note.relativePath, noteTitle: note.displayTitle, task: task))
             } else {
                 flash("The time is saved. \(session.title) was not found in its note, so nothing was ticked.")

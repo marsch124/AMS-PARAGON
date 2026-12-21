@@ -49,7 +49,9 @@ public struct TimeSpent: Equatable, Sendable {
                 // The place at the end of the line decides. A line typed by hand has none: then
                 // the first link that is a project, an area or a goal counts, so a person or a
                 // resource named first does not swallow the time.
-                let names = span.place.map { [$0] } ?? WikiLinks.titles(in: span.title)
+                // Review 2 of 408: a tail link that is not a place (a person) falls back to the
+                // line's own links.
+                let names = (span.place.map { [$0] } ?? []) + WikiLinks.titles(in: span.title)
                 guard let paths = names.lazy.map({ places.counted(for: $0) }).first(where: { !$0.isEmpty }) else { continue }
                 for path in paths {
                     minutes[path, default: [:]][week, default: 0] += span.minutes
