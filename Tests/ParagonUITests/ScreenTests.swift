@@ -1836,7 +1836,12 @@ final class ScreenTests: XCTestCase {
     /// The same, for an element found some other way — among buttons, for one with a frame
     /// of its own (build 249).
     private func reveal(_ target: XCUIElement, tries: Int = 10) -> XCUIElement {
-        for attempt in 0..<tries {
+        #if os(macOS)
+        let rounds = tries
+        #else
+        let rounds = tries * 2
+        #endif
+        for attempt in 0..<rounds {
             #if os(macOS)
             let window = app.windows.firstMatch
             // 17 Nov 2026: a row the list let go has an empty frame, and an empty frame counted
@@ -1863,7 +1868,8 @@ final class ScreenTests: XCTestCase {
             }
             // 21 Dec 2026 (GitHub run of 407): on a slow runner a swipe can carry a row in the
             // middle of Settings past the top; the second half of the tries swipes back.
-            if attempt < tries / 2 { app.swipeUp() } else { app.swipeDown() }
+            // All the usual swipes up first, then as many back down (iPhone/iPad only).
+            if attempt < tries { app.swipeUp() } else { app.swipeDown() }
             #endif
         }
         return target
