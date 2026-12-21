@@ -169,6 +169,11 @@ enum TestVault {
             _ = try vault.save(today.addingWorkedSpans([
                 WorkedSpan(start: 8 * 60, end: 10 * 60 + 10, title: action, place: project)]))
         }
+        // Build 409 (`-paragon-time-goal-sample`, with the time sample): 5 h a week on the project.
+        if ProcessInfo.processInfo.arguments.contains(timeGoalSampleArgument) {
+            let live = try vault.loadNote(relativePath: "Projects/\(project).md")
+            _ = try vault.save(WeeklyTimeGoal.setting(300, on: live))
+        }
         return root
     }
 
@@ -187,5 +192,7 @@ enum TestVault {
     static let shareSampleArgument = "-paragon-share-sample"
     /// Build 408: adds one worked line with a place to today's note.
     static let timeSampleArgument = "-paragon-time-sample"
+    /// Build 409: also a weekly time goal of 5 h on the project.
+    static let timeGoalSampleArgument = "-paragon-time-goal-sample"
 }
 #endif

@@ -168,7 +168,7 @@ enum AppSheet: String, Identifiable {
 
 /// Bumped on every push so the running build can be told apart from an older one.
 enum BuildStamp {
-    static let number = 408
+    static let number = 409
 }
 
 @MainActor
@@ -292,7 +292,8 @@ final class AppModel: ObservableObject {
     private var timeSpentTask: Task<Void, Never>?
 
     /// False until the first scan has landed: that one starts at once, later ones wait.
-    private var timeSpentRead = false
+    /// Review 2 of 409: published, so Where my time went can say "still counting" before the first count only.
+    @Published private(set) var timeSpentRead = false
     /// Review 2 of 408: when the last finished scan landed. Changes that keep coming (an iCloud
     /// burst, typing) may postpone a scan for at most 10 seconds, never for ever.
     private var timeSpentLanded = Date.distantPast
@@ -308,15 +309,17 @@ final class AppModel: ObservableObject {
         }
         timeSpentTask?.cancel()
         let wait: UInt64 = timeSpentRead ? 2_000_000_000 : 0
+        if !timeSpentPending { timeSpentPending = true }
         timeSpentTask = Task { [weak self] in
             if wait > 0 { try? await Task.sleep(nanoseconds: wait) }
             guard !Task.isCancelled, let index = self?.index else { return }
             let scan = Task.detached(priority: .utility) { TimeSpent(index: index, stop: { Task.isCancelled }) }
             let fresh = await withTaskCancellationHandler { await scan.value } onCancel: { scan.cancel() }
             guard !Task.isCancelled, let self else { return }
-            self.timeSpentRead = true
+            if !self.timeSpentRead { self.timeSpentRead = true }
             self.timeSpentLanded = Date()
             self.timeSpentTask = nil
+            if self.timeSpentPending { self.timeSpentPending = false }
             if fresh != self.timeSpent { self.timeSpent = fresh }
             let still = self.dailyNotesStillComing()
             if still != self.timeSpentStillCounting { self.timeSpentStillCounting = still }
@@ -327,6 +330,8 @@ final class AppModel: ObservableObject {
         }
     }
     private var timeSpentRescan = false
+    /// Review of 409: a scan is waiting or running, so `timeSpent` may be behind the notes.
+    @Published private(set) var timeSpentPending = false
 
     /// Review of 408: a daily note is still coming from iCloud, or is being brought up to date,
     /// so Time spent can only be too low. The line then ends " · still counting".
@@ -4759,6 +4764,36 @@ final class AppModel: ObservableObject {
                                 startedAt: Date(), taskID: ref.task.id, taskDue: ref.task.dueDate))
     }
 
+    /// Build 409: **Start the clock** on a project's or an area's page — time for the whole
+    /// note, not one task. Its lines under **Worked** end with the note's link, so they count
+    /// in **Time spent** and **Where my time went** like a task's. Never on a Work note (the
+    /// task rule), nor on one that is archived or over.
+    func canFocus(onNote note: Note) -> Bool {
+        [.project, .area].contains(note.declaredKind) && !note.isArchived && !note.isEnded
+            && !(vault?.isWorkPath(note.relativePath) ?? false)
+    }
+
+    func startFocus(onNote note: Note) {
+        guard canFocus(onNote: note) else { return }
+        beginFocus(FocusSession.onNote(path: note.relativePath, title: note.displayTitle, startedAt: Date()))
+    }
+
+    /// True while the clock runs on this whole note (its button then reads **Stop the clock**).
+    func isFocusing(onNote note: Note) -> Bool {
+        guard let focus, focus.wholeNote == true, let path = focus.notePath else { return false }
+        return path == note.relativePath || index.note(nowAt: path)?.relativePath == note.relativePath
+    }
+
+    /// Build 409: the weekly time goal, written as `week-hours:` (`WeeklyTimeGoal`); nil takes it away.
+    func setWeeklyGoal(_ note: Note, minutes: Int?) {
+        flushPendingEdits()
+        guard let live = self.note(at: note.relativePath) else { return }
+        let updated = WeeklyTimeGoal.setting(minutes, on: live)
+        guard updated != live else { return }
+        guard save(updated) else { return }
+        reload()
+    }
+
     /// **Focus on this** on a block in the day's plan, from its menu in **Plan the day** or the
     /// clock button on **Today**'s **Now** line; its length is what was planned. When exactly one
     /// open task has the block's name (`NoteIndex.openTask(forBlock:on:)`, build 267), the clock
@@ -4874,7 +4909,7 @@ final class AppModel: ObservableObject {
         }
         focusProblem = nil
         activeSheet = nil
-        if done, let path = session.notePath {
+        if done, session.hasTask, let path = session.notePath {
             // Review 2 of 408: a project moved while the clock ran is found at its new place.
             if let note = note(at: path) ?? index.note(nowAt: path), let task = session.task(in: note.tasks) {
                 toggle(TaskRef(notePath: note.relativePath, noteTitle: note.displayTitle, task: task))
@@ -4932,7 +4967,9 @@ final class AppModel: ObservableObject {
         // ran is still the place.
         let home = session.notePath.flatMap { index.note(nowAt: $0) }
         let place = home.flatMap { [.project, .area, .goal].contains($0.declaredKind) ? WorkLog.placeName(for: $0) : nil }
-        let dated = WorkLog.spans(from: session.allRuns(endingAt: now), title: session.title, place: place)
+        // Review of 409: a clock on a whole project renamed while it ran writes the new name.
+        let title = session.wholeNote == true ? (home?.displayTitle ?? session.title) : session.title
+        let dated = WorkLog.spans(from: session.allRuns(endingAt: now), title: title, place: place)
         var written = 0
         var problem: String?
         var changed = false

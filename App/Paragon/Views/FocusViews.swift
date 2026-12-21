@@ -202,7 +202,7 @@ struct FocusStopView: View {
         // A `String` first: a ternary of two literals handed straight to `Text` leaves Swift
         // choosing between two initialisers, and there is no compiler here to settle it.
         let headline: String = minutes == 1 ? "You worked 1 minute" : "You worked \(minutes) minutes"
-        let quietAnswer: String = session.notePath == nil ? "Save the time" : "Not done yet"
+        let quietAnswer: String = session.hasTask ? "Not done yet" : "Save the time"
         let days = Set(spans.map(\.day)).count
         let whereTo: String = days > 1 ? "the daily notes of those \(days) days" : "today's note"
         let forgotten = session.workedSeconds(at: Date()) > FocusSession.forgottenAfter
@@ -220,7 +220,7 @@ struct FocusStopView: View {
                     .foregroundStyle(Theme.attention.ink)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if session.notePath != nil {
+            if session.hasTask {
                 Button {
                     model.finishFocus(done: true)
                 } label: {
@@ -299,23 +299,32 @@ struct FocusStopView: View {
 /// Build 408: "Time spent: 2 h 10 min this week · 14 h 5 min in all" on the page of a project,
 /// an area or a goal — the clock's lines under `## Worked`, added up (`TimeSpent`). Nothing at
 /// all while no time was written for it. Words only, no button: there is nothing to press.
+///
+/// Build 409: with a **weekly time goal** the first line measures against it — "Time spent: 2 h
+/// 10 min of 5 h this week" — over a thin bar in the note's own colour, and " · reached" once
+/// reached (no new colour: green is already Projects). Then
+/// the line shows even before any time was written ("0 min of 5 h this week").
 struct TimeSpentFact: View {
     @ObservedObject var model: AppModel
     let note: Note
 
     var body: some View {
-        if let total = model.timeSpent.total(for: note.relativePath) {
-            // Picture check of 408: in the row of page facts the line was measured as one line and
-            // then wrapped, so "in all" ran into the Tags button. Now it is always two whole lines
-            // when there is time this week: "Time spent: 2 h 10 min this week" / "14 h 5 min in all".
-            let words = TimeSpent.line(total, stillCounting: model.timeSpentStillCounting)
-                .components(separatedBy: " this week \u{00B7} ")
+        let total = model.timeSpent.total(for: note.relativePath)
+        // Review of 409: an archived or ended note has no goal chip, so it shows no goal either.
+        let goal = [.project, .area].contains(note.declaredKind) && !note.isArchived && !note.isEnded
+            ? WeeklyTimeGoal.minutes(of: note) : nil
+        if total != nil || goal != nil {
+            let lines = Self.lines(total: total, goal: goal, stillCounting: model.timeSpentStillCounting)
             HStack(alignment: .top, spacing: 6) {
                 MarkImage("timer", size: 17)
                     .padding(.top, 2)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(words.count == 2 ? words[0] + " this week" : words[0])
-                    if words.count == 2 { Text(words[1]) }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(lines.first)
+                    if let goal {
+                        GoalBar(share: WeeklyTimeGoal.share(spent: total?.thisWeek ?? 0, goal: goal),
+                                tint: note.declaredKind.tint)
+                    }
+                    if let second = lines.second { Text(second) }
                 }
             }
                 .font(Txt.value)
@@ -324,6 +333,105 @@ struct TimeSpentFact: View {
                 .help("The clock\u{2019}s time on this note and on everything under it, from the Worked lines in your daily notes")
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("page.timeSpent")
+        }
+    }
+
+    /// Picture check of 408: in the row of page facts the line was measured as one line and then
+    /// wrapped, so "in all" ran into the Tags button. It is always two whole lines.
+    static func lines(total: TimeSpent.Total?, goal: Int?, stillCounting: Bool) -> (first: String, second: String?) {
+        let tail = stillCounting ? " \u{B7} still counting" : ""
+        if let goal {
+            let spent = total?.thisWeek ?? 0
+            let first = "Time spent: " + WeeklyTimeGoal.progress(spent: spent, goal: goal) + (spent >= goal ? " \u{B7} reached" : "")
+            guard let total else { return (first + tail, nil) }
+            return (first, "\(TimeSpent.words(minutes: total.inAll)) in all\(tail)")
+        }
+        guard let total else { return ("", nil) }
+        let words = TimeSpent.line(total, stillCounting: stillCounting)
+            .components(separatedBy: " this week \u{00B7} ")
+        return words.count == 2 ? (words[0] + " this week", words[1]) : (words[0], nil)
+    }
+}
+
+/// The thin bar under "2 h 10 min of 5 h this week", in the note's colour, full once reached.
+private struct GoalBar: View {
+    let share: Double
+    let tint: Color
+
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.secondary.opacity(0.2))
+                Capsule().fill(tint)
+                    .frame(width: share > 0 ? max(4, proxy.size.width * share) : 0)
+            }
+        }
+        .frame(width: 150, height: 4)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Build 409: **Weekly time goal** on a project's or an area's page — picked from a list, never
+/// typed. Grey and "Set a weekly time goal…" until one is chosen; then "Goal: 5 h a week".
+struct WeeklyGoalChip: View {
+    @ObservedObject var model: AppModel
+    let note: Note
+
+    var body: some View {
+        let goal = WeeklyTimeGoal.minutes(of: note)
+        Menu {
+            Section("Hours a week for \(note.displayTitle)") {
+                ForEach(WeeklyTimeGoal.choices, id: \.self) { minutes in
+                    Button {
+                        model.setWeeklyGoal(note, minutes: minutes)
+                    } label: {
+                        if minutes == goal {
+                            Label(TimeSpent.words(minutes: minutes), systemImage: "checkmark")
+                        } else {
+                            Text(TimeSpent.words(minutes: minutes))
+                        }
+                    }
+                }
+            }
+            if goal != nil {
+                Button("No weekly goal") { model.setWeeklyGoal(note, minutes: nil) }
+            }
+        } label: {
+            MarkLabel(goal.map { "Goal: " + WeeklyTimeGoal.perWeek($0) } ?? "Set a weekly time goal\u{2026}", "timer")
+        }
+        .menuStyle(.button)
+        .buttonStyle(.bordered)
+        .fixedSize()
+        .foregroundStyle(goal == nil ? Theme.soft : note.declaredKind.tint.ink)
+        .help("How many hours a week you mean to give this. The time line measures against it, and the weekly review shows it under Where my time went.")
+        .accessibilityIdentifier("page.weeklyGoal")
+    }
+}
+
+/// Build 409: **Start the clock** on a project's or an area's page — the focus clock for the
+/// whole note, not one task (before, the clock started only from a task's menu, and he could not
+/// find it). Full colour, in the note's own colour. While it runs on this note it reads **Stop
+/// the clock** and asks the usual stop question.
+struct NoteClockButton: View {
+    @ObservedObject var model: AppModel
+    let note: Note
+    @Environment(\.focusBarShown) private var focusBarShown
+
+    var body: some View {
+        if focusBarShown, model.canFocus(onNote: note) {
+            let running = model.isFocusing(onNote: note)
+            Button {
+                if running { model.stopFocus() } else { model.startFocus(onNote: note) }
+            } label: {
+                MarkLabel(running ? "Stop the clock" : "Start the clock", running ? "stop.fill" : "play.fill")
+                    .fontWeight(.semibold)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(note.declaredKind.tint.deep)
+            .fixedSize()
+            .help(running ? "Stop, and write the time into today\u{2019}s note under Worked"
+                          : "Start the focus clock on this \(note.declaredKind == .area ? "area" : "project"). Stop writes the time into today\u{2019}s note.")
+            .accessibilityIdentifier("page.clock")
         }
     }
 }

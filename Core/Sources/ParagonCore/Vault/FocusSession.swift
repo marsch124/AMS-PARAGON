@@ -39,6 +39,10 @@ public struct FocusSession: Codable, Equatable, Sendable {
     public var runs: [Run]
     /// When the stretch now running began. Nil while paused.
     public var runningSince: Date?
+    /// Build 409: the clock was started on a whole project or area (**Start the clock** on its
+    /// page), not on one task — so the stop question has no **Done, tick it off**. Optional, so a
+    /// clock saved by an older build still reads.
+    public var wholeNote: Bool?
 
     public init(notePath: String?, taskTitle: String, title: String, plannedMinutes: Int?, startedAt: Date,
                 taskID: String? = nil, taskDue: DateOnly? = nil) {
@@ -51,6 +55,16 @@ public struct FocusSession: Codable, Equatable, Sendable {
         self.runs = []
         self.runningSince = startedAt
     }
+
+    /// Build 409: a clock on a whole project or area, from **Start the clock** on its page.
+    public static func onNote(path: String, title: String, startedAt: Date) -> FocusSession {
+        var session = FocusSession(notePath: path, taskTitle: "", title: title, plannedMinutes: nil, startedAt: startedAt)
+        session.wholeNote = true
+        return session
+    }
+
+    /// True when **Done, tick it off** has a task to tick.
+    public var hasTask: Bool { notePath != nil && wholeNote != true }
 
     public var isPaused: Bool { runningSince == nil }
 

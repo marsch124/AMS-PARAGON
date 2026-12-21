@@ -676,7 +676,7 @@ private struct NowAndNextLines: View {
     /// (builds 168, 267).
     @ViewBuilder
     private func nowControl(for block: PlanBlock, on day: DateOnly) -> some View {
-        if let session = model.focus, NowAndNext.sameName(session.title, block.title) {
+        if let session = model.focus, session.wholeNote != true, NowAndNext.sameName(session.title, block.title) {
             // Round 352: the timer's own mark, not a dot — a dot means "which part" here.
             MarkImage("timer", size: 13)
                 .foregroundStyle(session.isPaused ? Color.secondary : Theme.planBlockTint)

@@ -87,6 +87,11 @@ struct WeekLookStep: View {
 
         VStack(alignment: .leading, spacing: 8) {
             timerLine(look)
+            // Build 409: the week's clock time per area, and each weekly time goal.
+            WhereTimeWentBox(went: WhereTimeWent(spent: model.timeSpent, index: model.index, week: shownWeek,
+                                                 workedMinutes: look.workedMinutes ?? 0),
+                             weekWords: weekWords, showsGoals: shownWeek == thisWeek,
+                             stillCounting: model.timeSpentStillCounting || !model.timeSpentRead)
             ForEach(look.endedProjects) { project in
                 EndedProjectRow(project: project, weekWords: weekWords)
             }
@@ -640,5 +645,117 @@ private struct GoalBoxBorder: View {
             RoundedRectangle(cornerRadius: 10)
                 .strokeBorder(Color.secondary.opacity(0.5), style: StrokeStyle(lineWidth: 1.2, dash: [4, 3]))
         }
+    }
+}
+
+
+/// Build 409: **Where my time went** — his pick 6b of build 408. The focus clock's time of the
+/// week shown, per area at the top (an area under another counts in its parent), most first, as
+/// bars in the area colour; then what went into no area; then every weekly time goal against its
+/// hours. A row opens its note. Nothing at all in a week the clock was not used and no goal is set.
+struct WhereTimeWentBox: View {
+    @EnvironmentObject private var model: AppModel
+    let went: WhereTimeWent
+    let weekWords: String
+    /// Review of 409: goals are today's, so they are only measured against this week.
+    let showsGoals: Bool
+    /// Review of 409: while the time is still being added up (just after a change, or while
+    /// daily notes come from iCloud) the box says so, so a low figure never looks final.
+    let stillCounting: Bool
+
+    var body: some View {
+        if !went.areas.isEmpty || went.outside > 0 || (showsGoals && !went.goals.isEmpty) {
+            VStack(alignment: .leading, spacing: 6) {
+                SectionLabel(title: "Where my time went", tint: ParaKind.area.tint)
+                    .padding(.top, 4)
+                let most = max(1, went.areas.map(\.minutes).max() ?? 1, went.outside)
+                ForEach(went.areas) { row in
+                    Button { open(row) } label: {
+                        bar(row.title, minutes: row.minutes, share: Double(row.minutes) / Double(most),
+                            tint: ParaKind.area.tint)
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityIdentifier("review.timeWent.\(row.title)")
+                }
+                if went.outside > 0 {
+                    bar("Not in an area", minutes: went.outside, share: Double(went.outside) / Double(most),
+                        tint: Color.secondary)
+                        .accessibilityIdentifier("review.timeWent.outside")
+                }
+                if went.areas.isEmpty && went.outside == 0 {
+                    Text("The clock was not used \(weekWords).")
+                        .font(Txt.label)
+                        .foregroundStyle(.soft)
+                }
+                if stillCounting {
+                    Text("Still counting \u{2014} notes are being read.")
+                        .font(Txt.label)
+                        .foregroundStyle(Theme.attention.ink)
+                }
+                if showsGoals && !went.goals.isEmpty {
+                    Text("Weekly time goals")
+                        .font(Txt.label.weight(.semibold))
+                        .foregroundStyle(.soft)
+                        .padding(.top, 4)
+                    ForEach(went.goals) { row in
+                        // The id on the label: a Button hides the ids of what it holds (SwiftUI trap).
+                        Button { open(row) } label: {
+                            goalRow(row).accessibilityIdentifier("review.timeGoal.\(row.title)")
+                        }
+                        .buttonStyle(.borderless)
+                    }
+                }
+            }
+            .accessibilityIdentifier("review.timeWent")
+        }
+    }
+
+    private func open(_ row: WhereTimeWent.Row) {
+        model.show(section: .review, notePath: row.path)
+    }
+
+    /// "Home ▬▬▬▬▬ 3 h 20 min" — name, bar, hours on one line.
+    private func bar(_ title: String, minutes: Int, share: Double, tint: Color) -> some View {
+        HStack(spacing: 8) {
+            Text(title)
+                .font(Txt.value)
+                .foregroundStyle(Color.primary)
+                .lineLimit(1)
+                .frame(width: 130, alignment: .leading)
+            GeometryReader { proxy in
+                Capsule().fill(tint)
+                    .frame(width: max(4, proxy.size.width * share), height: 8)
+                    .frame(maxHeight: .infinity, alignment: .center)
+            }
+            .frame(height: 12)
+            Text(TimeSpent.words(minutes: minutes))
+                .font(Txt.value.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .fixedSize()
+        }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+
+    /// "Garden shed · 2 h 10 min of 5 h" — a tick in place of the stopwatch once reached, in the
+    /// note's own colour (green is already Projects).
+    private func goalRow(_ row: WhereTimeWent.Row) -> some View {
+        let goal = row.goal ?? 1
+        let reached = row.minutes >= goal
+        return HStack(spacing: 8) {
+            MarkImage(reached ? "checkmark.circle" : "timer", size: 17)
+                .foregroundStyle(row.kind.tint)
+            Text(row.title)
+                .font(Txt.value)
+                .foregroundStyle(Color.primary)
+                .lineLimit(1)
+            Spacer(minLength: 8)
+            Text("\(TimeSpent.words(minutes: row.minutes)) of \(TimeSpent.words(minutes: goal))")
+                .font(Txt.value.monospacedDigit())
+                .foregroundStyle(reached ? Color.primary : .secondary)
+                .fixedSize()
+        }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 }

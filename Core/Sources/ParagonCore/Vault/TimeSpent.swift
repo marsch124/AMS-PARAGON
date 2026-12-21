@@ -68,6 +68,11 @@ public struct TimeSpent: Equatable, Sendable {
         return all > 0 ? Total(thisWeek: weeks[week] ?? 0, inAll: all) : nil
     }
 
+    /// Build 409: one note's minutes in one week (0 when none).
+    public func minutes(for path: String, week: WeekRef = .current()) -> Int {
+        minutes[path]?[week] ?? 0
+    }
+
     /// "45 min", "1 h", "2 h 10 min".
     public static func words(minutes: Int) -> String {
         let m = max(0, minutes)

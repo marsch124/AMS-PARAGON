@@ -3321,6 +3321,53 @@ final class ScreenTests: XCTestCase {
         add(shot)
     }
 
+    /// **Build 409:** a project page has **Start the clock** and a weekly time goal; with 5 h set,
+    /// the time line measures against it. Pressing the clock shows the focus bar.
+    func testAProjectHasAClockAndAWeeklyGoal() {
+        app.terminate()
+        app = XCUIApplication()
+        app.launchArguments += ["-paragon-test-vault", "-paragon-time-sample", "-paragon-time-goal-sample"]
+        app.launch()
+
+        go(to: .projects)
+        let row = element("note.Projects/Plan the Kungsleden trip.md")
+        XCTAssertTrue(row.waitForExistence(timeout: 20), "The Projects list does not show the trip. On screen: \(visibleTexts())")
+        row.press()
+        let line = element("page.timeSpent")
+        XCTAssertTrue(line.waitForExistence(timeout: 20), "No Time spent line. On screen: \(visibleTexts())")
+        XCTAssertTrue(line.label.contains("2 h 10 min of 5 h this week"), "The line says: \(line.label)")
+        XCTAssertTrue(element("page.weeklyGoal").exists, "No weekly goal chip. On screen: \(visibleTexts())")
+        let clock = element("page.clock")
+        XCTAssertTrue(clock.exists, "No Start the clock button. On screen: \(visibleTexts())")
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "time-goal"
+        shot.lifetime = .keepAlways
+        add(shot)
+        clock.press()
+        XCTAssertTrue(element("focus.bar").waitForExistence(timeout: 10), "The focus bar did not come. On screen: \(visibleTexts())")
+        let running = XCTAttachment(screenshot: app.screenshot())
+        running.name = "time-clock-running"
+        running.lifetime = .keepAlways
+        add(running)
+
+        // Where my time went, step 8. On Monday and Tuesday the step opens on last week; the
+        // sample's time is today, so › moves it to this week when it can.
+        go(to: .review)
+        openReviewPart("8")
+        _ = reveal("review.lookBack", tries: 14)
+        let later = app.buttons.matching(identifier: "review.lookBack.later").firstMatch
+        if later.exists && later.isEnabled { later.press() }
+        let box = reveal("review.timeWent", tries: 14)
+        XCTAssertTrue(box.exists, "Step 8 shows no Where my time went. On screen: \(visibleTexts())")
+        let goalRow = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "of 5 h")).firstMatch
+        XCTAssertTrue(reveal(goalRow, tries: 6).exists,
+                      "The weekly time goal is not listed. On screen: \(visibleTexts())")
+        let went = XCTAttachment(screenshot: app.screenshot())
+        went.name = "time-where-it-went"
+        went.lifetime = .keepAlways
+        add(went)
+    }
+
     /// **Build 369: the "Training:" line on Today.** With the made-up note
     /// (`-paragon-training-sample`, kept in memory, never read from the keychain) the line
     /// stands on Today and says what Triathlon Training would say.

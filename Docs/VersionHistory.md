@@ -1,6 +1,19 @@
 # Version history
 
-The version is shown as 1.0 (408) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (409) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 409 · 21 December 2026
+
+**Where your time went, a clock on every project, and hours a week to aim for.**
+
+### New
+- **Where my time went.** Before: step 8 of the Weekly review ("Look back at the week") said only how long the focus clock ran in all. Now: under that line, a box **Where my time went** shows the hours of the week per area, as a bar in the area pink, most first. An area inside another area counts in the outer one. **Not in an area** holds the rest: tasks in the Inbox, projects without an area, blocks of the day's plan. Tap a row to open that area. The arrows of step 8 move it to earlier weeks too.
+- **Start the clock on a project or an area.** Before: the focus clock started only from a task's menu (**Focus on this**), and it was hard to find. Now: a project's or an area's page has a full-colour **Start the clock** button beside **Time spent**. It times the whole project, not one task. While it runs there, the button reads **Stop the clock**. When you stop, the question has no **Done, tick it off**, because there is no task to tick; **Save the time** writes it into today's note, with the project's link, so it counts in **Time spent**.
+- **Weekly time goal.** Before: no way to say how much time a project should get. Now: **Set a weekly time goal…** on a project's or an area's page offers 30 min to 20 h a week. With a goal, the time line reads, for example, **Time spent: 2 h 10 min of 5 h this week**, with a thin bar in the note's colour, then **14 h 5 min in all** below. It says **· reached** once the goal is met. The goal is kept in the note as `week-hours: 5`, so Obsidian shows it too. **No weekly goal** takes it away.
+- **Weekly time goals in the review.** Step 8 lists every open project and area with a goal, furthest behind first, for example **Garden shed 2 h 10 min of 5 h**. A reached goal shows a tick in place of the stopwatch.
+
+### Changed
+- **The Time spent line shows as soon as a goal is set**, as "0 min of 5 h this week". Before: it showed only once some time had been written.
 
 ## Build 408 · 21 December 2026
 

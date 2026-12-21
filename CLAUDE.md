@@ -6076,6 +6076,11 @@ The shared "All keys" window (AMS-Keys package, fixed-keys form `KeysWindow(grou
 - Tests: `StewardWishTests` (Core; 3 tests incl. rename + archive keeps the wish), `testAProjectShowsItsWishFromSteward` (ScreenTests).
 - Docs: VersionHistory (Build 407, header 1.0 (407)), Guide part 16 (one line), HowItWorks (PARAGON and Finance Steward + technical part + Signs line 138: same "opens another app" mark). No new mark or colour.
 
+## Build 409 — time round 2 (21 Dec 2026)
+- His picks: 1 Where my time went (408's offered 6b), 2 Start the clock on a project page, 3 Weekly time goal (his own).
+- Core `Vault/WeeklyTimeGoal.swift` (`WeeklyTimeGoal`, `WhereTimeWent`), `TimeSpent.minutes(for:week:)`, `FocusSession.onNote` / `wholeNote` / `hasTask`. App: FocusViews `TimeSpentFact` (goal-aware, `lines`), `GoalBar`, `WeeklyGoalChip`, `NoteClockButton`; WeekLookStep `WhereTimeWentBox`; AppModel `canFocus(onNote:)`, `startFocus(onNote:)`, `isFocusing(onNote:)`, `setWeeklyGoal`. Tests `Build409Tests` (3).
+- No green for "reached": green = Projects. Reached = full bar + " · reached" on the page, a tick in the review.
+
 ## Build 408 — his early-December notes (21 Dec 2026)
 - Time spent (helper branch b408-time, merged): Core `Vault/TimeSpent.swift`, `WorkedSpan.place`, `WorkLog.splitPlace`, `PathRule.above`; App `AppModel.timeSpent`, `TimeSpentFact` (FocusViews.swift, mark `timer` = same as the focus timer), `NoteEditorView.factItems`. Sample `-paragon-time-sample`. Tests `TimeSpentTests`, screen `testAProjectShowsItsTimeSpent`. `writeWorked` now checks "already written" by line text.
 - Recording page: `VoiceLivePageView.pink`, Skip capsule, "Create action/meeting/note" (`VoiceItems.createWords`), made card = kind mark only; `mark(.action)` = `square`. Pink also means Areas elsewhere — his explicit ask; Signs line says so.

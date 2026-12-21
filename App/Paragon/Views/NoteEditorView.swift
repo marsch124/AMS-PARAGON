@@ -1951,6 +1951,11 @@ struct NoteHeader: View {
                 // project still says `type: project`, and shows its time too).
                 TimeSpentFact(model: model, note: note)
             }
+            if [.project, .area].contains(note.declaredKind), !note.isArchived, !note.isEnded {
+                // Build 409: the clock for the whole note, and hours a week to aim for.
+                NoteClockButton(model: model, note: note)
+                WeeklyGoalChip(model: model, note: note)
+            }
             if note.kind != .inbox {
                 NoteTagsChip(model: model, note: note)
                 NotePeopleChip(model: model, note: note)

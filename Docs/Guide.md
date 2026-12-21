@@ -98,6 +98,8 @@ Each part is one picture of the real screen and a few short lines. A number on a
 - Start it with **Focus on this**, the first line of a task's menu, or with Siri.
 - On the Mac the time also shows in the menu bar.
 - The time also counts on the page of the task's project, area or goal: **Time spent**, this week and in all.
+- **Start the clock** on a project's or an area's page times the whole project, not one task.
+- **Set a weekly time goal** on that page: the time line then says "2 h of 5 h this week", with a bar.
 
 ## 10. Close the day
 
@@ -162,6 +164,7 @@ Each part is one picture of the real screen and a few short lines. A number on a
 3. **Review done** ends the review for the week.
 - The top line says what you finished this week and what wants a look.
 - Hold a row for **I looked at it today**, **Put on hold**, **Mark done** and more.
+- Step 8 shows **Where my time went**: the clock's hours per area, and each weekly time goal.
 
 ## 16. PARAGON and Finance Steward
 
@@ -334,6 +337,9 @@ Each part is one picture of the real screen and a few short lines. A number on a
 - **A dashed chip** under the capture field: what PARAGON understood.
 - **Copper brown:** your time blocks and the focus timer.
 - **A stopwatch** with "Time spent" on a project, area or goal page: time the focus clock measured there.
+- **A thin bar** under "Time spent": how far this week is toward the weekly time goal; full and "reached" when it is met.
+- **A play sign** on **Start the clock**: start the focus clock on this project or area; a **square** on **Stop the clock** stops it.
+- **A tick** in place of the stopwatch under **Weekly time goals** (Weekly review, step 8): that goal is reached this week.
 - **Coral:** the morning (**Start** on Today) and new things after an update.
 - **A red dot** on the Lock Screen or the Dynamic Island: PARAGON is recording your voice now.
 - **A filled review chip** with a white figure: nothing is left to do in that step.
