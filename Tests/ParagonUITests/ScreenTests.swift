@@ -1861,7 +1861,9 @@ final class ScreenTests: XCTestCase {
             if target.exists && target.isHittable && target.frame.midY < barTop - 12 {
                 return target
             }
-            app.swipeUp()
+            // 21 Dec 2026 (GitHub run of 407): on a slow runner a swipe can carry a row in the
+            // middle of Settings past the top; the second half of the tries swipes back.
+            if attempt < tries / 2 { app.swipeUp() } else { app.swipeDown() }
             #endif
         }
         return target
