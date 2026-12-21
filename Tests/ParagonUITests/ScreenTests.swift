@@ -1863,13 +1863,22 @@ final class ScreenTests: XCTestCase {
             // above the bar before it counts as revealed.
             let bar = app.tabBars.firstMatch
             let barTop = bar.exists ? bar.frame.minY : CGFloat.greatestFiniteMagnitude
+            // 21 Dec 2026 (GitHub run of 408): a step just opened is drawn a moment later on a
+            // slow runner; the first look waits for it instead of swiping it away.
+            if attempt == 0 && !target.exists { _ = target.waitForExistence(timeout: 3) }
             if target.exists && target.isHittable && target.frame.midY < barTop - 12 {
                 return target
             }
             // 21 Dec 2026 (GitHub run of 407): on a slow runner a swipe can carry a row in the
             // middle of Settings past the top; the second half of the tries swipes back.
             // All the usual swipes up first, then as many back down (iPhone/iPad only).
-            if attempt < tries { app.swipeUp() } else { app.swipeDown() }
+            // GitHub run of 408: in the Weekly review that walk back ended at step 1, so there
+            // the list is dragged on itself (build 398's lesson) and only ever downwards.
+            let list = element("review.list")
+            if list.exists && !list.frame.isEmpty {
+                list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
+                    .press(forDuration: 0.05, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)))
+            } else if attempt < tries { app.swipeUp() } else { app.swipeDown() }
             #endif
         }
         return target
@@ -3301,6 +3310,14 @@ final class ScreenTests: XCTestCase {
     /// **Build 408: time spent on a project's page.** With the made-up worked line of
     /// `-paragon-time-sample` (2 h 10 min today, ending in the project's link) the project page
     /// says "Time spent: 2 h 10 min this week · 2 h 10 min in all".
+    /// 21 Dec 2026 (GitHub Mac run of 408): on the Mac a combined element can carry its words
+    /// in its value or only in its texts, and its label is then empty.
+    private func spokenText(of element: XCUIElement) -> String {
+        if !element.label.isEmpty { return element.label }
+        if let value = element.value as? String, !value.isEmpty { return value }
+        return element.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: " ")
+    }
+
     func testAProjectShowsItsTimeSpent() {
         app.terminate()
         app = XCUIApplication()
@@ -3313,8 +3330,9 @@ final class ScreenTests: XCTestCase {
         row.press()
         let line = element("page.timeSpent")
         XCTAssertTrue(line.waitForExistence(timeout: 20), "The project page shows no Time spent line. On screen: \(visibleTexts())")
-        XCTAssertTrue(line.label.contains("Time spent: 2 h 10 min this week") && line.label.contains("2 h 10 min in all"),
-                      "The line says: \(line.label)")
+        let said = spokenText(of: line)
+        XCTAssertTrue(said.contains("Time spent: 2 h 10 min this week") && said.contains("2 h 10 min in all"),
+                      "The line says: \(said)")
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "time-spent"
         shot.lifetime = .keepAlways
@@ -3335,7 +3353,7 @@ final class ScreenTests: XCTestCase {
         row.press()
         let line = element("page.timeSpent")
         XCTAssertTrue(line.waitForExistence(timeout: 20), "No Time spent line. On screen: \(visibleTexts())")
-        XCTAssertTrue(line.label.contains("2 h 10 min of 5 h this week"), "The line says: \(line.label)")
+        XCTAssertTrue(spokenText(of: line).contains("2 h 10 min of 5 h this week"), "The line says: \(spokenText(of: line))")
         XCTAssertTrue(element("page.weeklyGoal").exists, "No weekly goal chip. On screen: \(visibleTexts())")
         let clock = element("page.clock")
         XCTAssertTrue(clock.exists, "No Start the clock button. On screen: \(visibleTexts())")
