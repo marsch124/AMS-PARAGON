@@ -250,6 +250,9 @@ struct VoiceLivePageView: View {
     /// The card's own dark, so the page reads the same by day and by night.
     static let page = Color(red: 0.11, green: 0.12, blue: 0.14)
     static let quiet = Color.white.opacity(0.65)
+    /// Build 408 (his note): pink means "skipped" on this page — the Skip pill and the word
+    /// "Skipped". A clear magenta pink, kept apart from Ask's rose and the alarm red/coral.
+    static let pink = Color(red: 0.933, green: 0.420, blue: 0.788)
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -609,7 +612,8 @@ struct VoiceLivePageView: View {
 
     static func mark(_ kind: VoiceItem.Kind) -> String {
         switch kind {
-        case .action: return "checkmark.circle"
+        // Build 408 (his note): an action is an open check box, what it becomes in the Inbox.
+        case .action: return "square"
         case .meeting: return "calendar"
         case .note: return "doc.text"
         }
@@ -623,8 +627,8 @@ struct VoiceLivePageView: View {
             // Build 381 (his idea): a skipped card folds to one line; Undo brings it back.
             HStack(spacing: 8) {
                 Text("Skipped")
-                    .font(Txt.label)
-                    .foregroundStyle(Self.quiet)
+                    .font(Txt.label.weight(.semibold))
+                    .foregroundStyle(Self.pink)
                 Text(item.text)
                     .font(Txt.label)
                     .foregroundStyle(Self.quiet)
@@ -646,9 +650,13 @@ struct VoiceLivePageView: View {
             // Build 381: a made card is one line, and a press opens what was made.
             Button { open(item) } label: {
                 HStack(spacing: 8) {
-                    MarkLabel("Created", "checkmark")
-                        .font(Txt.label)
+                    // Build 408 (his note): the icon of what was made — a check box for an action,
+                    // a calendar for a meeting, a page for a note — in the kind's colour, instead
+                    // of the same tick in three colours. VoiceOver still hears "Created".
+                    MarkImage(Self.mark(item.kind), size: 18)
                         .foregroundStyle(tint)
+                        .accessibilityLabel("Created \(item.kind.title.lowercased())")
+                        .accessibilityIdentifier("voiceLive.item.\(item.id).createdMark")
                     Text(item.text)
                         .font(Txt.value)
                         .foregroundStyle(Color.white)
@@ -739,24 +747,32 @@ struct VoiceLivePageView: View {
     /// Build 405: Skip + the orange Create button, both kept whole on one line.
     @ViewBuilder
     private func cardActions(_ item: VoiceItem, tint: Color) -> some View {
-        Button("Skip") { setSkipped(true, item) }
-            .font(Txt.label)
-            .lineLimit(1)
-            .fixedSize()
-            .buttonStyle(.plain)
-            .foregroundStyle(Self.quiet)
-            .padding(.horizontal, 4)
-            .accessibilityIdentifier("voiceLive.item.\(item.id).skip")
+        // Build 408 (his note): Skip is a small pink pill, so it reads as a button.
+        Button { setSkipped(true, item) } label: {
+            Text("Skip")
+                .font(Txt.label)
+                .lineLimit(1)
+                .fixedSize()
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .overlay(Capsule().stroke(Self.pink, lineWidth: 1))
+                .foregroundStyle(Self.pink)
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("voiceLive.item.\(item.id).skip")
         Button {
             create(item)
         } label: {
-            MarkLabel("Create", "plus")
-                .font(Txt.label.weight(.semibold))
+            // Build 408 (his pick 2 of 3): the button says what it makes, with that thing's icon,
+            // bigger and in full colour — "Create action", "Create meeting", "Create note".
+            MarkLabel(VoiceItems.createWords(item.kind), Self.mark(item.kind))
+                .font(Txt.value.weight(.semibold))
                 .lineLimit(1)
                 .fixedSize()
-                .padding(.horizontal, 9)
-                .padding(.vertical, 5)
-                .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(tint))
+                .padding(.horizontal, 14)
+                .padding(.vertical, 7)
+                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(tint))
                 .foregroundStyle(Self.page)
         }
         .buttonStyle(.plain)

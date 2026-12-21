@@ -109,6 +109,19 @@ public enum TrainingToday {
         return Line(words: parts.joined(separator: ", "), link: link)
     }
 
+    /// Build 408 (his note: "the iPad does not show Training in Today"): the note can be there
+    /// twice — this device's own copy and the copy iCloud Keychain brings from his other devices.
+    /// The newest written copy that makes a line wins; one that is stale or from another day
+    /// never hides a good one.
+    public static func line(fromCopies copies: [Data], today: String, now: Date) -> Line? {
+        let usable = copies.compactMap { data -> (Date, Line)? in
+            guard let note = Note(data: data), let written = note.writtenDate,
+                  let line = line(from: data, today: today, now: now) else { return nil }
+            return (written, line)
+        }
+        return usable.max(by: { $0.0 < $1.0 })?.1
+    }
+
     /// For VoiceOver: the label in front of the words, as the view draws it.
     public static func spoken(_ line: Line) -> String { "Training: " + line.words }
 

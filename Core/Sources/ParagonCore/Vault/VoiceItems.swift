@@ -148,6 +148,11 @@ public enum VoiceItems {
         return left == 0 ? nil : "Create all \(left)"
     }
 
+    /// Build 408 (his pick): a card's Create button says what it makes.
+    public static func createWords(_ kind: VoiceItem.Kind) -> String {
+        "Create " + kind.title.lowercased()
+    }
+
     /// Build 381 (his video: "Pick out the garbage and remind me to make the laundry" was ONE
     /// action): one task that names two things to do becomes two. Only at the plain joins people
     /// use for that; "Call Anna and Peter" stays one.

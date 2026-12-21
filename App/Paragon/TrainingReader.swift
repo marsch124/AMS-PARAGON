@@ -6,29 +6,35 @@ import ParagonCore
 // READS the small note AMS Triathlon Training keeps in the keychain; it never writes or deletes it.
 
 protocol TrainingSource: Sendable {
-    func read() -> Data?
+    /// Every copy of the note this device can see (build 408: its own and an iCloud Keychain one).
+    func read() -> [Data]
 }
 
 /// The real thing: one generic-password item in the group Triathlon Training writes to. Read only.
 struct KeychainTraining: TrainingSource {
-    func read() -> Data? {
+    /// Build 408: the device-only copy AND a synchronizable one (iCloud Keychain), so the iPad
+    /// shows the line when Triathlon wrote it on the iPhone. Still read only.
+    func read() -> [Data] {
         let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
                                     kSecAttrService as String: TrainingToday.service,
                                     kSecAttrAccount as String: TrainingToday.account,
                                     kSecAttrAccessGroup as String: TrainingToday.group,
+                                    kSecAttrSynchronizable as String: kSecAttrSynchronizableAny,
                                     kSecUseDataProtectionKeychain as String: true,
                                     kSecReturnData as String: true,
-                                    kSecMatchLimit as String: kSecMatchLimitOne]
+                                    kSecMatchLimit as String: kSecMatchLimitAll]
         var out: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &out) == errSecSuccess else { return nil }
-        return out as? Data
+        guard SecItemCopyMatching(query as CFDictionary, &out) == errSecSuccess else { return [] }
+        if let many = out as? [Data] { return many }
+        if let one = out as? Data { return [one] }
+        return []
     }
 }
 
 /// Tests, the sample and pictures: fixed bytes, nothing from the keychain.
 struct MemoryTraining: TrainingSource {
     var data: Data? = nil
-    func read() -> Data? { data }
+    func read() -> [Data] { data.map { [$0] } ?? [] }
 }
 
 enum TrainingReader {

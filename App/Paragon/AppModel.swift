@@ -4603,7 +4603,7 @@ final class AppModel: ObservableObject {
     func refreshTraining() {
         let source = trainingSource
         Task.detached(priority: .utility) { [weak self] in
-            let line = TrainingToday.line(from: source.read(), today: DateOnly.today().description, now: Date())
+            let line = TrainingToday.line(fromCopies: source.read(), today: DateOnly.today().description, now: Date())
             await self?.publishTraining(line)
         }
     }
