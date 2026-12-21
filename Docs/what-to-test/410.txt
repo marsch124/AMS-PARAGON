@@ -1,0 +1,10 @@
+Build 410 (21 Dec 2026) — your time against last week, a clock that asks first, a calmer project page
+1. Weekly review › step 8 › Where my time went: each area has an arrow (up = more, down = less, = same) and "last week 2 h" under its hours.
+2. Start a clock while another runs: a question asks first — Switch the clock / Keep it running.
+3. A project page: the chips you haven't set wait behind "More…"; press it to see them, "Fewer" folds them.
+4. Tap the Time spent line ("… Change…" / "Set a goal…") to set hours a week; the separate goal chip is gone.
+5. Task menu, swipe, Plan, One thing and Siri all say "Start the clock".
+6. Rename a project while its clock runs: the clock bar shows the new name.
+
+Build 409 — Where my time went (step 8), Start the clock on a project page, weekly time goal.
+Build 408 — Time spent on project/area/goal pages, recording page cards, Training line on the iPad.
