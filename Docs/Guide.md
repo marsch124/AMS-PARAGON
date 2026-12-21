@@ -98,8 +98,7 @@ Each part is one picture of the real screen and a few short lines. A number on a
 - Start it with **Focus on this**, the first line of a task's menu, or with Siri.
 - On the Mac the time also shows in the menu bar.
 - The time also counts on the page of the task's project, area or goal: **Time spent**, this week and in all.
-- **Start the clock** on a project's or an area's page times the whole project, not one task.
-- **Set a weekly time goal** on that page: the time line then says "2 h of 5 h this week", with a bar.
+- On a project's or an area's page: **Start the clock** for the whole project, and **Set a weekly time goal** ("2 h of 5 h this week").
 
 ## 10. Close the day
 

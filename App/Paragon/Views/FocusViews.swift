@@ -386,7 +386,7 @@ struct WeeklyGoalChip: View {
                         model.setWeeklyGoal(note, minutes: minutes)
                     } label: {
                         if minutes == goal {
-                            Label(TimeSpent.words(minutes: minutes), systemImage: "checkmark")
+                            MarkLabel(TimeSpent.words(minutes: minutes), "checkmark")
                         } else {
                             Text(TimeSpent.words(minutes: minutes))
                         }
