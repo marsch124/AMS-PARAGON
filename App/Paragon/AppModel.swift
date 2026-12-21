@@ -4601,7 +4601,11 @@ final class AppModel: ObservableObject {
     /// test was exactly that: "Start a timer, close the app, open it again."
     @Published private(set) var focus: FocusSession? {
         didSet {
-            if focus == nil { stopQuestionWaiting = false }
+            if focus == nil {
+                stopQuestionWaiting = false
+                // Review of 410: nothing runs any more, so there is nothing to ask about.
+                if clockWaiting != nil { clockWaiting = nil }
+            }
             saveFocus()
             focusChanged()
         }
@@ -4903,8 +4907,24 @@ final class AppModel: ObservableObject {
     @Published private(set) var clockWaiting: FocusSession?
 
     /// "Stop it and start …": the running clock's time is written, as before, then the new one starts.
+    /// Review of 410: the new clock starts at the answer, not at the press, so the minutes the
+    /// question was open are not counted twice; and a task ticked or removed meanwhile is not started.
     func replaceRunningClock() {
-        guard let waiting = clockWaiting else { return }
+        guard var waiting = clockWaiting else { return }
+        clockWaiting = nil
+        if waiting.wholeNote == true {
+            guard let path = waiting.notePath, let note = index.note(nowAt: path), canFocus(onNote: note) else {
+                flash("\(waiting.title) can no longer get a clock, so nothing was changed.")
+                return
+            }
+        } else if waiting.hasTask, let path = waiting.notePath {
+            guard let note = note(at: path) ?? index.note(nowAt: path), waiting.task(in: note.tasks) != nil else {
+                flash("\(waiting.title) is no longer open, so nothing was changed.")
+                return
+            }
+        }
+        waiting.runs = []
+        waiting.runningSince = Date()
         beginFocus(asking: false, waiting)
     }
 

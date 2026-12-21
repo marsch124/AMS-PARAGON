@@ -85,11 +85,12 @@ struct WeekLookStep: View {
         WeekLineBox(week: shownWeek, line: look.line)
             .padding(.vertical, 4)
 
+        let went = model.whereTimeWent(for: shownWeek)
         VStack(alignment: .leading, spacing: 8) {
-            timerLine(look)
+            timerLine(look, went: went)
             // Build 409: the week's clock time per area, and each weekly time goal.
             // Build 410 (H3): worked out once with the time count, not here on every redraw.
-            WhereTimeWentBox(went: model.whereTimeWent(for: shownWeek),
+            WhereTimeWentBox(went: went,
                              weekWords: weekWords, showsGoals: shownWeek == thisWeek,
                              stillCounting: model.timeSpentStillCounting || !model.timeSpentRead)
             ForEach(look.endedProjects) { project in
@@ -201,10 +202,15 @@ struct WeekLookStep: View {
         }
     }
 
-    private func timerLine(_ look: WeekLook) -> some View {
-        MarkLabel(look.workedText ?? "The focus timer was not used \(weekWords).", "timer", text: .body)
+    /// Review of 410: once the time count has landed, the line says the same total the rows of
+    /// Where my time went add up to (one count); before that, the week's own figure.
+    private func timerLine(_ look: WeekLook, went: WhereTimeWent) -> some View {
+        let words = model.timeSpentRead
+            ? (went.total > 0 ? "\(TaskTime.total(went.total)) on the focus timer" : nil)
+            : look.workedText
+        return MarkLabel(words ?? "The focus timer was not used \(weekWords).", "timer", text: .body)
             .font(Txt.value)
-            .foregroundStyle(look.workedText == nil ? Color.secondary : Color.primary)
+            .foregroundStyle(words == nil ? Color.secondary : Color.primary)
     }
 
     // MARK: Worked out, never in the body (build 58)

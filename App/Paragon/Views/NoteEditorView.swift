@@ -1739,7 +1739,7 @@ struct NoteHeader: View {
         if note.area == nil { count += 1 }
         if note.goal == nil { count += 1 }
         if note.dueDate == nil { count += 1 }
-        if !TimeSpentFact.shows(note, in: model) { count += 1 }
+        if TimeSpentFact.takesGoal(note), model.timeSpentRead, !TimeSpentFact.shows(note, in: model) { count += 1 }
         if note.tags.isEmpty { count += 1 }
         if note.people.isEmpty { count += 1 }
         if note.isSyncEnabled && !note.isShared { count += 1 }
@@ -1975,7 +1975,8 @@ struct NoteHeader: View {
                 // Build 409: the clock for the whole note, and hours a week to aim for.
                 NoteClockButton(model: model, note: note)
                 // Build 410 (S3): once there is a Time spent line, the line sets the goal.
-                if !TimeSpentFact.shows(note, in: model), shows(set: false) {
+                // Review of 410: not before the first count, so the chip never appears and then goes.
+                if model.timeSpentRead, !TimeSpentFact.shows(note, in: model), shows(set: false) {
                     WeeklyGoalChip(model: model, note: note)
                 }
             }

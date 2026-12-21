@@ -328,6 +328,27 @@ struct TimeSpentFact: View {
         let goal = Self.takesGoal(note) ? WeeklyTimeGoal.minutes(of: note) : nil
         if total != nil || goal != nil {
             if Self.takesGoal(note) {
+                #if os(macOS)
+                // Review of 410: a Mac menu flattens a custom label (the bar and the second line
+                // would go), so on the Mac the line stays as drawn and its last word is the menu.
+                HStack(alignment: .top, spacing: 6) {
+                    line(total: total, goal: goal, hint: nil)
+                    Menu {
+                        WeeklyGoalChoices(model: model, note: note, goal: goal)
+                    } label: {
+                        Text(goal == nil ? "Set a goal\u{2026}" : "Change\u{2026}")
+                            .font(Txt.label.weight(.semibold))
+                            .foregroundStyle(note.declaredKind.tint.ink)
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .accessibilityIdentifier("page.timeSpent.goal")
+                }
+                .help("The clock\u{2019}s time on this note and on everything under it. Set a goal\u{2026} chooses how many hours a week you mean to give it.")
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("page.timeSpent")
+                #else
                 Menu {
                     WeeklyGoalChoices(model: model, note: note, goal: goal)
                 } label: {
@@ -338,6 +359,7 @@ struct TimeSpentFact: View {
                 .fixedSize()
                 .help("The clock\u{2019}s time on this note and on everything under it. Tap to set how many hours a week you mean to give it.")
                 .accessibilityIdentifier("page.timeSpent")
+                #endif
             } else {
                 line(total: total, goal: goal, hint: nil)
                     .help("The clock\u{2019}s time on this note and on everything under it, from the Worked lines in your daily notes")

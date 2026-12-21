@@ -31,6 +31,7 @@ final class Build410Tests: XCTestCase {
         // Desk's hour goes to ONE top area, so the rows add up to the week's whole.
         XCTAssertEqual(went.areas.map(\.minutes).reduce(0, +) + went.outside, 75)
         XCTAssertEqual(went.outside, 15)
+        XCTAssertEqual(went.total, 75, "the timer line's figure is the same count")
         XCTAssertEqual(went.outsideLastWeek, 30)
         // Work had no time this week but 2 h last week: it stays, with its arrow pointing down.
         let work = went.areas.first { $0.title == "Work" }

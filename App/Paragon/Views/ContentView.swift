@@ -134,7 +134,9 @@ struct ContentView: View {
         }
         // Build 410 (H1): a new clock never replaces a running one without a yes.
         .questionCard(isPresented: Binding(get: { model.clockWaiting != nil }, set: { if !$0 { model.keepRunningClock() } }),
-                      title: "The clock is running on \u{201C}\(model.focus?.title ?? "")\u{201D}",
+                      title: model.focus?.isPaused == true
+                          ? "The clock on \u{201C}\(model.focus?.title ?? "")\u{201D} is paused"
+                          : "The clock is running on \u{201C}\(model.focus?.title ?? "")\u{201D}",
                       message: Self.switchClockWords(running: model.focus, next: model.clockWaiting),
                       mainTitle: "Switch the clock", tint: Theme.planBlockTint,
                       secondTitle: "Keep it running",

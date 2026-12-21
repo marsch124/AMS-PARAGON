@@ -182,6 +182,7 @@ public struct TimeSpent: Equatable, Sendable {
             if let found = known[key] { return found }
             var paths: [String] = []
             var topArea: String?
+            var firstArea: String?
             if let start = place(for: name) {
                 var seen: Set<String> = [start.relativePath]
                 var waiting = [start]
@@ -189,6 +190,7 @@ public struct TimeSpent: Equatable, Sendable {
                     let note = waiting.removeFirst()
                     paths.append(note.relativePath)
                     let above = PathRule.above(note, in: index)
+                    if firstArea == nil, note.declaredKind == .area { firstArea = note.relativePath }
                     if topArea == nil, note.declaredKind == .area, !above.contains(where: { $0.declaredKind == .area }) {
                         topArea = note.relativePath
                     }
@@ -197,8 +199,11 @@ public struct TimeSpent: Equatable, Sendable {
                     }
                 }
             }
-            known[key] = (paths, topArea)
-            return (paths, topArea)
+            // Review of 410: areas that sit above each other in a loop have no top; the nearest
+            // area then takes the time, rather than "Not in an area".
+            let area = topArea ?? firstArea
+            known[key] = (paths, area)
+            return (paths, area)
         }
     }
 }

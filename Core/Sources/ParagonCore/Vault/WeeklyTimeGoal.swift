@@ -93,6 +93,9 @@ public struct WhereTimeWent: Equatable, Sendable {
     public var outsideLastWeek: Int
     /// Every open project and area with a weekly time goal, the furthest behind first.
     public var goals: [Row]
+    /// Review of 410: everything the clock wrote that week — the rows and "Not in an area" add
+    /// up to it, and step 8's timer line says it, so the two never differ.
+    public var total: Int
 
     public var isEmpty: Bool { areas.isEmpty && outside == 0 && outsideLastWeek == 0 && goals.isEmpty }
     /// Build 410: the clock wrote something this week (an area row may stand only for last week).
@@ -104,12 +107,15 @@ public struct WhereTimeWent: Equatable, Sendable {
         let then = spent.areaMinutes(before)
         var areas: [Row] = []
         for path in Set(now.keys).union(then.keys) {
-            guard let note = index.note(path: path) else { continue }
             let minutes = now[path] ?? 0
             let last = then[path] ?? 0
             guard minutes > 0 || last > 0 else { continue }
-            areas.append(Row(path: path, title: note.displayTitle, kind: .area, minutes: minutes,
-                             goal: WeeklyTimeGoal.minutes(of: note), lastWeek: last))
+            // Review of 410: an area renamed or moved since the count is found at its new place;
+            // one that is gone keeps its row under its old name, so the rows still add up.
+            let note = index.note(path: path) ?? index.note(nowAt: path)
+            let title = note?.displayTitle ?? ((path as NSString).lastPathComponent as NSString).deletingPathExtension
+            areas.append(Row(path: note?.relativePath ?? path, title: title, kind: .area, minutes: minutes,
+                             goal: note.flatMap { WeeklyTimeGoal.minutes(of: $0) }, lastWeek: last))
         }
         self.areas = areas.sorted {
             if $0.minutes != $1.minutes { return $0.minutes > $1.minutes }
@@ -118,7 +124,8 @@ public struct WhereTimeWent: Equatable, Sendable {
         }
         // One count: whatever of the week went into no area. Never below zero, since each
         // stretch is in the week's whole and in one area at most.
-        self.outside = max(0, spent.weekMinutes(week) - now.values.reduce(0, +))
+        self.total = spent.weekMinutes(week)
+        self.outside = max(0, total - now.values.reduce(0, +))
         self.outsideLastWeek = max(0, spent.weekMinutes(before) - then.values.reduce(0, +))
 
         var goals: [Row] = []
@@ -126,8 +133,11 @@ public struct WhereTimeWent: Equatable, Sendable {
             let kind = note.declaredKind
             guard kind == .area || kind == .project, let goal = WeeklyTimeGoal.minutes(of: note),
                   !note.isArchived, !note.isEnded else { continue }
+            // Review of 410: a top area's goal row shows the same figure as its row above it.
+            let minutes = kind == .area ? (now[note.relativePath] ?? spent.minutes(for: note.relativePath, week: week))
+                                        : spent.minutes(for: note.relativePath, week: week)
             goals.append(Row(path: note.relativePath, title: note.displayTitle, kind: kind,
-                             minutes: spent.minutes(for: note.relativePath, week: week), goal: goal))
+                             minutes: minutes, goal: goal))
         }
         self.goals = goals.sorted {
             let a = WeeklyTimeGoal.share(spent: $0.minutes, goal: $0.goal ?? 1)

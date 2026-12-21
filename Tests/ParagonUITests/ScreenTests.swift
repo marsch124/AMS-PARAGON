@@ -3356,7 +3356,7 @@ final class ScreenTests: XCTestCase {
         XCTAssertTrue(spokenText(of: line).contains("2 h 10 min of 5 h this week"), "The line says: \(spokenText(of: line))")
         // Build 410 (S3): the line itself sets the goal, so there is no separate chip; (S2) the
         // chips not set yet wait behind More….
-        XCTAssertTrue(spokenText(of: line).contains("Change"), "The line does not say it can be tapped: \(spokenText(of: line))")
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Change")).firstMatch.exists, "The line does not say it can be tapped. On screen: \(visibleTexts())")
         XCTAssertFalse(element("page.weeklyGoal").exists, "The weekly goal chip is still there. On screen: \(visibleTexts())")
         XCTAssertTrue(element("page.more").exists, "No More… on the project page. On screen: \(visibleTexts())")
         let clock = element("page.clock")
