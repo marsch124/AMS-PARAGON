@@ -1,0 +1,11 @@
+Build 412 (24 Dec 2026) — the Devices line updates by itself
+1. Mac: keep Settings › Safety check open. It is orange until every device runs 412.
+2. Update the iPhone and the iPad to 412 and open PARAGON once on each.
+3. The Devices line on the Mac turns green by itself, without closing Settings.
+
+Build 411 — every device says which build it really runs:
+1. Open PARAGON once on the iPad and leave it open for a minute.
+2. On the Mac, a few minutes later: Settings › Safety check › Devices should turn green ("iPad mini: PARAGON 411").
+3. A project linked to a Steward event with no plan reads "Spent … kr" (no "Planned 0 kr").
+
+Build 410 — your time against last week, a clock that asks first, a calmer project page.

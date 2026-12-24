@@ -379,7 +379,7 @@ extension AppModel {
         // until the file says this build. Before, one try with no wait: an iPad back after ten
         // days never renewed its line, and the Mac said "iPad mini runs PARAGON 405".
         noteDeviceTask?.cancel()
-        noteDeviceTask = Task {
+        noteDeviceTask = Task { [weak self] in
             for attempt in 0..<10 {
                 if attempt > 0 { try? await Task.sleep(nanoseconds: 60_000_000_000) }
                 if Task.isCancelled { return }
@@ -389,7 +389,11 @@ extension AppModel {
                     own.noteDevice(this, waitingUpTo: 20)
                     return own.deviceIsNoted(this)
                 }
-                if noted { return }
+                if noted {
+                    // Build 412: the devices folder is there now (a new device), so watch it.
+                    if !Task.isCancelled { self?.watchDevicesIfNotYet() }
+                    return
+                }
             }
         }
     }

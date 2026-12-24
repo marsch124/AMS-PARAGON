@@ -59,3 +59,54 @@ final class CloudWatcher {
     }
 
 }
+
+/// Build 412: tells, a second after the last change, that a file came, went or was replaced in
+/// one folder — the small folder where each device writes its build (`.ams-para/devices`). The
+/// Devices line in Settings › Safety check then reads again by itself; before, it waited for
+/// the page to be opened again or for up to five minutes. Only watches: nothing is written.
+/// `onChange(true)`: the folder itself was removed or renamed, so the caller watches anew.
+@MainActor
+final class FolderWatcher {
+    var onChange: ((Bool) -> Void)?
+    private var source: DispatchSourceFileSystemObject?
+    private var pending: Task<Void, Never>?
+    private var gone = false
+    var isWatching: Bool { source != nil }
+
+    func watch(_ folder: URL) {
+        stop()
+        let descriptor = open(folder.path, O_EVTONLY)
+        guard descriptor >= 0 else { return }
+        let source = DispatchSource.makeFileSystemObjectSource(
+            fileDescriptor: descriptor, eventMask: [.write, .rename, .delete, .extend, .attrib, .link], queue: .main)
+        source.setEventHandler { [weak self, weak source] in
+            let flags = source?.data ?? []
+            MainActor.assumeIsolated {
+                if !flags.isDisjoint(with: [.delete, .rename]) { self?.gone = true }
+                self?.changed()
+            }
+        }
+        source.setCancelHandler { close(descriptor) }
+        source.resume()
+        self.source = source
+    }
+
+    func stop() {
+        source?.cancel()
+        source = nil
+        pending?.cancel()
+        pending = nil
+        gone = false
+    }
+
+    private func changed() {
+        pending?.cancel()
+        pending = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            guard !Task.isCancelled, let self else { return }
+            let gone = self.gone
+            self.gone = false
+            self.onChange?(gone)
+        }
+    }
+}

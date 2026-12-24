@@ -123,6 +123,31 @@ public extension Vault {
         return known.build == device.build && known.name == device.name && known.kind == device.kind
     }
 
+    /// Build 412: the devices folder in a few words — each file's name, size and date — so the
+    /// app can tell cheaply (no file is opened) whether a device's line came or changed.
+    func devicesSignature() -> String {
+        let keys: [URLResourceKey] = [.contentModificationDateKey, .fileSizeKey]
+        let files = (try? FileManager.default.contentsOfDirectory(at: devicesURL, includingPropertiesForKeys: keys)) ?? []
+        return files.map { url -> String in
+            let values = try? url.resourceValues(forKeys: Set(keys))
+            let date = values?.contentModificationDate?.timeIntervalSince1970 ?? 0
+            // Review of 412: "here or still in iCloud" is part of it, so a line whose words arrive
+            // after its name counts as a change.
+            return "\(url.lastPathComponent) \(values?.fileSize ?? -1) \(date) \(Vault.isStillComing(url) ? "away" : "here")"
+        }.sorted().joined(separator: "\n")
+    }
+
+    /// Review of 412: true while a device's line is known but its words are not on this device yet.
+    func devicesStillComing() -> Bool {
+        let files = (try? FileManager.default.contentsOfDirectory(at: devicesURL, includingPropertiesForKeys: nil)) ?? []
+        return files.contains { Vault.isStillComing($0) }
+    }
+
+    internal static func isStillComing(_ url: URL) -> Bool {
+        CloudFiles.realName(ofPlaceholder: url.lastPathComponent) != nil
+            || CloudFiles.presence(of: url) == .away || CloudFiles.isDataless(url)
+    }
+
     /// The devices that have noted themselves. A file still in iCloud is left out (and asked for).
     func devices() -> [VaultDevice] {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: devicesURL.path)) ?? []

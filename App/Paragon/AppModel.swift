@@ -168,7 +168,7 @@ enum AppSheet: String, Identifiable {
 
 /// Bumped on every push so the running build can be told apart from an older one.
 enum BuildStamp {
-    static let number = 411
+    static let number = 412
 }
 
 @MainActor
@@ -647,6 +647,10 @@ final class AppModel: ObservableObject {
     /// Tells the app when iCloud has brought a file down, so notes appear as they arrive
     /// instead of being found by the next poll.
     private let cloudWatcher = CloudWatcher()
+    /// Build 412: the folder where each device writes its build; a change reads the Safety lines again.
+    private let devicesWatcher = FolderWatcher()
+    /// Build 412: what the devices folder looked like at the last Safety look (`Vault.devicesSignature`).
+    private var devicesSeen = ""
 
     /// A short in-memory log of what the app did, for Help \u{203A} Copy Diagnostics.
     /// Not published: the publish watcher below appends to it.
@@ -670,6 +674,7 @@ final class AppModel: ObservableObject {
         loadCaughtToday()
         // Before the vault is opened: opening it is what starts the watch.
         cloudWatcher.onChange = { [weak self] in self?.cloudFilesChanged() }
+        devicesWatcher.onChange = { [weak self] gone in self?.devicesMayHaveChanged(folderGone: gone) }
         #if os(macOS)
         // Round 8 (build 315): the key that opens quick capture from any app, when he chose one.
         // After launch has finished, so the app's event target exists.
@@ -1477,6 +1482,7 @@ final class AppModel: ObservableObject {
         // 12 hours") must still be drawn.
         undoOffer = nil
         cloudWatcher.watch(opened.rootURL)
+        watchDevices()
         reload()
         // Build 340: lines waiting in the outbox (Share, Shortcuts, AMS Seedboard) are filed as
         // soon as there is a vault. Before, the only looks came when the window appeared and on
@@ -1507,6 +1513,11 @@ final class AppModel: ObservableObject {
         defaults.removeObject(forKey: bookmarkKey)
         defaults.removeObject(forKey: ownFolderKey)
         cloudWatcher.stop()
+        devicesWatcher.stop()
+        safetyAgainTask?.cancel()
+        safetyAgainLeft = 24
+        safetyDevices = []
+        safetyDevicesRoot = nil
         vault = nil
         notes = []
         // After `notes = []`, whose change has started a write of its own: with no vault open
@@ -1864,6 +1875,7 @@ final class AppModel: ObservableObject {
             try vault.bootstrap()
             self.vault = vault
             cloudWatcher.watch(vault.rootURL)
+            watchDevices()
             reload()
             afterUpdate { [weak self] in self?.drainOutbox() }  // build 340, see `openVault`
             scheduleAutoSync()
@@ -2007,7 +2019,9 @@ final class AppModel: ObservableObject {
             notesWaitingForCloud = vault.notesWaitingForCloud
             notesBeingUpdated = vault.notesBeingUpdated
             // Build 326: the Safety lines are looked at again at most every five minutes.
-            if Date().timeIntervalSince(lastSafetyLook) > 300 { refreshSafety() }
+            // Build 412: at once when another device's build line has arrived or changed.
+            watchDevicesIfNotYet()
+            if Date().timeIntervalSince(lastSafetyLook) > 300 || vault.devicesSignature() != devicesSeen { refreshSafety() }
             lookForParkedVersions(in: vault.notesReadAfresh)
             if waitingBefore.contains(where: { !notesWaitingForCloud.contains($0) }) {
                 // `afterUpdate`: a reload can run inside a view update. `drainOutbox` returns at
@@ -5735,6 +5749,27 @@ final class AppModel: ObservableObject {
 
     // MARK: Safety (build 326)
 
+    /// Build 412: watches the devices folder of the open notes folder.
+    /// Review of 412: the folder is **not made here** — on a new device iCloud may not have
+    /// listed it yet, and a second "devices" folder would be a conflict copy. A missing folder
+    /// is watched from the moment this device's own line is written (`noteThisDevice`).
+    func watchDevices() {
+        guard let vault, FileManager.default.fileExists(atPath: vault.devicesURL.path) else { return devicesWatcher.stop() }
+        devicesWatcher.watch(vault.devicesURL)
+    }
+    func watchDevicesIfNotYet() {
+        if !devicesWatcher.isWatching { watchDevices() }
+    }
+
+    /// A file in the devices folder changed: read the Safety lines again, unless nothing in it
+    /// is different from the last look (this device's own daily line, an iCloud touch).
+    private func devicesMayHaveChanged(folderGone: Bool) {
+        // Review of 412: the folder itself was replaced or renamed — watch the one there now.
+        if folderGone { watchDevices() }
+        guard let vault, vault.devicesSignature() != devicesSeen else { return }
+        refreshSafety()
+    }
+
     /// Looks again at what Settings › Safety shows. **Only looks**: nothing is written. The
     /// small device files and the list of copies are read off the main thread; the rest is
     /// already known here. The rule is Core's `SafetyCheck`.
@@ -5744,6 +5779,7 @@ final class AppModel: ObservableObject {
             return
         }
         lastSafetyLook = Date()
+        devicesSeen = vault.devicesSignature()
         let root: URL = vault.rootURL
         let config: VaultConfig = vault.config
         let id = deviceID
@@ -5754,15 +5790,46 @@ final class AppModel: ObservableObject {
         let paths = notes.map(\.relativePath)
         let lastSync = lastReport.map { $0.finishedAt ?? $0.startedAt }
         let conflicts = lastReport?.conflicts.count ?? 0
+        // Review of 412: only the newest look may land (two can overlap and finish out of order).
+        safetyLookNumber &+= 1
+        let number = safetyLookNumber
+        safetyAgainTask?.cancel()
         Task { [weak self] in
             let found: SafetyLook = await AppModel.away {
                 guard let own = try? Vault(rootURL: root, config: config) else { return SafetyLook(devices: [], inside: nil, looks: [:]) }
-                return SafetyLook(devices: own.devices(), inside: own.backups().map(\.date).max(),
-                                  looks: AppModel.readCopyLooks(root: root, paths: paths))
+                // `devices()` first: it asks iCloud for a line that is not here yet.
+                let devices = own.devices()
+                return SafetyLook(devices: devices, inside: own.backups().map(\.date).max(),
+                                  looks: AppModel.readCopyLooks(root: root, paths: paths),
+                                  stillComing: own.devicesStillComing())
             }
-            guard let self, self.vault?.rootURL == root else { return }
+            guard let self, self.vault?.rootURL == root, number == self.safetyLookNumber else { return }
+            // Review of 412: a device's line is on its way from iCloud. Its download changes
+            // nothing the folder reports, so look again in 5 seconds (24 times at most). Meanwhile
+            // a device known at the last look stays in the list as it was — it must not vanish,
+            // or read as "older", for the seconds its line takes to arrive. Every other row
+            // (copies, conflict copies, Reminders sync) is worked out fresh as always.
+            var devices = found.devices
+            if found.stillComing {
+                if self.safetyDevicesRoot == root {
+                    let here = Set(devices.map(\.deviceID))
+                    devices += self.safetyDevices.filter { !here.contains($0.deviceID) }
+                }
+                if self.safetyAgainLeft > 0 {
+                    self.safetyAgainTask = Task { [weak self] in
+                        try? await Task.sleep(nanoseconds: 5_000_000_000)
+                        guard !Task.isCancelled, let self else { return }
+                        self.safetyAgainLeft -= 1
+                        self.refreshSafety()
+                    }
+                }
+            } else {
+                self.safetyAgainLeft = 24
+            }
+            self.safetyDevices = devices
+            self.safetyDevicesRoot = root
             let lines = SafetyCheck.lines(SafetyCheck.Facts(
-                devices: found.devices, thisDeviceID: id, thisDeviceName: name, thisBuild: build,
+                devices: devices, thisDeviceID: id, thisDeviceName: name, thisBuild: build,
                 newestInsideCopy: found.inside, newestOutsideCopy: outside, notePaths: paths,
                 lastSync: lastSync, syncConflicts: conflicts, looks: found.looks))
             if self.safetyLines != lines { self.safetyLines = lines }
@@ -5774,7 +5841,14 @@ final class AppModel: ObservableObject {
         var devices: [VaultDevice]
         var inside: Date?
         var looks: [String: SafetyCheck.NoteLook]
+        var stillComing = false
     }
+    private var safetyLookNumber = 0
+    private var safetyAgainLeft = 24
+    private var safetyAgainTask: Task<Void, Never>?
+    /// The devices of the last landed look, and the notes folder they belong to.
+    private var safetyDevices: [VaultDevice] = []
+    private var safetyDevicesRoot: URL?
 
     /// Build 379: reads each suspected copy and its original, so Safety can say whether the
     /// copy really differs. Only looks; off the main thread.

@@ -1,6 +1,13 @@
 # Version history
 
-The version is shown as 1.0 (411) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (412) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 412 · 24 December 2026
+
+**The Devices line updates by itself.**
+
+### Changed
+- **Settings › Safety check › Devices.** Before: after you updated another device, the line here stayed orange until you closed and opened Settings again, or for up to 5 minutes. Now: about a second after the other device's build arrives through iCloud, the line reads again by itself and turns green — with Settings open or not. The orange **!** at the top of the side bar follows in the same moment.
 
 ## Build 411 · 24 December 2026
 
