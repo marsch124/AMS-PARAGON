@@ -132,8 +132,9 @@ public extension Vault {
             let values = try? url.resourceValues(forKeys: Set(keys))
             let date = values?.contentModificationDate?.timeIntervalSince1970 ?? 0
             // Review of 412: "here or still in iCloud" is part of it, so a line whose words arrive
-            // after its name counts as a change.
-            return "\(url.lastPathComponent) \(values?.fileSize ?? -1) \(date) \(Vault.isStillComing(url) ? "away" : "here")"
+            // after its name counts as a change; "stale" (re-review of 413) = iCloud knows a newer
+            // version than the one here, which the next look then asks for.
+            return "\(url.lastPathComponent) \(values?.fileSize ?? -1) \(date) \(Vault.isStillComing(url) ? "away" : (CloudFiles.presence(of: url) == .stale ? "stale" : "here"))"
         }.sorted().joined(separator: "\n")
     }
 
@@ -154,8 +155,12 @@ public extension Vault {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         return Set(names.map { CloudFiles.realName(ofPlaceholder: $0) ?? $0 }).sorted().compactMap { name in
-            guard name.hasSuffix(".json"),
-                  let data = try? CloudFiles.read(devicesURL.appendingPathComponent(name), waitingUpTo: 0) else { return nil }
+            guard name.hasSuffix(".json") else { return nil }
+            // Review of 413: a line iCloud knows a newer version of is asked for (the old words
+            // are read meanwhile), so the new build arrives without anyone opening the file.
+            let url = devicesURL.appendingPathComponent(name)
+            if CloudFiles.presence(of: url) == .stale { CloudFiles.startDownload(url) }
+            guard let data = try? CloudFiles.read(url, waitingUpTo: 0) else { return nil }
             return try? decoder.decode(VaultDevice.self, from: data)
         }
     }

@@ -1,6 +1,13 @@
 # Version history
 
-The version is shown as 1.0 (412) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (413) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 413 · 24 December 2026
+
+**The Safety warning goes away by itself.**
+
+### Fixed
+- **"Safety: …" at the foot of the side bar stayed after every device was updated.** Before (412): the warning should have gone by itself when the last device reported its new build, but it stayed until you pressed it. PARAGON noticed a new device's line, yet missed the line of a device it already knew when iCloud changed it. Now: while the warning shows, PARAGON looks at the devices' lines every 5 seconds, so the warning — and the Devices line in Settings › Safety check — goes green within about 5 seconds of the new build arriving. When nothing warns, nothing is looked at.
 
 ## Build 412 · 24 December 2026
 

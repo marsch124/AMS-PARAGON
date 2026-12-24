@@ -168,7 +168,7 @@ enum AppSheet: String, Identifiable {
 
 /// Bumped on every push so the running build can be told apart from an older one.
 enum BuildStamp {
-    static let number = 412
+    static let number = 413
 }
 
 @MainActor
@@ -1515,6 +1515,8 @@ final class AppModel: ObservableObject {
         cloudWatcher.stop()
         devicesWatcher.stop()
         safetyAgainTask?.cancel()
+        safetyPollTask?.cancel()
+        safetyPollTask = nil
         safetyAgainLeft = 24
         safetyDevices = []
         safetyDevicesRoot = nil
@@ -5832,7 +5834,43 @@ final class AppModel: ObservableObject {
                 devices: devices, thisDeviceID: id, thisDeviceName: name, thisBuild: build,
                 newestInsideCopy: found.inside, newestOutsideCopy: outside, notePaths: paths,
                 lastSync: lastSync, syncConflicts: conflicts, looks: found.looks))
-            if self.safetyLines != lines { self.safetyLines = lines }
+            if self.safetyLines != lines {
+                self.safetyLines = lines
+                self.log("safety: \(SafetyCheck.summary(lines).lowercased())")
+            }
+            self.watchSafetyWhileItWarns()
+        }
+    }
+
+    /// Build 413: **while Safety warns, the devices folder is looked at every 5 seconds.** His
+    /// try of 412: the "Safety: …" line at the foot of the side bar stayed until he pressed it.
+    /// The folder watch of 412 sees a new or replaced file, but not one iCloud changes in place —
+    /// and that is how a device already known brings its new build. A look is three files' names,
+    /// sizes and dates (`devicesSignature`), no file is opened; it stops when the Devices line no longer warns.
+    private var safetyPollTask: Task<Void, Never>?
+    /// Review of 413: only while the **Devices** line warns — no other line can be cleared by a
+    /// device's file, so a standing warning about copies costs nothing here.
+    private var devicesLineWarns: Bool { safetyLines.contains { $0.kind == .devices && $0.needsALook } }
+    private func watchSafetyWhileItWarns() {
+        guard devicesLineWarns else {
+            safetyPollTask?.cancel()
+            safetyPollTask = nil
+            return
+        }
+        guard safetyPollTask == nil else { return }
+        safetyPollTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 5_000_000_000)
+                guard !Task.isCancelled, let self else { return }
+                guard let vault = self.vault, self.devicesLineWarns else {
+                    self.safetyPollTask = nil
+                    return
+                }
+                if vault.devicesSignature() != self.devicesSeen {
+                    self.log("safety: a device's line changed, looking again")
+                    self.refreshSafety()
+                }
+            }
         }
     }
 
