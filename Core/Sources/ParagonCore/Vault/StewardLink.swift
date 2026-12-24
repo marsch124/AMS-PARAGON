@@ -172,9 +172,11 @@ public enum StewardLink {
         return "Starts in \(n) days"
     }
 
-    /// "Planned 9 800 kr · spent 6 400 kr"
+    /// "Planned 9 800 kr · spent 6 400 kr"; build 411: "Spent 6 400 kr" when nothing is planned
+    /// (Steward's events have no plan since its 1.13, so it sends 0).
     public static func moneyLine(_ e: EventBridge.Event) -> String {
-        "Planned \(EventBridge.kronor(e.planned)) · spent \(EventBridge.kronor(e.spent))"
+        if e.planned == 0 { return "Spent \(EventBridge.kronor(e.spent))" }
+        return "Planned \(EventBridge.kronor(e.planned)) · spent \(EventBridge.kronor(e.spent))"
     }
 
     /// Build 407: opens Steward at a wish in "Thinking about it".

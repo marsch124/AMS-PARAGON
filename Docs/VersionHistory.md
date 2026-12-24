@@ -1,6 +1,17 @@
 # Version history
 
-The version is shown as 1.0 (410) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (411) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 411 · 24 December 2026
+
+**Every device says which build it really runs.**
+
+### Fixed
+- **"iPad mini runs PARAGON 405" although it ran 410.** Before: each device writes one small line into the notes folder — its name and its build — when PARAGON opens. A device that had been away for days (the iPad, 10 days) found its own old line still waiting in iCloud, wrote nothing, and never tried again. So **Settings › Safety check › Devices** on the other devices went on saying it ran the old build and asked you to update it. Now: PARAGON waits up to 20 seconds for that line, and tries again every minute (up to 10 times) until it is written, and again each time you come back to the app. Open PARAGON 411 once on the iPad; a few minutes later the Devices line on the Mac turns green.
+- **A Steward event with no plan.** Before: a project linked to a Finance Steward event read "Planned 0 kr · spent 6 400 kr", because Steward's events have no plan any more. Now: it reads **Spent 6 400 kr**. An event that has a plan reads as before.
+
+### Not changed
+- The iPad closing once right at opening on 24 December is not explained yet: Apple has no report of it, and it opened at the second try. Nothing was changed for it.
 
 ## Build 410 · 21 December 2026
 

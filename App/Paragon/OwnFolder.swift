@@ -368,17 +368,28 @@ extension AppModel {
 
     /// One small file per device in `.ams-para/devices`, so the offer to move can tell whether
     /// every device has opened a PARAGON that understands a moved vault.
-    private func noteThisDevice() {
+    func noteThisDevice() {
         guard let vault else { return }
         let root: URL = vault.rootURL
         let config: VaultConfig = vault.config
         let id = deviceID
         let kind = AppModel.deviceOwnKind
         let build = BuildStamp.number
-        Task {
-            await AppModel.away {
-                guard let own = try? Vault(rootURL: root, config: config) else { return }
-                own.noteDevice(VaultDevice(deviceID: id, name: AppModel.deviceOwnName(kind: kind), build: build, kind: kind, seenAt: Date()))
+        // Build 411: waits for its own file from iCloud, and tries again each minute (ten times)
+        // until the file says this build. Before, one try with no wait: an iPad back after ten
+        // days never renewed its line, and the Mac said "iPad mini runs PARAGON 405".
+        noteDeviceTask?.cancel()
+        noteDeviceTask = Task {
+            for attempt in 0..<10 {
+                if attempt > 0 { try? await Task.sleep(nanoseconds: 60_000_000_000) }
+                if Task.isCancelled { return }
+                let noted: Bool = await AppModel.away {
+                    guard let own = try? Vault(rootURL: root, config: config) else { return false }
+                    let this = VaultDevice(deviceID: id, name: AppModel.deviceOwnName(kind: kind), build: build, kind: kind, seenAt: Date())
+                    own.noteDevice(this, waitingUpTo: 20)
+                    return own.deviceIsNoted(this)
+                }
+                if noted { return }
             }
         }
     }

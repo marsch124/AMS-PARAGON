@@ -180,6 +180,8 @@ final class ScreenTests: XCTestCase {
         let row = element("note.Projects/Plan the Kungsleden trip.md")
         XCTAssertTrue(row.waitForExistence(timeout: 20), "The Projects list does not show the test project.")
         row.press()
+        // Build 410: a chip not set yet waits behind More….
+        if element("page.more").waitForExistence(timeout: 20) { element("page.more").press() }
         let chip = element("note.shared")
         XCTAssertTrue(chip.waitForExistence(timeout: 20), "The project's panel has no Share button.")
         chip.press()
@@ -3657,6 +3659,8 @@ final class ScreenTests: XCTestCase {
         XCTAssertTrue(editor.waitForExistence(timeout: 20),
                       "The note opened without its editor.")
 
+        // Build 410: a chip not set yet waits behind More….
+        if element("page.more").waitForExistence(timeout: 10) { element("page.more").press() }
         XCTAssertTrue(element("note.area").waitForExistence(timeout: 10),
                       "The project has no In area… button at the top. On screen: \(visibleTexts())")
         XCTAssertTrue(becomes(within: 10) { self.wordsOfEvery("note.area").contains("In area") },

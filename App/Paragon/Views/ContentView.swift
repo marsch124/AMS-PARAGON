@@ -296,6 +296,8 @@ struct ContentView: View {
                     // Build 317: tasks ticked on a widget, and the focus timer's Live Activity.
                     model.applyWidgetTicks()
                     model.syncFocusActivity()
+                    // Build 411 (review): the device line is tried again at each return to the app.
+                    model.noteThisDevice()
                     // Round 350: today's steps and workouts, when the switch in Settings is on.
                     model.updateHealthLine()
                     // Build 369: the "Training:" line on Today.

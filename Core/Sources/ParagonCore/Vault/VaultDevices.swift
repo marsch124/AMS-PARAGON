@@ -84,14 +84,18 @@ public extension Vault {
     /// Notes that this device uses the vault. Written when the file is not there, when the
     /// build or the name changed, or once a day; otherwise nothing is written. True when a
     /// file was written.
+    ///
+    /// Build 411: `wait` is how long to wait for this device's own file to come from iCloud. With
+    /// no wait, an iPad that had been away for ten days found its old file "still in iCloud",
+    /// wrote nothing, and the other devices went on saying it ran the old build.
     @discardableResult
-    func noteDevice(_ device: VaultDevice) -> Bool {
+    func noteDevice(_ device: VaultDevice, waitingUpTo wait: TimeInterval = 0) -> Bool {
         let url = devicesURL.appendingPathComponent("\(Vault.sanitizeFileName(device.deviceID)).json")
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         if CloudFiles.exists(url) {
             // Still in iCloud: it is there, and this is not the moment to write over it.
-            guard let data = try? CloudFiles.read(url, waitingUpTo: 0) else { return false }
+            guard let data = try? CloudFiles.read(url, waitingUpTo: wait) else { return false }
             if let known = try? decoder.decode(VaultDevice.self, from: data),
                known.build == device.build, known.name == device.name, known.kind == device.kind,
                device.seenAt.timeIntervalSince(known.seenAt) < 86_400 { return false }
@@ -106,6 +110,17 @@ public extension Vault {
         } catch {
             return false
         }
+    }
+
+    /// Build 411: true when this device's file is here, readable, and says this build and name.
+    /// False after a `noteDevice` that could not read its own file: the caller tries again.
+    func deviceIsNoted(_ device: VaultDevice) -> Bool {
+        let url = devicesURL.appendingPathComponent("\(Vault.sanitizeFileName(device.deviceID)).json")
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        guard let data = try? CloudFiles.read(url, waitingUpTo: 0),
+              let known = try? decoder.decode(VaultDevice.self, from: data) else { return false }
+        return known.build == device.build && known.name == device.name && known.kind == device.kind
     }
 
     /// The devices that have noted themselves. A file still in iCloud is left out (and asked for).

@@ -168,7 +168,7 @@ enum AppSheet: String, Identifiable {
 
 /// Bumped on every push so the running build can be told apart from an older one.
 enum BuildStamp {
-    static let number = 410
+    static let number = 411
 }
 
 @MainActor
@@ -1498,6 +1498,8 @@ final class AppModel: ObservableObject {
         flushPendingEdits()
         guard settleFocusBeforeLeavingVault() else { return }
         autoSyncTask?.cancel()
+        noteDeviceTask?.cancel()
+        noteDeviceTask = nil
         autoSyncTask = nil
         syncWaitsForCloud = false
         securityScopedURL?.stopAccessingSecurityScopedResource()
@@ -1936,6 +1938,8 @@ final class AppModel: ObservableObject {
     var ownFolderCache: URL?
     var ownFolderWatch: Task<Void, Never>?
     var ownFolderLookTask: Task<Void, Never>?
+    /// Build 411: writes this device's build line, trying again while its file is still in iCloud.
+    var noteDeviceTask: Task<Void, Never>?
     var settingsStore: UserDefaults { defaults }
 
     private func storeOwnFolderChoice() {
