@@ -28,7 +28,7 @@ unchanged; those are identifiers, not prose.
 **Two things never to ask him (1 October 2026, his words: "If you don't need that information,
 you are to do the work, and I am not"):** which build he is running — the Crash reports
 workflow, TestFlight and his screenshots all say so, and a question about it is me not having
-looked — and whether he has sent a crash report. Run the workflow, read what is there, and work
+looked — and whether he has sent a crash report. Run `Tools/crash-reports.py`, read what is there, and work
 from that. If a report is not at Apple, say what is known without it and carry on.
 Communicate in short, friendly, concrete steps. He cannot run
 Terminal commands. Since build 56 both apps come from TestFlight.
@@ -3019,6 +3019,8 @@ the same.
 - **Any view the pager hosts must render its own content, never "the current section".** The
   pager keeps pages alive precisely so they can be swiped to, which is also what makes a shared
   source of truth draw everywhere at once.
+- **Since build 417 the workflow only counts** (the repository is public); `Tools/crash-reports.py` saves
+  the reports to `~/Library/Logs/PARAGON crash reports/` on his Mac. Never print or commit one. Before:
 - **The Crash reports workflow** (`.github/workflows/crash-reports.yml`, dispatch only) reads
   TestFlight crash reports from App Store Connect with the upload's own key and prints them in
   the job log. **Apple keeps no log for some reports** (both from 20 September answer 404); the
@@ -6110,3 +6112,10 @@ The shared "All keys" window (AMS-Keys package, fixed-keys form `KeysWindow(grou
 - **`addTask` answers true or false**: a field is emptied only on true.
 - **What a task takes with it is decided once, in `Note.taskBlock`** — removing, moving and Undo use the same lines.
 - "Remove for good" acts on the list it was given (`Vault.purge(list)`), never on everything.
+
+## Build 417 — Reminders, widgets, captures (25 Dec 2026)
+- Audit release C (findings 18–25, 49) and the release tooling (33, 50). Spec: HowItWorks.md, the "Build 417 —" line. Tests: `RemindersTrustTests`, `CapturesAndOldDaysTests`.
+- **New fields in the sync memory are optional**: a device on an older build reads and writes the same file.
+- **Gone is believed only the second time**, at least two minutes on, in both directions. Never cancel or unlink at first sight.
+- **A list is renamed, never taken over**: another note's list, a shared list or a refused rename keeps its name.
+- **`Tools/ship.sh` stops when tracked files are unsaved or HEAD is not on GitHub.** Commit and push first.

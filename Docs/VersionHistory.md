@@ -1,6 +1,24 @@
 # Version history
 
-The version is shown as 1.0 (416) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (417) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 417 · 25 December 2026
+
+**Apple Reminders, widgets and captures can be trusted.** Nine repairs, from the code check of 25 December (its numbers are in brackets).
+
+### Fixed
+- **On the Mac, captures sent by other apps never arrived (18).** Before: PARAGON looked in a folder that macOS does not let it read. Now: it looks in the right one. An app that still uses the old folder needs its own small change first.
+- **Three widgets showed yesterday's list as today's (19).** Now: they say "Not opened today. Tap to refresh." from midnight on.
+- **A tick, a new title or a new date made in Apple Reminders was undone when your other device synced first (20).** Now: what you changed in Reminders is kept.
+- **The sync stopped without a lasting word after you removed a few tasks (21).** Now: tasks you removed yourself on this device, up to 20, no longer stop it. When it does stop to ask, "Sync stopped to ask you" stays on the sync ring's panel and in Settings until a sync is finished.
+- **One reminder that could not be written stopped the whole sync, every time (22).** Now: that one is named, the others go on, and the next sync tries it again.
+- **Renaming a note made a second list in Reminders (23).** Now: the list itself gets the new name. If that is not possible, for example for a shared list, the list keeps its old name and stays linked.
+- **Things that came back or stayed (24).** A task whose reminder is missing is cancelled only when it is still missing at a later sync, at least two minutes on. A note you archive or remove during a sync no longer comes back at its old place. A note that is gone is reported once, and its reminders stay in Apple Reminders.
+- **Two notes with the same list name: one was left out, and only the report said so (25).** Now: the note itself says it, and the sync line adds, for example, "1 to look at".
+- **Smaller ones (49).** Shortcuts waits until your notes are open. A new device waits one sync before it makes new lists. A reminder's time is right when it was set in another time zone. A tick on a widget that could not be kept says "Not ticked. Open PARAGON to tick it."
+
+### Good to know
+- **Update every device before you rename a note that syncs with Reminders.** A device with an older build still makes a second list.
 
 ## Build 416 · 25 December 2026
 
