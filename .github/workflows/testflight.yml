@@ -23,7 +23,17 @@ on:
         default: ""
 
 jobs:
+  # Audit 50: a red rule test stops the upload, as Tools/ship.sh does on the Mac.
+  core-tests:
+    name: Core rule tests
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test
+        run: swift test --package-path Core
+
   upload:
+    needs: core-tests
     name: Send ${{ matrix.label }} to TestFlight
     runs-on: macos-26
     strategy:
@@ -388,14 +398,6 @@ jobs:
             echo "" >> $GITHUB_STEP_SUMMARY
             echo "What is new: $NOTES" >> $GITHUB_STEP_SUMMARY
           fi
-
-      - name: Keep the logs when something fails
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: testflight-logs-${{ matrix.archive }}
-          path: build/*.log
-          if-no-files-found: ignore
 
       - name: Remove the key and the throwaway certificate
         if: always()
