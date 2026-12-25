@@ -20,6 +20,8 @@ struct NoteEditorView: View {
     /// Build 325: a goal's number window is open; the Add a task bar steps away.
     @State private var numberWindowOpen = false
     @State private var isDirty = false
+    /// The last save was refused: a quiet line says so until the words are saved.
+    @State private var saveRefused = false
     @State private var pendingSave: Task<Void, Never>?
     @State private var showTasks = true
     @AppStorage("hideFinishedTasks") private var hideFinishedTasks = false
@@ -130,6 +132,7 @@ struct NoteEditorView: View {
         baseText = startedFrom
         unsavedWhole = whole
         isDirty = true
+        saveRefused = true
         text = shownText(from: whole, folded: frontmatterFolded)
     }
 
@@ -147,6 +150,7 @@ struct NoteEditorView: View {
                 showUnsaved(unsaved.text, startedFrom: unsaved.startedFrom)
             } else if !isDirty {
                 baseText = storedText
+                saveRefused = false
                 unsavedWhole = nil
                 lastWritten = nil
                 text = displayText
@@ -215,6 +219,7 @@ struct NoteEditorView: View {
                 }
                 model.releaseUnsaved(by: editorID)
                 isDirty = false
+                saveRefused = false
                 unsavedWhole = nil
                 baseText = model.note(at: path)?.text ?? baseText
             }
@@ -1077,6 +1082,15 @@ struct NoteEditorView: View {
                     .padding(.vertical, 6)
                     .accessibilityIdentifier("note.onlyForReading")
             }
+            if saveRefused, isDirty {
+                Text("Not saved yet. Your words are kept, and PARAGON tries again by itself.")
+                    .font(Txt.label)
+                    .foregroundStyle(Theme.attention.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, Theme.gutter)
+                    .padding(.vertical, 6)
+                    .accessibilityIdentifier("note.notSaved")
+            }
             editorOrPreview(scrolls: scrolls)
         }
     }
@@ -1302,6 +1316,7 @@ struct NoteEditorView: View {
             pendingSave = nil
             if isDirty { model.releaseUnsaved(by: editorID) }
             isDirty = false
+            saveRefused = false
             return
         }
         isDirty = true
@@ -1332,9 +1347,11 @@ struct NoteEditorView: View {
         // typing after one message. Now the next key, the next flush and leaving all try again.
         if outcome == .failed {
             lastWritten = nil
+            saveRefused = true
             model.holdUnsaved(unsavedWords(whole), forNoteBy: editorID)
             return
         }
+        saveRefused = false
         model.releaseUnsaved(by: editorID)
         isDirty = false
         unsavedWhole = nil

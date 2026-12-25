@@ -340,4 +340,44 @@ final class HonestScreensTests: XCTestCase {
         XCTAssertFalse(RestoreStage.takingLong.mayCancel)
         XCTAssertTrue(RestoreStage.takingLong.detail(quits: true).contains("quit PARAGON and open it again"))
     }
+
+    // MARK: The last review of 416
+
+    func testOnlyEditorsWithRefusedWordsTryAgain() {
+        let editors = OpenEditors()
+        var shelf = UnsavedWordsShelf()
+        let refused = UUID(), typing = UUID()
+        var wrote: [String] = []
+        editors.open(refused, flush: { wrote.append("refused") })
+        editors.open(typing, flush: { wrote.append("typing") })
+        shelf.hold(UnsavedWords(place: "Projects/Boat.md", text: "b", startedFrom: "a", root: "/notes"), by: refused)
+        XCTAssertEqual(shelf.holders(in: "/notes"), [refused: "Projects/Boat.md"])
+        XCTAssertTrue(shelf.holders(in: "/other").isEmpty)
+        editors.flush(Set(shelf.holders(in: "/notes").keys))
+        XCTAssertEqual(wrote, ["refused"])
+        shelf.release(refused)
+        XCTAssertTrue(shelf.holders(in: "/notes").isEmpty)
+    }
+
+    func testThePageDrawsOnlyTheBlocksThatPlanCounts() {
+        let note = Note(relativePath: "Calendar/20260310.md", kind: .daily, text: """
+        ---
+        title: A day
+        ---
+        # Tuesday
+        - 07:00-07:30 Not under the plan
+        ## Plan
+        TB: 09:00-10:00 Write the offer
+        10:00-11:00 Call Kim
+
+        A line of the journal.
+        - 14:00-15:00 Lunch by the harbour
+        ## Worked
+        - 09:02-09:54 Write the offer
+        """)
+        let drawn = DayPlan.blocksByLine(in: note)
+        XCTAssertEqual(drawn.sorted { $0.key < $1.key }.map(\.value.title), ["Write the offer", "Call Kim"])
+        XCTAssertEqual(drawn.count, DayPlan.blocks(in: note).count)
+        for (line, block) in drawn { XCTAssertTrue(note.lines[line].hasSuffix(block.title)) }
+    }
 }

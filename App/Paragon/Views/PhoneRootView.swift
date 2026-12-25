@@ -514,7 +514,12 @@ struct PhoneStack<Content: View>: View {
         .onChange(of: model.templateSelection) { _, selected in
             guard isActive, model.section == .templates else { return }
             if let selected {
-                if path.last != .template(selected) { path.append(.template(selected)) }
+                if case .template = path.last {
+                    // The open one has another name now: in its place, not on top of it.
+                    if path.last != .template(selected) { path[path.count - 1] = .template(selected) }
+                } else {
+                    path.append(.template(selected))
+                }
             } else if case .template = path.last {
                 path.removeLast()
             }

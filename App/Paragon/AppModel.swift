@@ -685,6 +685,7 @@ final class AppModel: ObservableObject {
     private var unsavedNotes = UnsavedWordsShelf()
     private var unsavedTemplates = UnsavedWordsShelf()
     private var unsavedOnDisk = UnsavedWordsFile.Contents()
+    private var unsavedFileFailed = false
     /// When the folder was opened, and the folder iCloud has reported on since: together they
     /// say whether a file that is not there may only not be listed yet.
     private var vaultOpenedAt = Date()
@@ -1719,13 +1720,14 @@ final class AppModel: ObservableObject {
     /// Saves what closed editors left. What is refused is kept, and said once: `closing` is the
     /// note that was closed just now. A later try that is refused again says nothing new.
     func saveUnsavedWords(closing: String? = nil) {
-        guard let vault, let root = vaultPath, !(unsavedNotes.isEmpty && unsavedTemplates.isEmpty) else { return }
+        guard let vault, let root = vaultPath, !(unsavedNotes.isEmpty && unsavedTemplates.isEmpty) else {
+            // Nothing waits, but the file may still hold words that are saved by now.
+            storeUnsavedWords()
+            return
+        }
         var refusedNow: String?
         for words in unsavedNotes.takeAll(in: root) {
-            // A note that is only on its way from iCloud is waited for, not given a copy.
-            if words.place != closing, note(at: words.place) == nil,
-               notesWaitingForCloud.contains(words.place) || Vault.contentsNotHere(vault.url(for: words.place))
-                || filesMayStillBeListed || vault.configIsStandIn {
+            if words.place != closing, mayStillArrive(words.place, in: vault) {
                 unsavedNotes.keep(words)
                 continue
             }
@@ -1745,6 +1747,25 @@ final class AppModel: ObservableObject {
         }
         let onDevice = storeUnsavedWords()
         if let refusedNow { sayKept(note(at: refusedNow)?.displayTitle ?? refusedNow, onDevice: onDevice) }
+    }
+
+    /// A note that is only on its way from iCloud is waited for, not given a copy.
+    private func mayStillArrive(_ path: String, in vault: Vault) -> Bool {
+        note(at: path) == nil
+            && (notesWaitingForCloud.contains(path) || Vault.contentsNotHere(vault.url(for: path))
+                || filesMayStillBeListed || vault.configIsStandIn)
+    }
+
+    /// The open note editors whose save was refused try again, every ten seconds. The reason was
+    /// said when it happened; the editor shows a quiet line until it is saved.
+    private func retryOpenEditors() {
+        guard let vault, let root = vaultPath else { return }
+        let ready = unsavedNotes.holders(in: root).filter { !mayStillArrive($0.value, in: vault) }
+        for id in ready.keys {
+            let said = errorMessage
+            openEditors.flush([id])
+            if unsavedNotes.holders(in: root)[id] != nil { errorMessage = said }
+        }
     }
 
     /// True when the words are somewhere in the notes folder now: in the note, or in a copy.
@@ -1801,9 +1822,13 @@ final class AppModel: ObservableObject {
         do {
             try file.write(now)
             unsavedOnDisk = now
+            unsavedFileFailed = false
             return true
         } catch {
-            log("unsaved words not written on this device: \(error.localizedDescription)")
+            // Tried again at the next look: words that are saved by now must not stay in it, or
+            // the next start would put them into the note once more. Logged once.
+            if !unsavedFileFailed { log("unsaved words not written on this device: \(error.localizedDescription)") }
+            unsavedFileFailed = true
             return false
         }
     }
@@ -2064,11 +2089,13 @@ final class AppModel: ObservableObject {
         // The widgets' midnight rule (build 271): nothing in the notes changes at midnight, but
         // the day on the summary does, and "today" is what its lines are counted from.
         if let last = lastWidgetSnapshot, last.day != DateOnly.today() { writeWidgetSnapshot() }
+        storeUnsavedWords()
         guard vault != nil, !isSyncing else { return }
         // Build 317: tasks ticked on a widget while PARAGON is open (the Mac's desktop).
         applyWidgetTicks()
         // Words a closed editor could not save: tried again here, every ten seconds.
         saveUnsavedWords()
+        retryOpenEditors()
         fetchCloudFiles()
         // Notes still coming from iCloud need another look even though nothing on disk has
         // changed: materialising a file does not change its date, so the signature below would

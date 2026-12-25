@@ -100,6 +100,16 @@ public enum DayPlan {
         numbered(blocksByLine(section(of: note.body).lines).compactMap { $0 })
     }
 
+    /// The blocks by the note line they stand on (`Note.lines`), for the page in Read: only what
+    /// Plan and Today count is drawn as a block. "- 14:00-15:00 Lunch" in a journal is a line.
+    public static func blocksByLine(in note: Note) -> [Int: PlanBlock] {
+        let (lines, range) = section(of: note.body)
+        guard let first = range?.lowerBound else { return [:] }
+        var found: [Int: PlanBlock] = [:]
+        for (i, block) in blocksByLine(lines).enumerated() { found[first + i] = block }
+        return found
+    }
+
     /// Each line's block, or nil for a line that is none. **Reading and writing both go by
     /// this**, so a line is his text in both or a block in both.
     ///

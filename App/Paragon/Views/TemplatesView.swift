@@ -217,6 +217,9 @@ struct TemplateEditorView: View {
     @State private var readings = 0
     @State private var editorID = UUID()
 
+    /// The template on screen: the copy, when the one he opened was gone.
+    private var openName: String { shownName ?? name }
+
     /// Never before the file was read: until then "" on screen is not its text.
     private var isDirty: Bool { shownName != nil && text != loaded }
 
@@ -246,7 +249,7 @@ struct TemplateEditorView: View {
                     .accessibilityIdentifier("template.notHere")
             }
         }
-        .navigationTitle(name)
+        .navigationTitle(openName)
         .toolbar {
             ToolbarItem {
                 // "Saved" rather than a greyed-out Save: the file is written a moment after
@@ -285,10 +288,10 @@ struct TemplateEditorView: View {
     }
 
     private var explanation: String {
-        if name == Snippets.fileName {
+        if openName == Snippets.fileName {
             return "Each ## heading is a snippet. Its lines are added to a note's Tasks when you pick it from Add a task."
         }
-        guard let file = model.templates.first(where: { $0.name == name }), let kind = file.kind else {
+        guard let file = model.templates.first(where: { $0.name == openName }), let kind = file.kind else {
             return "A template. It is used when a note is made from it."
         }
         if file.isDefault {
@@ -383,6 +386,8 @@ struct TemplateEditorView: View {
         case .movedTo(let copy):
             self.shownName = copy   // typing goes on in the copy
             loaded = text
+            // The list and the heading name the copy too.
+            if model.templateSelection == shownName { model.templateSelection = copy }
         case .failed(let reason):
             // Still unsaved. The next key, Save and leaving try again, and so does this.
             refusal = reason
