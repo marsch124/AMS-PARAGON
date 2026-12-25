@@ -379,4 +379,13 @@ final class HonestScreensTests: XCTestCase {
         XCTAssertEqual(drawn.count, DayPlan.blocks(in: note).count)
         for (line, block) in drawn { XCTAssertTrue(note.lines[line].hasSuffix(block.title)) }
     }
+
+    func testWaitingCountsOnlyWhileTheAppIsInFront() {
+        var patience = FrontPatience(limit: 2)
+        patience.waited(1, inFront: true)
+        patience.waited(600, inFront: false)
+        XCTAssertFalse(patience.isOver, "a locked iPhone is not a restore that takes long")
+        patience.waited(1, inFront: true)
+        XCTAssertTrue(patience.isOver)
+    }
 }

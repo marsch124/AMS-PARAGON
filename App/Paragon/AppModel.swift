@@ -9,6 +9,8 @@ import WidgetKit
 #endif
 #if os(macOS)
 import AppKit
+#else
+import UIKit
 #endif
 
 enum SidebarSection: Hashable, Identifiable {
@@ -3608,11 +3610,13 @@ final class AppModel: ObservableObject {
     /// **Reschedule**, the Inbox's keys and **Move to today** all rely on. With no date the time
     /// goes too, since a time needs a date. The rule is `TaskItem.settingDueDate` in Core.
     /// Setting the time itself is `setDue(_:date:time:)`.
-    func setDueDate(_ ref: TaskRef, _ date: DateOnly?) {
+    /// True when the note holds it.
+    @discardableResult
+    func setDueDate(_ ref: TaskRef, _ date: DateOnly?) -> Bool {
         flushPendingEdits()
-        guard var note = note(at: ref.notePath), let live = note.liveTask(for: ref.task) else { return }
-        guard note.replace(task: live.settingDueDate(date)) else { return }
-        saveSettling(note)
+        guard var note = note(at: ref.notePath), let live = note.liveTask(for: ref.task) else { return false }
+        guard note.replace(task: live.settingDueDate(date)) else { return false }
+        return saveSettling(note)
     }
 
     /// Sets a task's date **and** its time of day together — the **Set** button in the date
@@ -3806,10 +3810,12 @@ final class AppModel: ObservableObject {
 
     /// Moves a task (with its subtasks) to another note. Its id travels with it, so the
     /// reminder follows on the next sync.
-    func moveTask(_ ref: TaskRef, to path: String) {
-        guard path != ref.notePath else { return }
+    /// True when it is there and gone from here.
+    @discardableResult
+    func moveTask(_ ref: TaskRef, to path: String) -> Bool {
+        guard path != ref.notePath else { return false }
         flushPendingEdits()
-        guard let vault, let source = note(at: ref.notePath), let target = note(at: path) else { return }
+        guard let vault, let source = note(at: ref.notePath), let target = note(at: path) else { return false }
         do {
             // The target is written first, so a failure can leave the task in two places but
             // never in none. See Vault.move.
@@ -3823,8 +3829,10 @@ final class AppModel: ObservableObject {
             } else {
                 flash("Moved to \(move.target.displayTitle)", showing: .note(move.target.relativePath))
             }
+            return !move.leftInSource
         } catch {
             errorMessage = error.localizedDescription
+            return false
         }
     }
 
@@ -3972,15 +3980,15 @@ final class AppModel: ObservableObject {
     /// Removes a task and everything indented under it. Only the Inbox calls it, and it does not
     /// ask first (his answer, 2 November 2026): the message has an **Undo** instead (build 277),
     /// which puts the lines back, their `^t` id included, without writing over anything.
-    func deleteTask(_ ref: TaskRef) {
+    @discardableResult
+    func deleteTask(_ ref: TaskRef) -> Bool {
         flushPendingEdits()
         guard let current = note(at: ref.notePath),
               let live = current.liveTask(for: ref.task),
-              let removal = current.removingTaskBlock(for: live) else { return }
-        if saveSettling(removal.note) {
-            log("deleted task \"\(ref.task.title)\" from \(ref.notePath)")
-            flash("Deleted \u{201C}\(ref.task.title)\u{201D}", offering: .deletion(removal.record))
-        }
+              let removal = current.removingTaskBlock(for: live), saveSettling(removal.note) else { return false }
+        log("deleted task \"\(ref.task.title)\" from \(ref.notePath)")
+        flash("Deleted \u{201C}\(ref.task.title)\u{201D}", offering: .deletion(removal.record))
+        return true
     }
 
     /// Turns a captured line into a note of its own and takes it out of the list it came from.
@@ -6830,15 +6838,15 @@ final class AppModel: ObservableObject {
     /// everything is let go and he is told why: he cancelled, or a backup still ran after two
     /// minutes.
     private func readyToCopy(_ backup: VaultBackup, in vault: Vault) async -> Bool {
-        for _ in 0..<240 {
-            if restoreCancelled || !backupIsBeingMade { break }
+        var patience = FrontPatience(limit: 120)
+        while !patience.isOver, !restoreCancelled, backupIsBeingMade {
             if restoreStage != .waitingForBackup { restoreStage = .waitingForBackup }
             try? await Task.sleep(for: .milliseconds(500))
+            patience.waited(0.5, inFront: Self.runsInFront)
         }
         // From here to the return nothing else runs on the main thread: no Cancel in between.
         if restoreCancelled || backupIsBeingMade {
             letGoAfterRestore(in: vault)
-            outsideRestoreChoice = nil
             if restoreCancelled { flash("Cancelled. Nothing was restored.") } else { errorMessage = AppModel.restoreWaitsForBackup }
             drainOutbox()   // lines caught meanwhile were kept
             return false
@@ -6847,12 +6855,25 @@ final class AppModel: ObservableObject {
         defaults.set(DayWords.plainWithTime(backup.date), forKey: restoreUnderWayKey)
         defaults.set(vault.rootURL.path, forKey: restoreUnderWayVaultKey)
         restoreLongWait = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(RestoreStage.longCopy))
+            var patience = FrontPatience(limit: RestoreStage.longCopy)
+            while !patience.isOver, !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                patience.waited(1, inFront: Self.runsInFront)
+            }
             guard !Task.isCancelled, let self, self.restoreStage == .copying else { return }
             self.log("the restore takes longer than \(Int(RestoreStage.longCopy)) seconds")
             self.restoreStage = .takingLong
         }
         return true
+    }
+
+    /// On the iPhone and iPad: PARAGON is not in the background. A Mac app runs all the time.
+    private static var runsInFront: Bool {
+        #if os(iOS)
+        return UIApplication.shared.applicationState != .background
+        #else
+        return true
+        #endif
     }
 
     static let restoreWaitsForBackup = "A backup is still being made, so nothing was restored. Try again when it has finished."
@@ -6911,7 +6932,6 @@ final class AppModel: ObservableObject {
             case none
             /// The copies that may be put back into this vault, newest first (round 8).
             case copies([OutsideCopy])
-            case restoring(VaultBackup)
         }
         var finding: Finding
         /// Where the copy is kept, in his words: "on this Mac", "in the folder “Dropbox”".
@@ -6987,7 +7007,6 @@ final class AppModel: ObservableObject {
     }
 
     func cancelOutsideRestore() {
-        if case .restoring = outsideRestoreChoice?.finding { return cancelRestore() }
         outsideRestoreChoice = nil
     }
 
@@ -7011,7 +7030,9 @@ final class AppModel: ObservableObject {
         }
         fileWaitingCaptures()
         flushPendingEdits()
-        outsideRestoreChoice?.finding = .restoring(backup)
+        // The sheet goes: the cover says how it stands and has Cancel, and on the Mac an open
+        // sheet would keep PARAGON from quitting.
+        outsideRestoreChoice = nil
         // The restore works off the main thread for up to a minute (`holdForRestore`).
         holdForRestore(in: vault)
         let root: URL = vault.rootURL
@@ -7027,7 +7048,6 @@ final class AppModel: ObservableObject {
             guard let self else { return }
             // Let go on every way out, a failed restore included.
             self.letGoAfterRestore(in: vault)
-            self.outsideRestoreChoice = nil
             guard self.vault?.rootURL == root else { return }
             let stamp = DayWords.plainWithTime(backup.date)
             switch outcome {

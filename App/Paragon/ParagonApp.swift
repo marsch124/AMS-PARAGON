@@ -248,6 +248,8 @@ struct ParagonApp: App {
             SettingsView()
                 .environmentObject(model)
                 .modifier(HandsInMainWindowOpener(model: model))
+                // The restore is started here; its Cancel and Quit are here too.
+                .modifier(RestoringCover(model: model))
         }
         WindowGroup("PARAGON Help", id: "help", for: HelpView.Page.self) { page in
             HelpView(page: page.wrappedValue ?? .howItWorks)
@@ -378,6 +380,13 @@ struct RestoringCover: ViewModifier {
 
     #if os(macOS)
     static let quits = true
+
+    /// A sheet that is open on any window would keep macOS from quitting.
+    static func letSheetsQuit() {
+        for window in NSApplication.shared.windows {
+            window.preventsApplicationTerminationWhenModal = false
+        }
+    }
     #else
     static let quits = false
     #endif
@@ -411,7 +420,11 @@ struct RestoringCover: ViewModifier {
                         }
                         #if os(macOS)
                         if stage == .takingLong {
-                            Button("Quit PARAGON") { NSApplication.shared.terminate(nil) }
+                            Button("Quit PARAGON") {
+                                Self.letSheetsQuit()
+                                NSApplication.shared.terminate(nil)
+                            }
+                                .onAppear { Self.letSheetsQuit() }   // ⌘Q as well
                                 .buttonStyle(.filled(Theme.fallbackTint))
                                 .accessibilityIdentifier("restoring.quit")
                         }

@@ -215,6 +215,9 @@ struct TemplateEditorView: View {
     @State private var refusal: String?
     /// Counts up when the words were let go and the file has to be read again.
     @State private var readings = 0
+    /// Counts up when another text comes on screen: a new editor, so ⌘Z never brings back the
+    /// words of another template. Not when his own words go into a copy.
+    @State private var showing = 0
     @State private var editorID = UUID()
 
     /// The template on screen: the copy, when the one he opened was gone.
@@ -243,6 +246,7 @@ struct TemplateEditorView: View {
             // opened empty, and the first letter was saved over the real one.
             if shownName != nil {
                 MarkdownSyntaxEditor(text: $text, tint: ParaKind.resource.tint)
+                    .id(showing)
             } else {
                 CalmEmptyView(text: notHere ?? "", tint: SidebarSection.templates.tint,
                               icon: notHere == nil ? nil : AnyView(MarkImage("icloud.and.arrow.down")))
@@ -335,6 +339,7 @@ struct TemplateEditorView: View {
         loaded = startedFrom
         text = words
         shownName = name
+        showing += 1
         notHere = nil
     }
 

@@ -211,7 +211,9 @@ struct NoteEditorView: View {
             if isDirty {
                 lastWritten = nil
                 let whole = wholeText(from: text, folded: wasFolded)
+                let said = model.errorMessage
                 if model.saveText(whole, forNoteAt: path, startedFrom: baseText) == .failed {
+                    model.errorMessage = said   // the quiet line says it
                     // Folded or unfolded, the typing stays on screen and stays unsaved.
                     showUnsaved(whole, startedFrom: baseText)
                     model.holdUnsaved(unsavedWords(whole), forNoteBy: editorID)
@@ -1341,12 +1343,17 @@ struct NoteEditorView: View {
         // on by a reload (`onChange(of: storedText)` leaves a dirty editor alone), so the save
         // can tell that the note changed under him (premium review, hardening-03).
         let whole = wholeText(from: shown, folded: frontmatterFolded)
+        let said = model.errorMessage
         let outcome = model.saveText(whole, forNoteAt: path, startedFrom: baseText)
         // Build 414: a save that wrote nothing leaves the editor unsaved. Until then it was
         // marked clean all the same, so nothing tried again and leaving the note dropped the
         // typing after one message. Now the next key, the next flush and leaving all try again.
         if outcome == .failed {
             lastWritten = nil
+            // No alert at every pause in the typing: the quiet line stands until it is saved,
+            // and leaving the note says it once (`saveUnsavedWords`).
+            if !saveRefused { model.log("note not saved yet: \(model.errorMessage ?? "no reason")") }
+            model.errorMessage = said
             saveRefused = true
             model.holdUnsaved(unsavedWords(whole), forNoteBy: editorID)
             return

@@ -479,6 +479,20 @@ public enum MovedWords {
     }
 }
 
+/// How long something has been waited for, counted only while the app runs in front: an iPhone
+/// that was locked meanwhile says nothing about whether the work still answers.
+public struct FrontPatience: Equatable, Sendable {
+    public let limit: TimeInterval
+    public private(set) var waited: TimeInterval = 0
+    public var isOver: Bool { waited >= limit }
+
+    public init(limit: TimeInterval) { self.limit = limit }
+
+    public mutating func waited(_ step: TimeInterval, inFront: Bool) {
+        if inFront { waited += step }
+    }
+}
+
 /// Where a restore stands, and what the cover over the notes says and offers.
 public enum RestoreStage: Equatable, Sendable {
     /// A backup is still being made; nothing has been touched yet.
