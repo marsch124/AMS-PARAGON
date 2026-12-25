@@ -90,7 +90,7 @@ struct OneThingView: View {
 
         VStack(spacing: 8) {
             Button("Done") {
-                withAnimation(Motion.settle) { model.toggle(ref) }
+                _ = withAnimation(Motion.settle) { model.toggle(ref) }
             }
             .buttonStyle(.main(tint))
             .accessibilityIdentifier("one.done")
