@@ -62,7 +62,11 @@ struct TemplatesView: View {
                                                 renameDraft = file.name
                                                 renaming = file.name
                                             }
-                                            Button("Delete\u{2026}", role: .destructive) { deleting = file.name }
+                                            Button("Remove\u{2026}", role: .destructive) {
+                                                // What can be saved is saved before the question.
+                                                model.flushPendingEdits()
+                                                deleting = file.name
+                                            }
                                         }
                                 }
                             }
@@ -125,15 +129,21 @@ struct TemplatesView: View {
             }
         }
         .questionCard(isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-                      title: "Delete the \u{201C}\(deleting ?? "")\u{201D} template?",
-                      message: "Only the template goes; notes already made from it are untouched. Delete the one a kind uses by default and new notes get a bare note instead.",
-                      mainTitle: "Delete", destructive: true,
+                      title: "Remove the \u{201C}\(deleting ?? "")\u{201D} template?",
+                      message: removeMessage,
+                      mainTitle: "Remove", destructive: true,
                       cardID: "template.deleteCard", mainID: "template.deleteConfirm", secondID: "template.deleteCancel") {
             if let deleting { model.deleteTemplate(named: deleting) }
         }
         #if os(macOS)
         .onAppear { if model.templateSelection == nil { model.templateSelection = model.templates.first?.name } }
         #endif
+    }
+
+    private var removeMessage: String {
+        let unsaved = deleting.map { model.hasUnsavedWords(inTemplate: $0) } ?? false
+        return (unsaved ? "What you typed in it last is not saved yet and goes too. " : "")
+            + "Only the template goes; notes already made from it are untouched. Remove the one a kind uses by default and new notes get a bare note instead."
     }
 
     private func toggleFold(_ title: String) {
@@ -201,6 +211,10 @@ struct TemplateEditorView: View {
     @State private var openedIn = ""
     /// Why there is no text to edit yet; nil while it is being read or once it is here.
     @State private var notHere: String?
+    /// Why the last save was refused; shown as a quiet line until one works.
+    @State private var refusal: String?
+    /// Counts up when the words were let go and the file has to be read again.
+    @State private var readings = 0
     @State private var editorID = UUID()
 
     /// Never before the file was read: until then "" on screen is not its text.
@@ -209,6 +223,15 @@ struct TemplateEditorView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
+            if let refusal {
+                Text("Not saved yet: \(refusal) Your words are kept, and PARAGON tries again by itself.")
+                    .font(Txt.label)
+                    .foregroundStyle(Theme.attention.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 8)
+                    .accessibilityIdentifier("template.notSaved")
+            }
             Divider()
             // The same editor the notes use. A plain SwiftUI TextEditor showed the file here
             // but would not take a keystroke (build 90); this one is proven in the note
@@ -238,8 +261,8 @@ struct TemplateEditorView: View {
                 }
             }
         }
-        .onAppear { model.openEditors.open(editorID, flush: saveIfNeeded) }
-        .task(id: name) { await load() }
+        .onAppear { model.openEditors.open(editorID, flush: saveIfNeeded, letGo: letGo) }
+        .task(id: "\(name)\n\(readings)") { await load() }
         // Typing is saved a moment after you stop, the way a note is, so the Save button is
         // a reassurance rather than something you must remember.
         .onChange(of: text) { _, _ in scheduleSave() }
@@ -281,7 +304,7 @@ struct TemplateEditorView: View {
         let wanted = name
         notHere = nil
         openedIn = model.vaultPath ?? ""
-        if let unsaved = model.takeUnsaved(forTemplate: wanted) {
+        if let unsaved = model.takeUnsaved(forTemplate: wanted, by: editorID) {
             // Typed here before, and its save was refused: the words come back, unsaved.
             show(unsaved.text, of: wanted, startedFrom: unsaved.startedFrom)
             return
@@ -316,12 +339,35 @@ struct TemplateEditorView: View {
     private func putAway() {
         pending?.cancel()
         pending = nil
-        if let shownName, isDirty {
-            model.saveClosingTemplate(named: shownName, text: text, startedFrom: loaded, root: openedIn)
+        if let unsaved = unsavedWords {
+            model.saveClosingTemplate(unsaved, by: editorID)
+        } else {
+            model.releaseUnsaved(by: editorID)
         }
+        clear()
+    }
+
+    private func clear() {
         shownName = nil
         text = ""
         loaded = ""
+        refusal = nil
+    }
+
+    private var unsavedWords: UnsavedWords? {
+        guard let shownName, isDirty else { return nil }
+        return UnsavedWords(place: shownName, text: text, startedFrom: loaded, root: openedIn)
+    }
+
+    /// This template is about to be renamed or removed and its last words could not be saved:
+    /// the model has them from here, and this editor will not write the old file again.
+    private func letGo(_ place: String) {
+        guard let unsaved = unsavedWords, unsaved.place == place else { return }
+        pending?.cancel()
+        pending = nil
+        model.keepUnsaved(unsaved, forTemplateBy: editorID)
+        clear()
+        readings += 1
     }
 
     private func save(announce: Bool = true) {
@@ -334,9 +380,18 @@ struct TemplateEditorView: View {
         case .replaced(let now):
             loaded = now
             text = now
-        case .failed:
-            break   // still unsaved: the next key, Save and leaving try again
+        case .movedTo(let copy):
+            self.shownName = copy   // typing goes on in the copy
+            loaded = text
+        case .failed(let reason):
+            // Still unsaved. The next key, Save and leaving try again, and so does this.
+            refusal = reason
+            if let unsaved = unsavedWords { model.holdUnsaved(unsaved, forTemplateBy: editorID) }
+            scheduleSave(after: .seconds(10))
+            return
         }
+        refusal = nil
+        model.releaseUnsaved(by: editorID)
     }
 
     private func saveIfNeeded() {
@@ -344,10 +399,10 @@ struct TemplateEditorView: View {
         save(announce: false)
     }
 
-    private func scheduleSave() {
+    private func scheduleSave(after wait: Duration = .milliseconds(800)) {
         pending?.cancel()
         pending = Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(800))
+            try? await Task.sleep(for: wait)
             guard !Task.isCancelled else { return }
             saveIfNeeded()
         }

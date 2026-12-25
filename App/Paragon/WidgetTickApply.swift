@@ -39,10 +39,14 @@ extension AppModel {
         func outcome(of tick: WidgetTick) -> (note: Note?, outcome: WidgetTick.Outcome) {
             let note = tick.home(here: note(at: tick.notePath), in: index)
             // A note whose file could not be read this time is no more "gone" than one iCloud
-            // still brings.
-            let stillArriving = !notesWaitingForCloud.isEmpty || unreadableNotes.contains(tick.notePath)
-            return (note, tick.outcome(in: note, notesStillArriving: stillArriving,
-                                       noteBeingUpdated: notesBeingUpdated.contains(note?.relativePath ?? tick.notePath)))
+            // still brings; but it is not waited for longer than a day.
+            return (note, tick.outcome(in: note, notesStillArriving: !notesWaitingForCloud.isEmpty,
+                                       noteBeingUpdated: notesBeingUpdated.contains(note?.relativePath ?? tick.notePath),
+                                       noteUnreadable: unreadableNotes.contains(tick.notePath)))
+        }
+        func wait(_ tick: WidgetTick) {
+            let unreadable = note(at: tick.notePath) == nil && unreadableNotes.contains(tick.notePath)
+            waiting.append(tick.markingUnreadable(unreadable))
         }
         /// Nothing open to tick: fine when the task is done already, else he is told.
         func gone(_ tick: WidgetTick, in note: Note?) {
@@ -90,12 +94,12 @@ extension AppModel {
                     }
                 case .wait:
                     // The re-read found a newer copy on its way from iCloud.
-                    waiting.append(tick)
+                    wait(tick)
                 case .gone:
                     gone(tick, in: second.note)
                 }
             case .wait:
-                waiting.append(tick)
+                wait(tick)
             case .gone:
                 gone(tick, in: first.note)
             }

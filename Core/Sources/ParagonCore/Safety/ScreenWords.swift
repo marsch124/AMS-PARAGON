@@ -12,16 +12,26 @@ import Foundation
 /// Goals window on the Mac), and the save before quitting then did nothing. Each editor now
 /// has its own entry and takes away only that.
 public final class OpenEditors {
-    private var entries: [(id: UUID, flush: () -> Void)] = []
+    private var entries: [(id: UUID, flush: () -> Void, unsavedPlace: () -> String?, letGo: (String) -> Void)] = []
 
     public init() {}
 
     public var count: Int { entries.count }
 
     /// An editor is on screen. Opening the same one again replaces its own entry.
-    public func open(_ id: UUID, flush: @escaping () -> Void) {
+    /// `unsavedPlace` answers the note's path while the editor holds words that are not saved.
+    /// `letGo` hands over what is unsaved of one template, before that is renamed or removed.
+    public func open(_ id: UUID, flush: @escaping () -> Void,
+                     unsavedPlace: @escaping () -> String? = { nil },
+                     letGo: @escaping (String) -> Void = { _ in }) {
         close(id)
-        entries.append((id, flush))
+        entries.append((id, flush, unsavedPlace, letGo))
+    }
+
+    /// Whether an open editor still holds unsaved words of this note: after `flushAll`, words
+    /// whose save was refused.
+    public func holdsUnsaved(_ place: String) -> Bool {
+        entries.contains { $0.unsavedPlace() == place }
     }
 
     /// This editor is gone; every other one stays.
@@ -33,18 +43,21 @@ public final class OpenEditors {
     public func flushAll() {
         for entry in entries { entry.flush() }
     }
+
+    public func letGo(_ place: String) {
+        for entry in entries { entry.letGo(place) }
+    }
 }
 
-/// Words whose editor has closed while their save was refused. Kept while the app is open, so
-/// the editor finds them again and the app can go on trying.
-public struct UnsavedWords: Equatable, Sendable {
+/// Words an editor holds, or left behind when it closed, whose save was refused.
+public struct UnsavedWords: Codable, Equatable, Sendable {
     /// The note's path, or the template's name.
-    public let place: String
+    public var place: String
     public let text: String
     /// The text the typing started from, so the next save can tell what else changed.
     public let startedFrom: String
     /// The notes folder it belongs to. Never saved into another one.
-    public let root: String
+    public var root: String
 
     public init(place: String, text: String, startedFrom: String, root: String) {
         self.place = place
@@ -55,21 +68,46 @@ public struct UnsavedWords: Equatable, Sendable {
 }
 
 public struct UnsavedWordsShelf: Equatable, Sendable {
+    /// Left by editors that closed: tried again by the app.
     private var kept: [UnsavedWords] = []
+    /// On screen in an open editor, which tries by itself. Here only so they are in the file.
+    private var held: [UUID: UnsavedWords] = [:]
 
-    public init() {}
+    /// What an app that was closed finds at its next start: every editor is closed by then.
+    public init(_ found: [UnsavedWords] = []) { found.forEach { keep($0) } }
 
+    /// Nothing waits to be tried again.
     public var isEmpty: Bool { kept.isEmpty }
+    /// Everything not saved, for the file.
+    public var all: [UnsavedWords] {
+        kept + held.sorted { $0.key.uuidString < $1.key.uuidString }.map(\.value).filter { !kept.contains($0) }
+    }
+
+    public func has(_ place: String, in root: String) -> Bool {
+        all.contains { $0.place == place && $0.root == root }
+    }
+
+    public func holds(_ place: String, in root: String) -> Bool {
+        kept.contains { $0.place == place && $0.root == root }
+    }
 
     /// Two editors of one note may each leave something: both are kept, the same words once.
     public mutating func keep(_ words: UnsavedWords) {
         if !kept.contains(words) { kept.append(words) }
     }
 
-    /// The newest words of this place, handed to the editor that shows them; no longer here.
-    public mutating func take(_ place: String, in root: String) -> UnsavedWords? {
+    /// An open editor's save was refused.
+    public mutating func hold(_ words: UnsavedWords, by editor: UUID) { held[editor] = words }
+
+    /// The editor's words are saved, given up on purpose, or handed over with `keep`.
+    public mutating func release(_ editor: UUID) { held[editor] = nil }
+
+    /// The newest words of this place, handed to the editor that shows them.
+    public mutating func take(_ place: String, in root: String, by editor: UUID) -> UnsavedWords? {
         guard let at = kept.lastIndex(where: { $0.place == place && $0.root == root }) else { return nil }
-        return kept.remove(at: at)
+        let words = kept.remove(at: at)
+        held[editor] = words
+        return words
     }
 
     /// Everything of this notes folder, oldest first, to try again. What is refused is kept again.
@@ -77,6 +115,82 @@ public struct UnsavedWordsShelf: Equatable, Sendable {
         let mine = kept.filter { $0.root == root }
         kept.removeAll { $0.root == root }
         return mine
+    }
+
+    /// The template was renamed: its waiting words go to the new name.
+    public mutating func rename(_ place: String, to new: String, in root: String) {
+        for i in kept.indices where kept[i].place == place && kept[i].root == root { kept[i].place = new }
+    }
+
+    /// The template was removed on purpose, and its waiting words with it.
+    public mutating func drop(_ place: String, in root: String) {
+        kept.removeAll { $0.place == place && $0.root == root }
+    }
+
+    /// An app update can give the app's own folder a new address. Words whose folder is not
+    /// there any more belong to the folder of the same name that is open now.
+    public mutating func moveIn(to root: String, isGone: (String) -> Bool) {
+        let name = (root as NSString).lastPathComponent
+        for i in kept.indices where kept[i].root != root
+            && (kept[i].root as NSString).lastPathComponent == name && isGone(kept[i].root) {
+            kept[i].root = root
+        }
+    }
+}
+
+/// The unsaved words in a small file on this device, never in the notes folder or in iCloud, so
+/// they outlive the app being closed. No words, no file.
+public struct UnsavedWordsFile: Sendable {
+    public struct Contents: Codable, Equatable, Sendable {
+        public var notes: [UnsavedWords]
+        public var templates: [UnsavedWords]
+        public init(notes: [UnsavedWords] = [], templates: [UnsavedWords] = []) {
+            self.notes = notes
+            self.templates = templates
+        }
+    }
+
+    public let url: URL
+    public init(url: URL) { self.url = url }
+
+    /// A file that cannot be read is set aside, never written over.
+    public func read() -> Contents {
+        guard FileManager.default.fileExists(atPath: url.path) else { return Contents() }
+        if let data = try? Data(contentsOf: url),
+           let found = try? JSONDecoder().decode(Contents.self, from: data) { return found }
+        let aside = url.appendingPathExtension("unreadable-\(Int(Date().timeIntervalSince1970))")
+        try? FileManager.default.moveItem(at: url, to: aside)
+        return Contents()
+    }
+
+    public func write(_ contents: Contents) throws {
+        if contents == Contents() {
+            if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
+            return
+        }
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try JSONEncoder().encode(contents).write(to: url, options: .atomic)
+    }
+}
+
+public extension Vault {
+    /// Typed words whose note's path is in none of the notes folders (a folder renamed on
+    /// another device): kept as a conflict copy among the resources. Nil when the path is an
+    /// ordinary one and the usual save applies, or while the folder names themselves are not
+    /// known yet. Work notes keep their own folder.
+    func rescueOutsideFolders(_ words: UnsavedWords, at date: Date = Date()) throws -> Note? {
+        guard !configIsStandIn, kind(forRelativePath: words.place) == nil, !isWorkPath(words.place) else { return nil }
+        let name = (words.place as NSString).lastPathComponent
+        return try saveConflictCopy(of: Note(relativePath: "\(config.resourcesFolder)/\(name)", kind: .resource,
+                                             text: words.text, modifiedAt: nil), at: date)
+    }
+}
+
+/// Whether a file that is not in the folder may only not be listed yet: a folder in iCloud that
+/// was opened a moment ago and that iCloud has said nothing about so far. A minute at most.
+public enum FirstListing {
+    public static func mayStillCome(inCloud: Bool, reported: Bool, openFor: TimeInterval) -> Bool {
+        inCloud && !reported && openFor < 60
     }
 }
 
@@ -118,6 +232,9 @@ public enum TemplateSave: Equatable, Sendable {
     /// The two changes met. The typed words are a template of their own, `name`; the file
     /// keeps the other version, `now`.
     case copied(name: String, now: String)
+    /// The file is not there any more (removed or renamed on another device). It is not made
+    /// anew: the typed words are a template of their own, `name`.
+    case movedTo(name: String)
 }
 
 public extension Vault {
@@ -143,7 +260,10 @@ public extension Vault {
         switch readTemplate(named: name) {
         case .coming: throw VaultError.notDownloadedYet("The \(name) template")
         case .unreadable: throw VaultError.unreadable("The \(name) template")
-        case .none: other = base
+        case .none:
+            guard FileManager.default.fileExists(atPath: rootURL.path) else { throw VaultError.notADirectory(rootURL.path) }
+            guard base.isEmpty else { return .movedTo(name: try saveTemplateCopy(of: name, text: text, at: date)) }
+            other = base
         case .text(let onDisk): other = onDisk
         }
         if CloudFiles.presence(of: url) == .stale {
@@ -158,6 +278,10 @@ public extension Vault {
             try saveTemplate(named: name, text: both)
             return both == text ? .saved : .merged(both)
         }
+        return .copied(name: try saveTemplateCopy(of: name, text: text, at: date), now: other)
+    }
+
+    private func saveTemplateCopy(of name: String, text: String, at date: Date) throws -> String {
         var number = 1
         while true {
             let copy = String(Vault.conflictCopyPath(for: name, at: date, number: number).dropLast(3))
@@ -168,7 +292,7 @@ public extension Vault {
                 number += 1
                 continue
             }
-            return .copied(name: copy, now: other)
+            return copy
         }
     }
 }
