@@ -259,7 +259,8 @@ struct MacVoiceCardView: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 dot(stage, state: state)
                 Text(VoiceCardWords.heading(stage, paused: state.paused, intoToday: state.intoToday,
-                                            project: meetingNow.projectTitle(saved: stage == .saved)))
+                                            project: meetingNow.projectTitle(saved: stage == .saved),
+                                        language: state.language, kept: state.kept == true))
                     .font(Txt.listTitle)
                     .foregroundStyle(listening ? Self.red : Color.white)
                     .lineLimit(1)
@@ -512,6 +513,7 @@ struct MacVoiceSection: View {
                     .disabled(working || !looked)
                     .accessibilityIdentifier("settings.voiceReady")
             }
+            RecordingsWaitingRows()
             if !answer.isEmpty {
                 Text(answer)
                     .foregroundStyle(.secondary)

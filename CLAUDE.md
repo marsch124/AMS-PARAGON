@@ -6098,3 +6098,8 @@ The shared "All keys" window (AMS-Keys package, fixed-keys form `KeysWindow(grou
 - A note goes into Deleted with its `deleted:` lines already written (write, then move) — never move first.
 - The widget-tick queue is used as `take()` … `finish(_:waiting:)`; every `take()` is followed by a `finish`.
 
+## Build 415 — the voice recorder never loses what was said (25 Dec 2026)
+- Audit release A (findings 1, 2, 3, 8, 9, 10, 28, 29, 45). Spec: HowItWorks.md, the "Build 415 —" line. Tests: `VoiceSafetyTests`, one per finding.
+- **A recording's sound and words are removed only by `VoiceRecorder.forget`, after the note is saved.** From Stop until then it stands in `keptSounds`; what happens to an entry is decided in Core `VoiceWaiting.next`, never in the app.
+- **A new microphone means a new `AVAudioEngine`** (`startAgain`), into the same stream and `SoundKeeper`; both convert per buffer format.
+- **Never take Apple's "nearest" language** without `VoiceWords.sameLanguage`.

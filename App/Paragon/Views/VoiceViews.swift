@@ -268,3 +268,61 @@ struct VoiceCheckView: View {
         dismiss()
     }
 }
+
+/// Build 415 (audit finding 10): Settings › Voice › **Recordings waiting** — every recording that
+/// is not a note yet, or whose sound could not be read. Not shown when there is none.
+@available(iOS 26.0, macOS 26.0, *)
+struct RecordingsWaitingRows: View {
+    @EnvironmentObject private var model: AppModel
+    @State private var trying = false
+    @State private var removing: KeptRecording?
+
+    var body: some View {
+        // Drawn again when `voiceHistoryStamp` changes.
+        let _ = model.voiceHistoryStamp
+        let list = VoiceRecorder.waitingRecordings
+        if !list.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Recordings waiting").fontWeight(.semibold)
+                ForEach(Array(list.enumerated()), id: \.offset) { _, kept in row(kept) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityIdentifier("settings.recordingsWaiting")
+            .confirmationDialog("Remove this recording?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                                titleVisibility: .visible, presenting: removing) { kept in
+                Button("Remove", role: .destructive) { VoiceRecorder.forget(kept) }
+                Button("Cancel", role: .cancel) {}
+            } message: { _ in
+                Text("Its sound is removed for good.")
+            }
+        }
+    }
+
+    private func row(_ kept: KeptRecording) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(VoiceWaiting.title(kept))
+            Text(VoiceWaiting.line(kept))
+                .font(Txt.label)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 14) {
+                Button(trying ? "Trying…" : "Try again") {
+                    trying = true
+                    Task { @MainActor in
+                        await VoiceRecorder.shared.tryAgain(kept)
+                        trying = false
+                    }
+                }
+                .disabled(trying)
+                if let url = VoiceRecorder.url(of: kept), FileManager.default.fileExists(atPath: url.path) {
+                    ShareLink("Share", item: url)
+                }
+                Button("Remove") { removing = kept }
+                    .disabled(trying)
+            }
+            // One tap must never press two of them (a Form row on the iPhone).
+            .buttonStyle(.borderless)
+            .labelStyle(.titleOnly)
+        }
+    }
+}

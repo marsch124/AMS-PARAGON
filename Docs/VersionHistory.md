@@ -1,6 +1,26 @@
 # Version history
 
-The version is shown as 1.0 (414) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (415) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 415 · 25 December 2026
+
+**Record a Thought never loses what you said.** Nine repairs to the voice recorder, from the code check of 25 December (its numbers are in brackets).
+
+### Fixed
+- **A recording could vanish in the half minute after Stop (1).** Before: the sound was deleted at Stop, and the note was saved only after the summary, up to half a minute later. If the iPhone closed PARAGON in between, both were gone. Now: the sound and the words stay on the device until the note is saved. If PARAGON is closed meanwhile, the note is made the next time it opens.
+- **After a call, an alarm, Siri or a change of microphone, the card said "Listening" but nothing was recorded (2).** Now: the clock stands still, the card says why, and the recording goes on by itself when the microphone is free. If the microphone does not come back, the recording is stopped, what you said is saved, and PARAGON tells you.
+- **Closing Quick capture could silence a running recording (3).** Now: Quick capture only switches off the sound it switched on itself.
+- **A recording with a title that already existed got no note (8).** Before: it became one long line in the Inbox. Every repeat of the same meeting was hit. Now: the new note gets the date in its title, "Standup 2026-12-25", and a number if needed.
+- **When Apple's speech-to-text stopped early, the note held only the first part (9).** Now: PARAGON notices, and writes the words again from the sound.
+- **Kept recordings could wait for ever (10).** Before: every sound got 90 seconds to become words, too little for a long one, and no screen showed what was waiting. Now: a recording gets as much time as it is long, and at least 90 seconds. After three tries it waits for you. A recording with no words says so and goes after 7 days. A sound that cannot be read is never deleted by PARAGON.
+- **Swedish was written as English nonsense (28).** Before: when Apple's newer speech model had no Swedish, English was used without a word. Now: Apple's Swedish dictation is used. If a language cannot be written on the device at all, the card and Settings say so.
+- **The summary of a long thought covered only the first seven minutes or so (29).** Now: a long thought is read whole, in parts, for the summary and the tasks. This can take longer, so the summary more often arrives a little after the note.
+- **Smaller ones (45).** A "Listening" card left on the Lock Screen by a closed PARAGON goes away. A second Stop no longer removes the "Saved" card. If the note is saved but the Inbox is not, PARAGON says so. A late summary that could not be written is tried again. If Apple's model skips a part, the summary says so. Kept sound takes about 115 MB an hour, before about 700 MB. A quick double press starts only one recording. The list "What the last presses did" no longer shows titles.
+
+### New
+- **Settings › Voice › Recordings waiting.** Shows only when a recording is not a note yet, or its sound could not be read. Each has **Try again**, **Share** and **Remove**.
+- **The recording page and the Mac's card name the language**: "Listening · Inbox · Swedish".
+- **"Kept, not filed yet"** on the card, when the note is made later. Before, it said "Nothing saved".
 
 ## Build 414 · 25 December 2026
 

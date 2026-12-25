@@ -1,0 +1,6 @@
+Build 415 (25 Dec 2026) — Record a Thought never loses what you said
+1. Record a thought, and let someone call you while it runs. The card says the microphone is away; after the call it goes on by itself. Stop: the note has both parts.
+2. Record while you put AirPods in or take them out. The recording goes on.
+3. Settings › Voice › Voice language: Svenska. Record a Swedish sentence. The page says "Listening · Inbox · Swedish", and the note is in Swedish.
+4. Record two thoughts with the same title (start with "Title standup"). The second note has the date in its title.
+5. Settings › Voice › Recordings waiting shows only when something waits.

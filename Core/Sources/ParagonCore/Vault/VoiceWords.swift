@@ -232,14 +232,53 @@ public enum VoiceWords {
     /// English (Sweden) speech model, and its "nearest" answer was English (Singapore): his
     /// English came out as garbled words. Now the language's main model comes right after the
     /// exact one — English → en-US, Swedish → sv-SE, German → de-DE — and en-US is the last resort.
+    ///
+    /// Build 415 (audit finding 28): **only the language he chose.** Until build 414 en-US stood
+    /// at the end of this list. Apple's speech model has no Swedish on his iPhone, so en-US was
+    /// taken at once, the Swedish dictation model was never reached, and his Swedish was written
+    /// as English nonsense ("Proactivity ground", 14 Dec 2026). English is now `speechLastResort`,
+    /// asked for only after the dictation model of the chosen language, and never silently.
     public static func speechLocaleCandidates(chosen: String, phone: String) -> [String] {
-        let wanted = (chosen.isEmpty ? phone : chosen).replacingOccurrences(of: "_", with: "-")
-        let language = String(wanted.split(separator: "-").first ?? "en").lowercased()
+        let wanted = wantedSpeechLocale(chosen: chosen, phone: phone)
+        let language = languageCode(of: wanted)
         var out: [String] = []
-        for id in [wanted, mainSpeechLocale[language] ?? language, "en-US"] where !id.isEmpty {
+        for id in [wanted, mainSpeechLocale[language] ?? language] where !id.isEmpty {
             if !out.contains(where: { $0.lowercased() == id.lowercased() }) { out.append(id) }
         }
         return out
+    }
+
+    /// The language asked for, as a BCP-47 name: the one chosen in Settings › Voice, else the phone's.
+    public static func wantedSpeechLocale(chosen: String, phone: String) -> String {
+        (chosen.isEmpty ? phone : chosen).replacingOccurrences(of: "_", with: "-")
+    }
+
+    /// Build 415: the model taken when the chosen language cannot be written on this device at
+    /// all (neither Apple's speech model nor its dictation model has it). Nil when the chosen
+    /// language is English itself. Whoever uses it says so on the card (`fallbackWords`).
+    public static func speechLastResort(chosen: String, phone: String) -> String? {
+        languageCode(of: wantedSpeechLocale(chosen: chosen, phone: phone)) == "en" ? nil : "en-US"
+    }
+
+    /// "sv" for "sv-SE" or "sv_SE"; "en" when nothing is given.
+    public static func languageCode(of locale: String) -> String {
+        String(locale.replacingOccurrences(of: "_", with: "-").split(separator: "-").first ?? "en").lowercased()
+    }
+
+    /// Two locale names of the same language ("sv-SE" and "sv_FI").
+    public static func sameLanguage(_ a: String, _ b: String) -> Bool {
+        languageCode(of: a) == languageCode(of: b)
+    }
+
+    /// The language's name in English, for the recording page and Settings ("Swedish").
+    public static func languageName(of locale: String) -> String {
+        Locale(identifier: "en").localizedString(forLanguageCode: languageCode(of: locale)) ?? "English"
+    }
+
+    /// Build 415: said on the card and in Settings when the chosen language cannot be written
+    /// and another one listens instead.
+    public static func fallbackWords(wanted: String, used: String, device: String) -> String {
+        "\(languageName(of: wanted)) cannot be written on this \(device). Recording in \(languageName(of: used))."
     }
 
     static let mainSpeechLocale = ["en": "en-US", "sv": "sv-SE", "de": "de-DE", "es": "es-ES",

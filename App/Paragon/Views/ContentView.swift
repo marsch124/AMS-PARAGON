@@ -305,7 +305,13 @@ struct ContentView: View {
                     // Build 348: summaries of recorded thoughts that did not finish while locked.
                     // Build 365: on the Mac too.
                     if #available(iOS 26.0, macOS 26.0, *) {
-                        Task { await VoiceRecorder.shared.finishLateSummaries() }
+                        // Build 415: a recording that stands still for the microphone tries
+                        // again; a card left on the Lock Screen by a closed PARAGON goes.
+                        VoiceRecorder.shared.lookAtMicrophone()
+                        Task {
+                            await VoiceRecorder.shared.clearLeftOverCards()
+                            await VoiceRecorder.shared.finishLateSummaries()
+                        }
                     }
                     #if os(iOS)
                     // Build 366: a recording that runs shows its live page when PARAGON comes

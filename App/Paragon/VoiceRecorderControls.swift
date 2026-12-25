@@ -50,17 +50,32 @@ extension VoiceRecorder {
 
 /// The sound of one recording, written to a file in the app's own folder while the microphone
 /// runs. Written from the microphone's thread, so it guards itself.
+///
+/// Build 415 (audit findings 2 and 45): the sound is kept as speech models read it — 16,000
+/// samples a second, one channel, 16-bit, about 115 MB an hour (it was kept as the microphone
+/// gave it, about 700 MB an hour). Each piece is converted on its way in, so a microphone that
+/// changes while recording (AirPods in or out) goes on into the same file. A write that fails
+/// is no longer silent: `failed` says so and the press log names it.
 final class SoundKeeper: @unchecked Sendable {
     private let lock = NSLock()
     private var file: AVAudioFile?
+    private var converter: AVAudioConverter?
+    private var converterFrom: AVAudioFormat?
+    private var problem: String?
     let url: URL
 
-    init(format: AVAudioFormat) {
-        let folder = SoundKeeper.folder
+    static let kept = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16_000, channels: 1, interleaved: true)!
+
+    init(folder: URL = SoundKeeper.folder) {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        url = folder.appendingPathComponent("sound-\(Int(Date().timeIntervalSince1970)).caf")
-        file = try? AVAudioFile(forWriting: url, settings: format.settings,
-                                commonFormat: format.commonFormat, interleaved: format.isInterleaved)
+        // The time to the thousandth: two recordings can never share a file.
+        url = folder.appendingPathComponent("sound-\(Int(Date().timeIntervalSince1970 * 1000)).caf")
+        do {
+            file = try AVAudioFile(forWriting: url, settings: Self.kept.settings,
+                                   commonFormat: .pcmFormatInt16, interleaved: true)
+        } catch {
+            problem = error.localizedDescription
+        }
     }
 
     static var folder: URL {
@@ -68,9 +83,50 @@ final class SoundKeeper: @unchecked Sendable {
             .appendingPathComponent("Kept sounds", isDirectory: true)
     }
 
+    /// Why the sound could not be kept (no room, a microphone it cannot convert); nil = all well.
+    var failed: String? {
+        lock.lock(); defer { lock.unlock() }
+        return problem
+    }
+
     func write(_ buffer: AVAudioPCMBuffer) {
         lock.lock(); defer { lock.unlock() }
-        try? file?.write(from: buffer)
+        guard let file, buffer.frameLength > 0 else { return }
+        do {
+            if buffer.format == Self.kept {
+                try file.write(from: buffer)
+                return
+            }
+            if converter == nil || converterFrom != buffer.format {
+                let made = AVAudioConverter(from: buffer.format, to: Self.kept)
+                // More than one channel (a stereo or studio microphone): the first one is kept.
+                if buffer.format.channelCount > 1 { made?.channelMap = [0] }
+                converter = made
+                converterFrom = buffer.format
+            }
+            guard let converter else {
+                if problem == nil { problem = "this microphone's sound cannot be converted" }
+                return
+            }
+            let ratio = Self.kept.sampleRate / buffer.format.sampleRate
+            let room = AVAudioFrameCount(Double(buffer.frameLength) * ratio) + 32
+            guard let out = AVAudioPCMBuffer(pcmFormat: Self.kept, frameCapacity: room) else { return }
+            var given = false
+            var failure: NSError?
+            converter.convert(to: out, error: &failure) { _, status in
+                if given {
+                    status.pointee = .noDataNow
+                    return nil
+                }
+                given = true
+                status.pointee = .haveData
+                return buffer
+            }
+            if let failure { throw failure }
+            if out.frameLength > 0 { try file.write(from: out) }
+        } catch {
+            if problem == nil { problem = error.localizedDescription }
+        }
     }
 
     /// Closes the file and returns it (nil when nothing could be written).
@@ -78,19 +134,58 @@ final class SoundKeeper: @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         let had = file != nil
         file = nil
+        converter = nil
         return had && FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+}
+
+/// A sound file as pieces in the format a speech model wants. One piece at a time, so a long
+/// recording never stands whole in memory. Used by one reader at a time.
+final class SoundFileReader: @unchecked Sendable {
+    private let file: AVAudioFile
+    private let format: AVAudioFormat
+    private let converter: AVAudioConverter?
+    private var ended = false
+    private(set) var problem: String?
+
+    init(_ file: AVAudioFile, as format: AVAudioFormat) {
+        self.file = file
+        self.format = format
+        converter = AVAudioConverter(from: file.processingFormat, to: format)
+        if file.processingFormat.channelCount > 1, format.channelCount == 1 { converter?.channelMap = [0] }
+        if converter == nil { problem = "its sound cannot be converted" }
+    }
+
+    func next() -> AVAudioPCMBuffer? {
+        guard let converter, !ended, let out = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 16_384) else { return nil }
+        var failure: NSError?
+        let status = converter.convert(to: out, error: &failure) { [self] _, state in
+            guard file.framePosition < file.length,
+                  let part = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 16_384) else {
+                state.pointee = .endOfStream
+                return nil
+            }
+            do {
+                try file.read(into: part)
+            } catch {
+                problem = error.localizedDescription
+                state.pointee = .endOfStream
+                return nil
+            }
+            state.pointee = part.frameLength > 0 ? .haveData : .endOfStream
+            return part.frameLength > 0 ? part : nil
+        }
+        if let failure { problem = failure.localizedDescription }
+        if status == .endOfStream || status == .error { ended = true }
+        return out.frameLength > 0 ? out : nil
     }
 }
 
 @available(iOS 26.0, macOS 26.0, *)
 extension VoiceRecorder {
-    struct KeptSound: Codable, Equatable {
-        var file: String
-        var recordedAt: Date
-        var duration: TimeInterval
-        var locale: String
-        var day: String?
-    }
+    /// Build 415: the entry is Core's `KeptRecording` (same saved shape as before, with the
+    /// words heard and where it stands added), so its rules are tested there (`VoiceWaiting`).
+    typealias KeptSound = KeptRecording
 
     static let keptKey = "voiceKeptSounds"
 
@@ -102,63 +197,135 @@ extension VoiceRecorder {
         set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: keptKey) }
     }
 
-    static func keepSound(_ url: URL, recordedAt: Date, duration: TimeInterval, locale: String, day: String?) {
-        keptSounds.append(KeptSound(file: url.lastPathComponent, recordedAt: recordedAt, duration: duration,
-                                    locale: locale, day: day))
+    /// One entry is told from another by its sound file and the moment it was recorded.
+    static func isSame(_ a: KeptSound, _ b: KeptSound) -> Bool {
+        a.isSame(as: b)
     }
 
-    /// The words of a kept sound, from Apple's speech model reading the file. Nil when the
-    /// model is not here or it took longer than `within` seconds.
-    static func words(fromSound url: URL, wanted: Locale, within seconds: Double) async -> String? {
-        await VoiceRace.first(within: seconds, otherwise: nil as String?) { @MainActor () async -> String? in
-            // Build 386: Swedish on his iPhone has no speech model, only the dictation model.
-            let module: any SpeechModule
-            let texts: () -> AsyncThrowingStream<(text: String, isFinal: Bool), Error>
-            if let locale = await SpeechTranscriber.supportedLocale(equivalentTo: wanted) {
-                await VoiceRecorder.reserve(locale)
-                let transcriber = SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: [], attributeOptions: [])
-                module = transcriber
-                texts = {
-                    AsyncThrowingStream { continuation in
-                        let task = Task {
-                            do {
-                                for try await result in transcriber.results { continuation.yield((String(result.text.characters), true)) }
-                                continuation.finish()
-                            } catch { continuation.finish(throwing: error) }
-                        }
-                        continuation.onTermination = { _ in task.cancel() }
+    /// The entry as it stands in the list now (it may have changed since the caller read it).
+    static func current(_ kept: KeptSound) -> KeptSound? {
+        keptSounds.first { isSame($0, kept) }
+    }
+
+    static func update(_ kept: KeptSound, _ change: (inout KeptSound) -> Void) {
+        var list = keptSounds
+        guard let at = list.firstIndex(where: { isSame($0, kept) }) else { return }
+        change(&list[at])
+        keptSounds = list
+        AppModel.shared.voiceHistoryStamp += 1
+    }
+
+    static func url(of kept: KeptSound) -> URL? {
+        kept.file.isEmpty ? nil : SoundKeeper.folder.appendingPathComponent(kept.file)
+    }
+
+    /// Takes the entry off the list and removes its sound.
+    static func forget(_ kept: KeptSound) {
+        keptSounds.removeAll { isSame($0, kept) }
+        if let url = url(of: kept) { try? FileManager.default.removeItem(at: url) }
+        AppModel.shared.voiceHistoryStamp += 1
+    }
+
+    /// The read of a sound that is out now, if any: a new recording stops it.
+    @MainActor static var reading: Task<VoiceWaiting.Read, Never>?
+
+    /// Build 415 (finding 10): the words of a kept sound, from Apple's speech model reading the
+    /// file. It says what happened (`VoiceWaiting.Read`) instead of "nil": words, nothing heard,
+    /// a file that cannot be opened, a model that is not here, or not done within `seconds`.
+    /// When the time runs out the work is stopped, so it never runs on beside the next read.
+    static func read(sound url: URL, wanted: Locale, within seconds: Double) async -> VoiceWaiting.Read {
+        guard let file = try? AVAudioFile(forReading: url) else {
+            VoiceLog.note("Words from the kept sound: the file cannot be opened.")
+            return .unreadable
+        }
+        // Empty although the file is there: cut off, not silent.
+        guard file.length > 0 else { return .unreadable }
+        let work = Task { @MainActor () -> VoiceWaiting.Read in await readNow(file, wanted: wanted) }
+        reading = work
+        let answer = await VoiceRace.first(within: seconds, otherwise: VoiceWaiting.Read.late) { @MainActor () async -> VoiceWaiting.Read in
+            await work.value
+        }
+        if answer == .late {
+            work.cancel()
+            VoiceLog.note("Words from the kept sound: not done within \(Int(seconds)) seconds.")
+        }
+        if reading == work { reading = nil }
+        return answer
+    }
+
+    private static func readNow(_ file: AVAudioFile, wanted: Locale) async -> VoiceWaiting.Read {
+        // Build 386: Swedish on his iPhone has no speech model, only the dictation model.
+        // Build 415 (finding 28): only a model of the SAME language reads it. Apple's "nearest"
+        // language would write Swedish as English nonsense.
+        let module: any SpeechModule
+        let texts: () -> AsyncThrowingStream<(text: String, isFinal: Bool), Error>
+        if let locale = await SpeechTranscriber.supportedLocale(equivalentTo: wanted),
+           VoiceWords.sameLanguage(locale.identifier, wanted.identifier) {
+            await VoiceRecorder.reserve(locale)
+            let transcriber = SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: [], attributeOptions: [])
+            module = transcriber
+            texts = {
+                AsyncThrowingStream { continuation in
+                    let task = Task {
+                        do {
+                            for try await result in transcriber.results { continuation.yield((String(result.text.characters), true)) }
+                            continuation.finish()
+                        } catch { continuation.finish(throwing: error) }
                     }
+                    continuation.onTermination = { _ in task.cancel() }
                 }
-            } else if let pick = await VoiceRecorder.dictationPick(for: wanted) {
-                await VoiceRecorder.reserve(pick.locale)
-                module = pick.transcriber
-                texts = pick.texts
-            } else {
-                return nil
             }
-            do {
-                if let install = try await AssetInventory.assetInstallationRequest(supporting: [module]) {
-                    try await install.downloadAndInstall()
+        } else if let pick = await VoiceRecorder.dictationPick(for: wanted) {
+            await VoiceRecorder.reserve(pick.locale)
+            module = pick.transcriber
+            texts = pick.texts
+        } else {
+            VoiceLog.note("Words from the kept sound: no model for \(wanted.identifier) on this \(VoiceRecorder.device).")
+            return .failed
+        }
+        do {
+            if let install = try await AssetInventory.assetInstallationRequest(supporting: [module]) {
+                try await install.downloadAndInstall()
+            }
+            // Build 415, seen on the simulator: a file is refused as it is ("Audio format is not
+            // supported") unless it has exactly the model's format. So it is read piece by piece
+            // and converted, whatever format an older build kept it in.
+            guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [module]) else {
+                VoiceLog.note("Words from the kept sound: the model gives no sound format.")
+                return .failed
+            }
+            let reader = SoundFileReader(file, as: format)
+            let pieces = AsyncStream<AnalyzerInput>(unfolding: { reader.next().map { AnalyzerInput(buffer: $0) } })
+            let analyzer = SpeechAnalyzer(modules: [module])
+            let collect = Task { () -> String in
+                var text = ""
+                for try await result in texts() where result.isFinal {
+                    text += " " + result.text
                 }
-                let file = try AVAudioFile(forReading: url)
-                let analyzer = SpeechAnalyzer(modules: [module])
-                let collect = Task { () -> String in
-                    var text = ""
-                    for try await result in texts() where result.isFinal {
-                        text += result.text
-                    }
-                    return text
-                }
-                if let end = try await analyzer.analyzeSequence(from: file) {
+                return text
+            }
+            return try await withTaskCancellationHandler {
+                if let end = try await analyzer.analyzeSequence(pieces) {
                     try await analyzer.finalizeAndFinish(through: end)
                 } else {
                     await analyzer.cancelAndFinishNow()
                 }
-                return try await collect.value.trimmingCharacters(in: .whitespacesAndNewlines)
-            } catch {
-                VoiceLog.note("Words from the kept sound: \(error.localizedDescription)")
-                return nil
+                let text = VoiceThought.clean(try await collect.value)
+                // Stopped (time, or a new recording): what came so far is only a part.
+                if Task.isCancelled { return .failed }
+                if let why = reader.problem {
+                    // Read only in part: the words so far are used, "silent" is never said.
+                    VoiceLog.note("Words from the kept sound: the file could not be read to its end: \(why)")
+                    return text.isEmpty ? .failed : .part(text)
+                }
+                return text.isEmpty ? VoiceWaiting.Read.silent : .words(text)
+            } onCancel: {
+                collect.cancel()
+                Task { await analyzer.cancelAndFinishNow() }
             }
+        } catch {
+            VoiceLog.note("Words from the kept sound: \(error.localizedDescription)")
+            return .failed
         }
     }
 
@@ -171,28 +338,46 @@ extension VoiceRecorder {
     /// is made only at Stop. A recording that iOS ended (or a crash) left a file with no entry.
     /// Files nobody lists, untouched for 2 minutes, get an entry now, so the words are written
     /// from them like any other kept sound.
+    ///
+    /// Build 415 (finding 10): a file that cannot be opened is **kept and listed**, never
+    /// deleted. Only a file too small to hold two seconds of sound is removed.
     static func adoptUnfinishedSounds(except current: URL?) {
         let fm = FileManager.default
-        guard let files = try? fm.contentsOfDirectory(at: SoundKeeper.folder, includingPropertiesForKeys: [.contentModificationDateKey, .creationDateKey]) else { return }
+        guard let files = try? fm.contentsOfDirectory(at: SoundKeeper.folder, includingPropertiesForKeys: [.contentModificationDateKey, .creationDateKey, .fileSizeKey]) else { return }
         let listed = Set(keptSounds.map(\.file))
         for url in files where url.pathExtension == "caf" && !listed.contains(url.lastPathComponent) && url.lastPathComponent != current?.lastPathComponent {
-            let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .creationDateKey])
+            let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .creationDateKey, .fileSizeKey])
             let touched = values?.contentModificationDate ?? Date()
             guard Date().timeIntervalSince(touched) > 120 else { continue }
-            guard let file = try? AVAudioFile(forReading: url), file.length > 0 else {
+            // Two seconds are 64,000 bytes as kept since build 415 (more in older files).
+            guard (values?.fileSize ?? 0) >= 64_000 else {
                 try? fm.removeItem(at: url)
                 continue
             }
-            let seconds = Double(file.length) / file.processingFormat.sampleRate
-            guard seconds >= 2 else { try? fm.removeItem(at: url); continue }
             let chosen = UserDefaults.standard.string(forKey: VoiceRecorder.languageKey) ?? ""
+            let locale = chosen.isEmpty ? Locale.current.identifier : chosen
+            guard let file = try? AVAudioFile(forReading: url) else {
+                keptSounds.append(KeptSound(file: url.lastPathComponent, recordedAt: values?.creationDate ?? touched,
+                                            duration: 0, locale: locale, state: .unreadable, stateSince: Date()))
+                VoiceLog.note("An unfinished recording was found that cannot be read. It is kept in Settings › Voice › Recordings waiting.")
+                continue
+            }
+            let seconds = Double(file.length) / file.processingFormat.sampleRate
+            // Large enough for two seconds, yet it reads as less: cut off. Kept, never deleted.
+            guard seconds >= 2 else {
+                keptSounds.append(KeptSound(file: url.lastPathComponent, recordedAt: values?.creationDate ?? touched,
+                                            duration: 0, locale: locale, state: .unreadable, stateSince: Date()))
+                continue
+            }
             let started = values?.creationDate ?? touched.addingTimeInterval(-seconds)
-            keepSound(url, recordedAt: started, duration: seconds,
-                      locale: chosen.isEmpty ? Locale.current.identifier : chosen, day: nil)
+            keptSounds.append(KeptSound(file: url.lastPathComponent, recordedAt: started, duration: seconds, locale: locale))
             VoiceLog.note("An unfinished recording was found (\(Int(seconds)) s) and will be written up.")
         }
     }
 
+    /// Build 415 (findings 1, 9, 10): every recording that waits, one at a time, as
+    /// `VoiceWaiting.next` decides. Runs when PARAGON comes to the front and after a Stop that
+    /// had to leave its recording waiting.
     func fileKeptSounds() async {
         if !isRecording && !isWriting { Self.adoptUnfinishedSounds(except: sound?.url) }
         // Build 375 (review): one run at a time, and never during a recording.
@@ -201,48 +386,162 @@ extension VoiceRecorder {
         defer { Self.filingKept = false }
         let model = AppModel.shared
         await model.vaultOnceOpen()
-        for kept in Self.keptSounds {
-            if isRecording { return }
-            let url = SoundKeeper.folder.appendingPathComponent(kept.file)
-            guard FileManager.default.fileExists(atPath: url.path) else {
-                Self.keptSounds.removeAll { $0 == kept }
+        for listed in Self.keptSounds {
+            if isRecording || isWriting { return }
+            guard var kept = Self.current(listed) else { continue }
+            if VoiceWaiting.goesByItself(kept) {
+                Self.forget(kept)
                 continue
             }
-            guard let words = await Self.words(fromSound: url, wanted: Locale(identifier: kept.locale), within: 90),
-                  !words.isEmpty else { continue }
-            var thought = VoiceThought(transcript: words, recordedAt: kept.recordedAt, duration: kept.duration)
-            thought.language = kept.locale
-            thought.readWords(replacements: Self.savedWords(), linkTitles: model.voiceLinkTitles())
-            if thought.isMeeting {
-                // Build 402: a kept meeting is read whole too; when that takes longer it is
-                // filed with its words now and written up like any late meeting.
-                switch await Self.writeUpMeeting(words, locale: Locale(identifier: kept.locale), within: 60) {
-                case .done(let title, let summary, let decisions, let actions):
-                    thought.title = title
-                    thought.summary = summary
-                    thought.decisions = decisions
-                    thought.tasks = actions
-                case .late:
-                    thought.summaryPending = true
-                case .none:
-                    break
+            guard VoiceWaiting.isAutomatic(kept) else { continue }
+            let url = Self.url(of: kept)
+            let there = url.map { FileManager.default.fileExists(atPath: $0.path) } ?? false
+            // PARAGON was closed while it recorded: the length is the sound's own.
+            if there, kept.wordsComplete != true, let url, let file = try? AVAudioFile(forReading: url) {
+                let seconds = Double(file.length) / file.processingFormat.sampleRate
+                if seconds > kept.duration {
+                    kept.duration = seconds
+                    Self.update(kept) { $0.duration = seconds }
                 }
-            } else if case .done(let title, let summary, let tasks) = await Self.writeUp(words, locale: Locale(identifier: kept.locale), within: 60) {
+            }
+            let before = round
+            var step = VoiceWaiting.next(kept, soundThere: there)
+            if step == .readSound, let url {
+                let read = await Self.read(sound: url, wanted: Locale(identifier: kept.locale),
+                                           within: VoiceWaiting.readLimit(duration: kept.duration))
+                // A recording that started meanwhile stopped the read: nothing is decided from it.
+                if isRecording || isWriting || round != before { return }
+                step = VoiceWaiting.next(kept, soundThere: true, read: read)
+            }
+            switch step {
+            case .readSound:
+                break
+            case .remove:
+                Self.forget(kept)
+            case .wait(let tries):
+                Self.update(kept) { $0.tries = tries }
+            case .mark(let state):
+                Self.update(kept) {
+                    $0.state = state
+                    $0.stateSince = Date()
+                    if state == .stuck { $0.tries = VoiceWaiting.mostTries }
+                }
+                if state == .nothingHeard { VoiceLog.note("A kept sound was read: nothing was heard in it.") }
+            case .file(let words, let keepSound):
+                await file(kept, words: words, keepSound: keepSound)
+            }
+        }
+    }
+
+    /// Files one waiting recording as a note, from these words.
+    private func file(_ kept: KeptSound, words: String, keepSound: Bool) async {
+        let model = AppModel.shared
+        if let path = kept.note, let vault = model.vault {
+            // The words heard are in this note already: the sound's words go below them, and no
+            // second note or second set of tasks is made. His typing is written first.
+            model.flushPendingEdits()
+            // Renamed or moved since: found by its file name, wherever it stands now.
+            let name = (path as NSString).lastPathComponent
+            let here = CloudFiles.exists(vault.url(for: path)) ? path
+                : model.notes.first { ($0.relativePath as NSString).lastPathComponent == name }?.relativePath
+            guard let here else {
+                Self.update(kept) { $0.state = .wordsFiled; $0.stateSince = Date() }
+                model.flash("The note of this recording was not found, so nothing was changed. Its sound is still here.", seconds: 8)
+                return
+            }
+            do {
+                var note = try vault.loadNote(relativePath: here)
+                note.text = note.text.trimmingCharacters(in: .newlines) + "\n\n## Full text from the sound\n\n" + words + "\n"
+                try vault.save(note)
+                model.reload()
+                Self.forget(kept)
+                model.flash("The words from the sound are now in “\(note.title)”.", seconds: 5)
+            } catch {
+                Self.update(kept) { $0.state = .wordsFiled; $0.stateSince = Date() }
+                VoiceLog.note("The words from the sound could not be put into the note: \(error.localizedDescription)")
+                model.flash("The words from the sound could not be put into the note. Try again in a moment.", seconds: 8)
+            }
+            return
+        }
+        var thought = VoiceThought(transcript: words, recordedAt: kept.recordedAt, duration: kept.duration)
+        thought.language = kept.locale
+        thought.keyPoints = kept.keyPoints ?? []
+        thought.marks = kept.marks ?? []
+        thought.meeting = kept.meeting
+        thought.readWords(replacements: Self.savedWords(), linkTitles: model.voiceLinkTitles())
+        guard !thought.isEmpty else {
+            Self.forget(kept)
+            return
+        }
+        let locale = Locale(identifier: kept.locale)
+        let english = kept.english ?? false
+        if thought.isMeeting {
+            // Build 402: a kept meeting is read whole too; when that takes longer it is
+            // filed with its words now and written up like any late meeting.
+            switch await Self.writeUpMeeting(thought.transcript, locale: locale, within: 60, english: english) {
+            case .done(let title, let summary, let decisions, let actions):
                 thought.title = title
                 thought.summary = summary
-                thought.tasks = VoiceThought.heardTasks(tasks, transcript: words, sameLanguage: true)
+                thought.decisions = decisions
+                thought.tasks = actions
+            case .late:
+                thought.summaryPending = true
+            case .none:
+                break
             }
-            let day = kept.day.flatMap { DateOnly($0) } ?? DateOnly.today()
-            if let filed = model.fileVoiceThought(thought, into: kept.day == nil ? .inbox : .today, today: day) {
-                if thought.summaryPending {
-                    Self.remember(LateSummary(path: filed.path, transcript: thought.transcript, locale: kept.locale,
-                                              day: kept.day, meeting: true))
-                }
-                Self.keptSounds.removeAll { $0 == kept }
-                try? FileManager.default.removeItem(at: url)
-                VoiceLog.note("A kept sound was written up and filed.")
-                model.flash("A recording from earlier is now in the \(kept.day == nil ? "Inbox" : "daily note").", seconds: 5, showing: .section(kept.day == nil ? .inbox : .calendar))
+            if let name = thought.meeting?.name, !name.isEmpty { thought.title = name }
+        } else {
+            switch await Self.writeUp(thought.transcript, locale: locale, within: 60, english: english) {
+            case .done(let title, let summary, let tasks):
+                thought.title = title
+                thought.summary = summary
+                thought.tasks = VoiceThought.heardTasks(tasks, transcript: thought.transcript,
+                                                        sameLanguage: !english || locale.language.languageCode == .english)
+            case .late:
+                // Build 415 (finding 29): a long thought is read in pieces and may need longer.
+                thought.summaryPending = true
+            case .none:
+                break
             }
+        }
+        if isRecording || isWriting { return }
+        let day = kept.day.flatMap { DateOnly($0) } ?? DateOnly.today()
+        let project: String? = kept.day != nil ? nil : thought.meeting?.projectPath.flatMap { model.note(at: $0)?.relativePath }
+        guard let filed = model.fileVoiceThought(thought, into: kept.day == nil ? .inbox : .today, today: day, project: project) else {
+            VoiceLog.note("A kept recording could not be filed yet. It is tried again the next time PARAGON opens.")
+            return
+        }
+        if thought.summaryPending {
+            Self.remember(LateSummary(path: filed.path, transcript: thought.transcript, locale: kept.locale,
+                                      day: kept.day, english: english, meeting: thought.isMeeting ? true : nil,
+                                      project: project))
+        }
+        if keepSound {
+            Self.update(kept) {
+                $0.state = .wordsFiled
+                $0.stateSince = Date()
+                $0.note = filed.path
+            }
+            VoiceLog.note("A kept recording was filed from the words heard; its sound could not be read and stays in Recordings waiting.")
+        } else {
+            Self.forget(kept)
+            VoiceLog.note("A kept recording was written up and filed.")
+        }
+        model.flash("A recording from earlier is now in the \(project != nil ? "project" : kept.day == nil ? "Inbox" : "daily note").", seconds: 5,
+                    showing: .section(kept.day == nil ? .inbox : .calendar))
+    }
+
+    /// **Try again** in Settings › Voice › Recordings waiting.
+    func tryAgain(_ kept: KeptSound) async {
+        Self.update(kept) {
+            $0.state = .waiting
+            $0.stateSince = nil
+            $0.tries = 0
+        }
+        await fileKeptSounds()
+        // Words already in a note and a sound that still cannot be read: back to how it stood.
+        if let now = Self.current(kept), now.note != nil, VoiceWaiting.isAutomatic(now) {
+            Self.update(now) { $0.state = .wordsFiled; $0.stateSince = Date() }
         }
     }
 }

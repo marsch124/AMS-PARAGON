@@ -19,15 +19,19 @@ public enum VoiceCardWords {
     ///
     /// Build 405: `project` is the project a meeting recorded from the calendar goes to; it
     /// stands where "Inbox" would (never for a recording that goes to today's note).
+    ///
+    /// Build 415 (audit finding 28): `language` is the language being written ("Swedish"); it
+    /// stands last on the line while it records, so a wrong language is seen at once.
     public static func heading(_ stage: Stage, paused: Bool = false, intoToday: Bool = false,
-                               project: String? = nil) -> String {
+                               project: String? = nil, language: String? = nil, kept: Bool = false) -> String {
         let project = intoToday ? nil : project.flatMap { $0.isEmpty ? nil : $0 }
+        let spoken = language.flatMap { $0.isEmpty ? nil : " \u{00B7} " + $0 } ?? ""
         switch stage {
         case .preparing: return "Getting ready"
-        case .listening: return (paused ? "Paused" : "Listening") + " \u{00B7} " + (project ?? place(intoToday: intoToday))
+        case .listening: return (paused ? "Paused" : "Listening") + " \u{00B7} " + (project ?? place(intoToday: intoToday)) + spoken
         case .writing: return "Writing it up\u{2026}"
         case .saved: return project.map { "Saved to \($0)" } ?? (intoToday ? "Saved to today's note" : "Saved to Inbox")
-        case .nothing: return "Nothing saved"
+        case .nothing: return kept ? "Kept, not filed yet" : "Nothing saved"
         }
     }
 

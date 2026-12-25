@@ -1614,6 +1614,7 @@ struct VoiceSection: View {
             // Build 353: the Action Button cannot ask for the microphone or wait for a download.
             if #available(iOS 26.0, *) {
                 VoiceReadyRows(language: language)
+                RecordingsWaitingRows()
             }
         } header: {
             Text("Voice")

@@ -41,6 +41,10 @@ struct VoiceCardState: Codable, Hashable, Sendable {
     var points: [String] = []
     /// Build 363: the summary, on the saved card.
     var summary = ""
+    /// Build 415: stage `nothing`, but the recording is kept and filed later.
+    var kept: Bool? = nil
+    /// Build 415: the language being written ("Swedish"), on the recording page.
+    var language: String? = nil
 
     static func listening(_ words: String, intoToday: Bool = false, heard: Int = 0,
                           length: String = "", paused: Bool = false, pausedSeconds: Double = 0,

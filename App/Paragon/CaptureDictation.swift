@@ -1,6 +1,7 @@
 import Foundation
 import AVFoundation
 import Speech
+import ParagonCore
 
 /// Round 350 (capture-inbox, pick 26): **dictate into the capture field.** A small microphone
 /// button in quick capture; what you say is written into the field while you look at it, and
@@ -45,6 +46,22 @@ final class CaptureDictation: ObservableObject {
     /// listening is let go of with it.
     isolated deinit { stop() }
 
+    /// Build 415 (audit finding 3): this dictation switched the iPhone's sound on itself.
+    private var switchedSoundOn = false
+
+    /// Switches the sound off only if it was switched on here, and never under a recording:
+    /// closing Quick capture used to silence a thought that was being recorded.
+    private func handBackSound() {
+        #if os(iOS)
+        var recording = false
+        if #available(iOS 26.0, *) { recording = VoiceRecorder.shared.isRecording }
+        if VoiceSoundSession.mayHandBack(switchedOnHere: switchedSoundOn, thoughtRecording: recording) {
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
+        switchedSoundOn = false
+        #endif
+    }
+
     func stop() {
         isStarting = false
         round += 1
@@ -56,9 +73,7 @@ final class CaptureDictation: ObservableObject {
         request = nil
         task = nil
         isListening = false
-        #if os(iOS)
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-        #endif
+        handBackSound()
     }
 
     private func start(onText: @escaping (String) -> Void) async {
@@ -98,6 +113,7 @@ final class CaptureDictation: ObservableObject {
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(.record, mode: .measurement, options: [.duckOthers])
             try session.setActive(true, options: .notifyOthersOnDeactivation)
+            switchedSoundOn = true
         } catch {
             problem = "The microphone could not be started."
             return
@@ -111,9 +127,7 @@ final class CaptureDictation: ObservableObject {
         // a tap on it stops the app.
         guard format.sampleRate > 0, format.channelCount > 0 else {
             problem = "No microphone is available right now."
-            #if os(iOS)
-            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-            #endif
+            handBackSound()
             return
         }
         node.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
@@ -124,6 +138,7 @@ final class CaptureDictation: ObservableObject {
             try newEngine.start()
         } catch {
             node.removeTap(onBus: 0)
+            handBackSound()
             problem = "The microphone could not be started."
             return
         }

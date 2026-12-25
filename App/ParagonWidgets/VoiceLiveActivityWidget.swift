@@ -15,7 +15,11 @@ import AppIntents
 struct VoiceLiveActivityWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: VoiceActivityAttributes.self) { context in
-            VoiceBanner(startedAt: context.attributes.startedAt, state: context.state)
+            // Build 415: PARAGON was closed and nobody updates this card: say so.
+            VoiceBanner(startedAt: context.attributes.startedAt, state: context.isStale
+                ? VoiceCardState(stage: .nothing, words: "This recording has ended. Open PARAGON to file it.", title: "",
+                                 tasksFound: 0, length: "", kept: true)
+                : context.state)
                 .activityBackgroundTint(Color.black.opacity(0.62))
                 .activitySystemActionForegroundColor(.white)
         } dynamicIsland: { context in
@@ -82,7 +86,7 @@ enum VoiceLook {
         case .listening: return s.paused ? "Paused · \(place(s))" : "Listening · \(place(s))"
         case .writing: return "Writing it up…"
         case .saved: return s.intoToday ? "Saved to today's note" : "Saved to \(s.project ?? "Inbox")"
-        case .nothing: return "Nothing saved"
+        case .nothing: return s.kept == true ? "Kept, not filed yet" : "Nothing saved"
         }
     }
 

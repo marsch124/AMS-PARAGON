@@ -312,7 +312,8 @@ struct VoiceLivePageView: View {
         return HStack(alignment: .center, spacing: 10) {
             dot(stage, state: state)
             Text(VoiceCardWords.heading(stage, paused: state.paused, intoToday: state.intoToday,
-                                        project: meetingNow.projectTitle(saved: stage == .saved)))
+                                        project: meetingNow.projectTitle(saved: stage == .saved),
+                                        language: state.language, kept: state.kept == true))
                 .font(Txt.sectionTitle)
                 .foregroundStyle(listening ? Self.red : Color.white)
                 .lineLimit(1)

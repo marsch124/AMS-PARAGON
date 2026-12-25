@@ -146,8 +146,8 @@ final class VoiceWordsTests: XCTestCase {
     /// and the write-up is told the language by name.
     func testEnglishInSwedenAsksForTheMainEnglishModelAndNamesTheLanguage() {
         XCTAssertEqual(VoiceWords.speechLocaleCandidates(chosen: "", phone: "en_SE"), ["en-SE", "en-US"])
-        XCTAssertEqual(VoiceWords.speechLocaleCandidates(chosen: "sv-SE", phone: "en_SE"), ["sv-SE", "en-US"])
-        XCTAssertEqual(VoiceWords.speechLocaleCandidates(chosen: "", phone: "sv_FI"), ["sv-FI", "sv-SE", "en-US"])
+        XCTAssertEqual(VoiceWords.speechLocaleCandidates(chosen: "sv-SE", phone: "en_SE"), ["sv-SE"])
+        XCTAssertEqual(VoiceWords.speechLocaleCandidates(chosen: "", phone: "sv_FI"), ["sv-FI", "sv-SE"])
         XCTAssertEqual(VoiceWords.answerLanguageLine(spokenIn: "en_US", english: false),
                        "Answer in English, the language the note was spoken in.")
         XCTAssertEqual(VoiceWords.answerLanguageLine(spokenIn: "sv-SE", english: false),

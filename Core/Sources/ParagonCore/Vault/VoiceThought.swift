@@ -502,6 +502,46 @@ public struct VoiceThought: Equatable, Sendable {
         return out
     }
 
+    // MARK: Build 415 (audit of 25 Dec 2026)
+
+    /// Finding 8: the title for a recording whose own title is taken: the day after it, and
+    /// from the second one of a day a number ("Standup 2026-12-25", "Standup 2026-12-25 2").
+    /// Never longer than a title may be (80 letters): the words give way, not the day.
+    public static func datedTitle(_ title: String, day: DateOnly, number: Int = 1) -> String {
+        let suffix = " " + day.description + (number > 1 ? " \(number)" : "")
+        var base = cleanTitle(title)
+        if base.count + suffix.count > 80 {
+            base = String(base.prefix(80 - suffix.count)).trimmingCharacters(in: .whitespaces)
+        }
+        while base.hasSuffix(".") || base.hasSuffix(",") { base.removeLast() }
+        return base + suffix
+    }
+
+    /// Finding 29: Apple's model reads about 4,000 tokens at once — this many letters.
+    public static let oneRead = 6000
+
+    /// Finding 29: a thought longer than one read is read in pieces, like a meeting. Until
+    /// build 414 a thought under 30 minutes was summed up from its first 6,000 letters (about
+    /// seven minutes) and the rest was left out of the summary and the tasks.
+    public static func readsInPieces(_ transcript: String) -> Bool {
+        clean(transcript).count > oneRead
+    }
+
+    /// Finding 29: the seconds a write-up gets when it is caught up later (PARAGON in front):
+    /// a minute for one read, a minute per piece for a long one, at most 15 minutes.
+    public static func catchUpLimit(for transcript: String) -> Double {
+        guard readsInPieces(transcript) else { return 60 }
+        return min(900, Double(pieces(of: transcript).count) * 60)
+    }
+
+    /// Finding 45: the line under a summary when Apple's model refused some pieces. Nil when
+    /// every piece was read.
+    public static func skippedLine(skipped: Int, of total: Int) -> String? {
+        guard skipped > 0, total > 0 else { return nil }
+        let parts = skipped == 1 ? "1 part" : "\(skipped) parts"
+        return "\(parts) of \(total) could not be summed up by Apple's model. The words are in the full text."
+    }
+
     public static func clean(_ text: String) -> String {
         let one = text.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
         return hasWords(one) ? one : ""
@@ -523,6 +563,19 @@ public struct VoiceThought: Equatable, Sendable {
     }
 }
 
+/// Build 415: what filing a recorded thought gave. `listed` is false when the note is saved
+/// but its line and tasks could not be put into the Inbox (or the daily note, or the project).
+public struct VoiceFiling: Equatable, Sendable {
+    public var title: String
+    public var path: String
+    public var listed: Bool
+}
+
+/// Build 415: a late summary is in its note, but its tasks could not be put into the Inbox.
+public struct VoiceTasksNotListed: Error {
+    public init() {}
+}
+
 public extension Vault {
     /// Files a recorded thought: a new note in Resources, every task as an open Inbox task, and
     /// one Inbox line under Notes leading to the note. Returns the new note's title.
@@ -541,30 +594,57 @@ public extension Vault {
     /// Build 405: `project` (a project note's path, from **Record notes** on a calendar event)
     /// takes the actions and the line instead of the Inbox. A project that is gone, or
     /// `into: .today`, files as before.
+    ///
+    /// Build 415 (audit finding 8): a title that is already taken gets the day ("Standup
+    /// 2026-12-25"), then a number. Until then such a recording got NO note — every repeat of a
+    /// meeting with the same name. (Finding 45:) once the note is saved, a failing Inbox step
+    /// no longer reports "nothing filed": the note is named, and `listed` is false.
     func fileVoiceThoughtNote(_ thought: VoiceThought, today: DateOnly = .today(),
                               into place: CaptureTarget = .inbox,
-                              project: String? = nil) throws -> (title: String, path: String) {
+                              project: String? = nil) throws -> VoiceFiling {
         guard !thought.isEmpty else { throw VaultError.invalidTitle }
         guard let folder = config.folder(for: .resource) else { throw VaultError.invalidTitle }
-        let title = thought.finalTitle
-        let fileName = try freeFileName(forTitle: title, inFolder: folder)
+        var thought = thought
+        var title = thought.finalTitle
+        var fileName: String
+        do {
+            fileName = try freeFileName(forTitle: title, inFolder: folder)
+        } catch VaultError.noteAlreadyExists {
+            var free: (title: String, fileName: String)?
+            for number in 1...99 {
+                let candidate = VoiceThought.datedTitle(title, day: today, number: number)
+                if let name = try? freeFileName(forTitle: candidate, inFolder: folder) {
+                    free = (candidate, name)
+                    break
+                }
+            }
+            guard let free else { throw VaultError.noteAlreadyExists(title) }
+            title = free.title
+            fileName = free.fileName
+            // The note's own title line, its heading and the Inbox link all follow.
+            thought.spokenTitle = title
+        }
         let note = Note(relativePath: "\(folder)/\(fileName).md", kind: .resource,
                         text: thought.noteText(today: today), modifiedAt: Date())
         try save(note)
 
-        var target: Note
-        if place != .today, let project, CloudFiles.exists(url(for: project)),
-           let found = try? loadNote(relativePath: project) {
-            target = found
-        } else {
-            target = try (place == .today ? dailyNote(for: today) : inboxNote())
+        do {
+            var target: Note
+            if place != .today, let project, CloudFiles.exists(url(for: project)),
+               let found = try? loadNote(relativePath: project) {
+                target = found
+            } else {
+                target = try (place == .today ? dailyNote(for: today) : inboxNote())
+            }
+            for item in thought.finalTaskItems() {
+                target.append(task: item)
+            }
+            target.appendLine(VoiceThought.inboxNoteLine(title: title, duration: thought.duration, meeting: thought.isMeeting), under: "Notes")
+            try save(target)
+        } catch {
+            return VoiceFiling(title: title, path: note.relativePath, listed: false)
         }
-        for item in thought.finalTaskItems() {
-            target.append(task: item)
-        }
-        target.appendLine(VoiceThought.inboxNoteLine(title: title, duration: thought.duration, meeting: thought.isMeeting), under: "Notes")
-        try save(target)
-        return (title, note.relativePath)
+        return VoiceFiling(title: title, path: note.relativePath, listed: true)
     }
 
     /// The late summary of a voice note (`VoiceThought.enriched`), and its tasks into the Inbox.
@@ -583,6 +663,9 @@ public extension Vault {
         try save(note)
         let list = VoiceThought(transcript: "x", tasks: tasks, recordedAt: Date(), duration: 0).finalTasks
         if !list.isEmpty {
+            // Build 415 (finding 45): the summary is in the note now. When only this step fails
+            // it is said (`VoiceTasksNotListed`); a second try would find nothing to do.
+            do {
             var target: Note
             if intoDay == nil, let intoProject, CloudFiles.exists(url(for: intoProject)),
                let found = try? loadNote(relativePath: intoProject) {
@@ -592,6 +675,9 @@ public extension Vault {
             }
             for task in list { target.append(task: TaskParser.normalized(TaskItem(title: task))) }
             try save(target)
+            } catch {
+                throw VoiceTasksNotListed()
+            }
         }
         return true
     }
