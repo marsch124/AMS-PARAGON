@@ -1,5 +1,6 @@
 import SwiftUI
 import ParagonCore
+import MetricKit
 #if os(macOS)
 import AppKit
 #endif
@@ -37,6 +38,9 @@ struct ParagonApp: App {
                 // A link opened while this window is up (a click on the Today's plan widget)
                 // goes to this window and does not make a second one (build 276).
                 .modifier(TakesLinksInOpenWindow())
+                // Audit finding 30b: while a backup is put back, the window says so.
+                .modifier(RestoringCover(model: model))
+                .onAppear { StartRecord.firstScreen() }
                 #if os(macOS)
                 .modifier(OpensSettingsWindow(model: model))
                 #endif
@@ -364,3 +368,131 @@ struct PlannerMenuButton: View {
     }
 }
 #endif
+
+/// Audit finding 30b: while a backup is being put back, nothing can be typed or ticked, and the
+/// window says why. The saves themselves are refused by `Vault.isHeldForRestore`.
+struct RestoringCover: ViewModifier {
+    @ObservedObject var model: AppModel
+
+    func body(content: Content) -> some View {
+        content
+            .disabled(model.isRestoring)
+            .overlay {
+                if model.isRestoring {
+                    VStack(spacing: 8) {
+                        ProgressView()
+                        Text("Putting your backup back\u{2026}")
+                            .font(Txt.sectionTitle)
+                        Text("Your notes can be changed again when it is done. No note is removed.")
+                            .font(Txt.list)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                    }
+                    .padding(20)
+                    .frame(maxWidth: 340)
+                    .background(Theme.canvas, in: RoundedRectangle(cornerRadius: 12))
+                    .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.secondary.opacity(0.3), lineWidth: 1))
+                    .padding(20)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("restoring.cover")
+                }
+            }
+    }
+}
+
+// MARK: - The start log (audit finding 35)
+
+/// Writes the steps of each start (Core's `StartLog`) and keeps what Apple's MetricKit hands
+/// over about crashes and freezes. Both stay in this device's own storage, outside the notes
+/// folder and outside iCloud; nothing is sent anywhere.
+@MainActor
+enum StartRecord {
+    nonisolated private static let folder: URL = FileManager.default
+        .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("PARAGON starts", isDirectory: true)
+    nonisolated static let log = StartLog(fileURL: folder.appendingPathComponent("starts.txt"))
+    nonisolated private static let reportsFolder = folder.appendingPathComponent("Reports", isDirectory: true)
+    private static var sawScreen = false
+    private static var receiver: DiagnosticsReceiver?
+    private static var observers: [NSObjectProtocol] = []
+
+    private static var isOff: Bool {
+        #if DEBUG
+        return TestVault.isWanted
+        #else
+        return false
+        #endif
+    }
+
+    static func begin() {
+        guard !isOff else { return }
+        log.begin(build: BuildStamp.number)
+    }
+
+    /// Before `begin`, and in the test runs, the log writes nothing.
+    static func note(_ phase: StartPhase, count: Int? = nil) { log.note(phase, count: count) }
+
+    /// The end of the model's `init`. What is not part of the start waits until it is over.
+    static func initFinished() {
+        note(.prepared)
+        guard !isOff else { return }
+        DispatchQueue.main.async {
+            let receiver = DiagnosticsReceiver()
+            self.receiver = receiver
+            MXMetricManager.shared.add(receiver)
+            #if os(iOS)
+            let phases: [(Notification.Name, StartPhase)] = [
+                (UIApplication.didEnterBackgroundNotification, .wentAway),
+                (UIApplication.didReceiveMemoryWarningNotification, .memoryLow),
+                (UIApplication.willTerminateNotification, .closed)]
+            #else
+            let phases: [(Notification.Name, StartPhase)] = [(NSApplication.willTerminateNotification, .closed)]
+            #endif
+            for (name, phase) in phases {
+                observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
+                    log.note(phase)
+                })
+            }
+        }
+    }
+
+    static func firstScreen() {
+        guard !sawScreen else { return }
+        sawScreen = true
+        note(.firstScreen)
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(10))
+            note(.settled)
+        }
+    }
+
+    /// Apple's reports on this device, newest first.
+    nonisolated static func reports() -> [URL] {
+        ((try? FileManager.default.contentsOfDirectory(at: reportsFolder, includingPropertiesForKeys: nil)) ?? [])
+            .filter { $0.pathExtension == "json" }
+            .sorted { $0.lastPathComponent > $1.lastPathComponent }
+    }
+
+    /// Keeps the newest five.
+    nonisolated static func keep(_ report: Data) {
+        let fm = FileManager.default
+        try? fm.createDirectory(at: reportsFolder, withIntermediateDirectories: true)
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd HHmmss"
+        let name = "Report \(formatter.string(from: Date())) \(UUID().uuidString.prefix(4)).json"
+        try? report.write(to: reportsFolder.appendingPathComponent(name), options: .atomic)
+        for old in reports().dropFirst(5) { try? fm.removeItem(at: old) }
+    }
+}
+
+/// Apple calls this on a thread of its own, at the next start after a crash or a freeze.
+final class DiagnosticsReceiver: NSObject, MXMetricManagerSubscriber {
+    #if os(iOS)
+    func didReceive(_ payloads: [MXMetricPayload]) {}
+    #endif
+
+    func didReceive(_ payloads: [MXDiagnosticPayload]) {
+        for payload in payloads { StartRecord.keep(payload.jsonRepresentation()) }
+    }
+}

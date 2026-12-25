@@ -34,7 +34,7 @@ public enum SettingsFinder {
         .init(id: "rhythm", title: "Review rhythm", words: "how long waits look at again I looked at it today aspirations goals projects areas"),
         .init(id: "lastSync", title: "Last sync", words: "report conflicts warnings"),
         .init(id: "widget", title: "Widget", words: "widgets home screen status"),
-        .init(id: "about", title: "About", words: "version details device id build"),
+        .init(id: "about", title: "About", words: "version details device id build last starts log crash report"),
     ]
 
     /// The typed words, lower case, accents folded.

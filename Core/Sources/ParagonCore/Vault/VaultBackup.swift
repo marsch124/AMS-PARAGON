@@ -12,6 +12,19 @@ public struct VaultBackup: Identifiable, Equatable, Sendable {
     /// copy is in. Nil for a copy inside the vault, and for an outside copy in the old place,
     /// straight in "PARAGON Backups", where every copy went up to build 315.
     public var subfolder: String? = nil
+    /// How many notes were not on the device when the copy was made, so they are not in it
+    /// (audit finding 30a). Nil when the copy says some files are missing and its list cannot
+    /// be read here yet.
+    public var missingNotes: Int? = 0
+
+    /// Every note was in it.
+    public var isWhole: Bool { missingNotes == 0 }
+
+    /// "3 notes missing", or nil for a whole copy.
+    public var missingWords: String? {
+        guard let missingNotes else { return "some notes may be missing" }
+        return missingNotes == 0 ? nil : "\(missingNotes) note\(missingNotes == 1 ? "" : "s") missing"
+    }
 
     public var id: String { subfolder.map { "\($0)/\(folderName)" } ?? folderName }
 
@@ -28,6 +41,13 @@ public struct VaultBackup: Identifiable, Equatable, Sendable {
 
     /// How many before-sync copies are kept, newest first.
     public static let keptSyncCopies = 5
+    /// How many copies of one kind (daily, rename, manual, before restore) are kept of today
+    /// and of yesterday (audit finding 40). Until then all of them were, and an afternoon of
+    /// renaming left a whole copy of the notes in iCloud for each name.
+    public static let keptOfOneKindPerDay = 5
+    /// A copy this young is never cleared out: the rename or the restore it was made for may
+    /// still be at work.
+    public static let alwaysKeptFor: TimeInterval = 600
     /// One copy per day is kept for this many days (today included).
     public static let keptDays = 14
     /// One copy per week is kept for this many days back.
@@ -35,8 +55,8 @@ public struct VaultBackup: Identifiable, Equatable, Sendable {
 
     /// The copies to clear out (build 307, hardening-06). Until then the ten newest of any kind
     /// were kept, so with automatic sync a few hours of before-sync copies pushed the daily ones
-    /// out the same day. Kept now: the newest copy of all; the 5 newest before-sync copies; every
-    /// other copy of today and yesterday; the newest copy of each of the last 14 days; the newest copy of each week of the last two
+    /// out the same day. Kept now: the newest copy of all, and the newest whole one; the 5 newest
+    /// before-sync copies; of today and yesterday the 5 newest of each other kind; the newest copy of each of the last 14 days; the newest copy of each week of the last two
     /// months; and anything named in `protecting`. Everything else goes.
     public static func toRemove(from backups: [VaultBackup], now: Date,
                                 calendar: Calendar = .current,
@@ -44,24 +64,32 @@ public struct VaultBackup: Identifiable, Equatable, Sendable {
         let newestFirst = backups.sorted { $0.date > $1.date }
         var keep = protecting
         if let newest = newestFirst.first { keep.insert(newest.folderName) }
+        // A copy with notes missing never takes the place of the last whole one.
+        if let whole = newestFirst.first(where: \.isWhole) { keep.insert(whole.folderName) }
         for copy in newestFirst.filter({ $0.reason == "sync" }).prefix(keptSyncCopies) {
             keep.insert(copy.folderName)
         }
         let today = calendar.startOfDay(for: now)
         let dayLimit = calendar.date(byAdding: .day, value: -(keptDays - 1), to: today) ?? today
         let weekLimit = calendar.date(byAdding: .day, value: -keptWeeksSpan, to: today) ?? today
-        // Every copy of the last two days that is not a before-sync copy stays: the copy made
-        // before a restore or a rename is the way back, and must not be pushed out by the next
-        // one the same day.
+        // The copy made before a restore or a rename is the way back, so the last two days keep
+        // more than one a day: the newest of each kind, so that ten renames cannot push out
+        // the day's copy or one he made himself.
         let recentLimit = calendar.date(byAdding: .day, value: -1, to: today) ?? today
+        var ofOneKind: [String: Int] = [:]
         for copy in newestFirst where copy.reason != "sync" && copy.date >= recentLimit {
-            keep.insert(copy.folderName)
+            let kind = "\(copy.date >= today ? "today" : "yesterday") \(copy.reason)"
+            ofOneKind[kind, default: 0] += 1
+            if ofOneKind[kind, default: 0] <= keptOfOneKindPerDay
+                || now.timeIntervalSince(copy.date) < alwaysKeptFor { keep.insert(copy.folderName) }
         }
         var seenDays: Set<Date> = []
         var seenWeeks: Set<String> = []
         // The day's and the week's copy is one that is not a before-sync copy when there is one:
-        // those have their own five places and must not stand in for the daily copy.
-        let ordered = newestFirst.filter { $0.reason != "sync" } + newestFirst.filter { $0.reason == "sync" }
+        // those have their own five places and must not stand in for the daily copy. But a whole
+        // copy of any kind goes before one with notes missing.
+        let byKind = newestFirst.filter { $0.reason != "sync" } + newestFirst.filter { $0.reason == "sync" }
+        let ordered = byKind.filter(\.isWhole) + byKind.filter { !$0.isWhole }
         for copy in ordered {
             let day = calendar.startOfDay(for: copy.date)
             if day >= dayLimit, seenDays.insert(day).inserted { keep.insert(copy.folderName) }
@@ -214,9 +242,37 @@ public extension Vault {
                 .filter { $0.pathExtension.lowercased() == "md" }
                 .count) ?? 0
             return VaultBackup(folderName: name, date: date, noteCount: count,
-                               reason: parts.count > 1 ? parts[1] : "manual", subfolder: subfolder)
+                               reason: parts.count > 1 ? parts[1] : "manual", subfolder: subfolder,
+                               missingNotes: Self.missingNotes(in: url))
         }
         .sorted { $0.date > $1.date }
+    }
+
+    /// The file in a copy that names what could not be copied into it.
+    static let skippedFileName = "skipped.txt"
+
+    /// How many notes a copy says it does not hold (audit finding 30a). Never waits for iCloud:
+    /// nil while the list itself is not here.
+    private static func missingNotes(in copy: URL) -> Int? {
+        let list = copy.appendingPathComponent(skippedFileName)
+        guard CloudFiles.exists(list) else { return 0 }
+        if contentsNotHere(list) {
+            CloudFiles.startDownload(list)
+            return nil
+        }
+        guard let text = try? String(contentsOf: list, encoding: .utf8) else { return nil }
+        return countOfNotes(in: text.split(separator: "\n").map(String.init))
+    }
+
+    /// The notes among `paths`. Old removed notes and the app's own small files are not counted.
+    private static func countOfNotes(in paths: [String]) -> Int {
+        paths.filter { $0.lowercased().hasSuffix(".md") && !$0.hasPrefix(stateFolderName + "/") }.count
+    }
+
+    /// Whether a file's contents are still with iCloud, under its own name or as a placeholder.
+    private static func isStillInCloud(_ url: URL) -> Bool {
+        CloudFiles.presence(of: url) == .away
+            || (!FileManager.default.fileExists(atPath: url.path) && CloudFiles.exists(url))
     }
 
     /// Copies every note and the vault's settings into a new backup folder. Returns nil when
@@ -524,7 +580,7 @@ public extension Vault {
             // Never waits for iCloud (build 261): copying a file whose contents are not on this
             // device would wait until they came, on the main thread. It is left out and named in
             // skipped.txt; the signature marks it, so the next backup runs once it has arrived.
-            if CloudFiles.presence(of: source) == .away {
+            if Self.isStillInCloud(source) {
                 skipped.append(relativePath)
                 continue
             }
@@ -555,7 +611,7 @@ public extension Vault {
         }
         if !skipped.isEmpty {
             // Written beside the notes so it is plain, later, what this copy does not hold.
-            try? skipped.joined(separator: "\n").write(to: target.appendingPathComponent("skipped.txt"),
+            try? skipped.joined(separator: "\n").write(to: target.appendingPathComponent(Self.skippedFileName),
                                                        atomically: true, encoding: .utf8)
         }
         // The copy is whole: the mark comes off. A mark that cannot be taken off leaves the
@@ -570,14 +626,18 @@ public extension Vault {
                 pruneBackups(now: now)
             }
         }
-        return VaultBackup(folderName: name, date: now, noteCount: copied, reason: reason, subfolder: subfolder)
+        return VaultBackup(folderName: name, date: now, noteCount: copied, reason: reason, subfolder: subfolder,
+                           missingNotes: Self.countOfNotes(in: skipped))
     }
 
     /// Puts the notes from a backup back into the vault, after saving the current state as a
     /// backup of its own. Notes created since the backup are left where they are.
     @discardableResult
-    func restore(_ backup: VaultBackup, now: Date = Date()) throws -> RestoreResult {
-        try restore(backup, outsideIn: nil, now: now)
+    ///
+    /// `deviceID` is this device's own (audit finding 30b): of the sync memories in the copy
+    /// only that one is put back.
+    func restore(_ backup: VaultBackup, deviceID: String? = nil, now: Date = Date()) throws -> RestoreResult {
+        try restore(backup, outsideIn: nil, deviceID: deviceID, now: now)
     }
 
     /// Puts an **outside copy** back into the vault (build 315): its notes, settings, pictures
@@ -587,13 +647,47 @@ public extension Vault {
     /// copy holds the pictures. Nothing is deleted: files made since the copy stay where they
     /// are, and neither the copy restored from nor the two fresh ones are cleared out.
     @discardableResult
-    func restoreOutsideCopy(_ backup: VaultBackup, in place: URL, now: Date = Date()) throws -> RestoreResult {
-        try restore(backup, outsideIn: place, now: now)
+    func restoreOutsideCopy(_ backup: VaultBackup, in place: URL, deviceID: String? = nil,
+                            now: Date = Date()) throws -> RestoreResult {
+        try restore(backup, outsideIn: place, deviceID: deviceID, now: now)
+    }
+
+    /// Files of a copy that are never put back (audit finding 30b): what **another device**
+    /// remembers of its last sync and its line in the list of devices — an old memory makes
+    /// that device take what it did since for changes to undo — and notes that had been
+    /// removed when the copy was made. All of them stay in the copy.
+    func staysInTheCopy(_ relativePath: String, deviceID: String?) -> Bool {
+        let state = Self.stateFolderName + "/"
+        guard relativePath.hasPrefix(state) else { return false }
+        var path = String(relativePath.dropFirst(state.count))
+        if let real = CloudFiles.realName(ofPlaceholder: (path as NSString).lastPathComponent) {
+            let folder = (path as NSString).deletingLastPathComponent
+            path = folder.isEmpty ? real : "\(folder)/\(real)"
+        }
+        if path.hasPrefix(VaultDevices.folderName + "/") { return true }
+        if path.hasPrefix(deletedFolderURL.lastPathComponent + "/") { return true }
+        guard path.hasPrefix("sync-state-") else { return false }
+        return path != deviceID.map { syncStateURL(deviceID: $0).lastPathComponent }
+    }
+
+    /// Takes away the half-written files a restore leaves when the app is closed in the middle
+    /// of it. Only files with the name a restore gives them; walks the folder, so never on the
+    /// main thread.
+    func clearRestoreLeftovers() {
+        guard let walker = FileManager.default.enumerator(at: rootURL, includingPropertiesForKeys: nil) else { return }
+        for case let url as URL in walker {
+            if url.lastPathComponent == backupsURL.lastPathComponent,
+               url.deletingLastPathComponent().lastPathComponent == Self.stateFolderName {
+                walker.skipDescendants()
+            } else if url.lastPathComponent.hasPrefix(Self.restoreTempPrefix), url.pathExtension == "tmp" {
+                try? FileManager.default.removeItem(at: url)
+            }
+        }
     }
 
     /// One restore, from the vault's own Backups folder (`folder` nil) or from a folder of
     /// outside copies.
-    private func restore(_ backup: VaultBackup, outsideIn place: URL?, now: Date) throws -> RestoreResult {
+    private func restore(_ backup: VaultBackup, outsideIn place: URL?, deviceID: String?, now: Date) throws -> RestoreResult {
         let fm = FileManager.default
         let source = place.map { outsideCopyURL(backup, in: $0) }
             ?? backupsURL.appendingPathComponent(backup.folderName, isDirectory: true)
@@ -617,7 +711,12 @@ public extension Vault {
         guard let walker = fm.enumerator(at: source, includingPropertiesForKeys: [.isRegularFileKey]) else {
             return RestoreResult(written: 0, failed: [])
         }
-        for case let fileURL as URL in walker {
+        // This device's sync memory first (audit finding 30b): a restore cut off half-way must
+        // not leave older notes beside a newer memory, which would read the actions that are
+        // not in them as removed.
+        let ownState = deviceID.map { syncStateURL(deviceID: $0).lastPathComponent }
+        let files = walker.compactMap { $0 as? URL }
+        for fileURL in files.filter({ $0.lastPathComponent == ownState }) + files.filter({ $0.lastPathComponent != ownState }) {
             guard (try? fileURL.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else { continue }
             // From path components, so a symlinked or oddly spelled path cannot turn into a
             // relative path that escapes the vault.
@@ -625,7 +724,7 @@ public extension Vault {
             guard components.count > sourceComponents.count,
                   Array(components.prefix(sourceComponents.count)) == sourceComponents else { continue }
             let relative = components.dropFirst(sourceComponents.count).joined(separator: "/")
-            guard relative != "signature.txt", relative != "skipped.txt", relative != Self.ownerFileName,
+            guard relative != "signature.txt", relative != Self.skippedFileName, relative != Self.ownerFileName,
                   !relative.isEmpty else { continue }
             // What is left of a restore that was cut off: never a file of the vault.
             guard !fileURL.lastPathComponent.hasPrefix(Self.restoreTempPrefix) else { continue }
@@ -633,6 +732,7 @@ public extension Vault {
             // another folder (or before a move back) carries other ones; restored, they would
             // tell every device that the notes are somewhere else. Never restored.
             guard !VaultMove.isMoveOwn(relative) else { continue }
+            guard !staysInTheCopy(relative, deviceID: deviceID) else { continue }
             // A file of the backup that is itself only an iCloud stub here — a backup made on the
             // other device — cannot be restored from this one; copied, it would put a stub into
             // the vault (build 261).
@@ -736,7 +836,7 @@ public extension Vault {
             // A rehearsal never waits for iCloud (build 261). A **note** not on this device would
             // make it rehearse part of the vault, so it refuses; any other file (an old deleted
             // note, the other device's sync state) is left out, as a backup leaves it out.
-            if CloudFiles.presence(of: source) == .away {
+            if Self.isStillInCloud(source) {
                 if relativePath.lowercased().hasSuffix(".md"), kind(forRelativePath: relativePath) != nil {
                     throw VaultError.notDownloadedYet(relativePath)
                 }
@@ -762,8 +862,15 @@ public extension Vault {
                 continue
             }
             guard (try? fileURL.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
-                  let relative = relativePath(for: fileURL) else { continue }
-            let ext = fileURL.pathExtension.lowercased()
+                  var relative = relativePath(for: fileURL) else { continue }
+            // A placeholder stands for a file that is still in iCloud. Until audit finding 30a
+            // it was passed over without a word, and the copy looked whole.
+            if let real = CloudFiles.realName(ofPlaceholder: fileURL.lastPathComponent) {
+                let folder = (relative as NSString).deletingLastPathComponent
+                relative = folder.isEmpty ? real : "\(folder)/\(real)"
+                if fm.fileExists(atPath: url(for: relative).path) { continue }
+            }
+            let ext = (relative as NSString).pathExtension.lowercased()
             guard ext == "md" || ext == "json" || ext == "txt"
                     || (withPictures && Self.pictureExtensions.contains(ext)) else { continue }
             // Review of build 319: a move's markers belong to the folder, not to the notes.
@@ -784,7 +891,7 @@ public extension Vault {
             let values = try? source.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
             let stamp = values?.contentModificationDate?.timeIntervalSince1970 ?? 0
             let size = values?.fileSize ?? 0
-            let away = CloudFiles.presence(of: source) == .away ? "@away" : ""
+            let away = Self.isStillInCloud(source) ? "@away" : ""
             return "\(path)@\(stamp)@\(size)\(away)"
         }.joined(separator: "\n")
     }

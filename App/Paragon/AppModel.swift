@@ -676,6 +676,7 @@ final class AppModel: ObservableObject {
 
     init() {
         log("launch build \(BuildStamp.number)")
+        StartRecord.begin()
         noteFirstInstallForNewVersion()
         HelpDesk.shared.screenKey = section?.key
         HelpDesk.shared.screenName = section?.title
@@ -781,6 +782,7 @@ final class AppModel: ObservableObject {
         }
         #endif
         watchForExternalChanges()
+        StartRecord.initFinished()
         // The day's backup and the clearing of old deleted notes run a few seconds after launch,
         // from `restoreVault` (build 261): both walk the whole vault, and the first screen needs
         // neither.
@@ -1428,13 +1430,15 @@ final class AppModel: ObservableObject {
     /// His yes: open the folder (and, for one that is not a vault yet, set it up).
     func confirmFolderChoice() {
         guard let choice = folderChoice else { return }
+        let setUpNow: Bool
         switch choice.finding {
-        case .vault, .notAVault: break
+        case .vault: setUpNow = false
+        case .notAVault: setUpNow = true
         default: return
         }
         folderLookTask?.cancel()
         folderChoice = nil
-        openVault(at: choice.url)
+        openVault(at: choice.url, setUpNow: setUpNow)
     }
 
     /// His no: nothing was written, and nothing is.
@@ -1443,7 +1447,9 @@ final class AppModel: ObservableObject {
         folderChoice = nil
     }
 
-    func openVault(at url: URL, ownFolder: Bool = false) {
+    /// `setUpNow`: he has just said yes to making this folder his notes folder, so its standard
+    /// folders and first notes are made at once, online or not.
+    func openVault(at url: URL, ownFolder: Bool = false, setUpNow: Bool = false) {
         guard !isSyncing else {
             errorMessage = "A sync is running. Try again when it has finished."
             return
@@ -1460,7 +1466,7 @@ final class AppModel: ObservableObject {
         let opened: Vault
         do {
             opened = try Vault(rootURL: url)
-            try opened.bootstrap()
+            try prepareFolder(opened, setUpNow: setUpNow)
         } catch {
             if scoped { url.stopAccessingSecurityScopedResource() }
             errorMessage = error.localizedDescription
@@ -1491,17 +1497,66 @@ final class AppModel: ObservableObject {
         undoOffer = nil
         cloudWatcher.watch(opened.rootURL)
         watchDevices()
+        StartRecord.note(.folderOpened)
         reload()
+        StartRecord.note(.notesRead, count: notes.count)
+        followArrival(of: opened)
         // Build 340: lines waiting in the outbox (Share, Shortcuts, AMS Seedboard) are filed as
         // soon as there is a vault. Before, the only looks came when the window appeared and on
         // `.active` — both BEFORE PARAGON's own folder had opened (it opens off the main thread),
         // so on the Mac they waited until the window was hidden and shown again.
         afterUpdate { [weak self] in self?.drainOutbox() }
         fetchCloudFiles(force: true)
+        sayIfARestoreWasCutOff()
         backUpDaily()
         purgeOldDeleted()
         scheduleAutoSync()
         vaultOpenedForOwnFolder()
+    }
+
+    // MARK: A folder iCloud is still listing (audit finding 31)
+
+    private var arrivalTask: Task<Void, Never>?
+
+    /// The standard folders and first notes, at once — unless the folder is in iCloud and was
+    /// set up before: what looks missing may only not be listed yet, and `followArrival` does
+    /// it when the list is here.
+    private func prepareFolder(_ vault: Vault, setUpNow: Bool) throws {
+        let inCloud = (try? vault.rootURL.resourceValues(forKeys: [.isUbiquitousItemKey]))?.isUbiquitousItem == true
+        vault.isArriving = VaultArrival.hasToWait(inCloud: inCloud, justSetUp: setUpNow)
+        if !vault.isArriving { try vault.bootstrap() }
+    }
+
+    /// Looks every two seconds whether the folder's list has settled (`VaultArrival`). Then what
+    /// was held back is done: missing standard folders, waiting lines, the health line.
+    private func followArrival(of vault: Vault) {
+        arrivalTask?.cancel()
+        guard vault.isArriving else { return }
+        let opened = Date()
+        let root: URL = vault.rootURL
+        let config: VaultConfig = vault.config
+        arrivalTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                let waited = Date().timeIntervalSince(opened)
+                try? await Task.sleep(for: .seconds(waited > VaultArrival.longestWait ? 10 : 2))
+                guard !Task.isCancelled, let self, self.vault === vault else { return }
+                let gathered = self.cloudWatcher.hasGathered
+                @MainActor func quiet() -> TimeInterval { self.cloudWatcher.lastHeard.map { Date().timeIntervalSince($0) } ?? 0 }
+                guard VaultArrival.isTimeToLook(gathered: gathered, quietFor: quiet(),
+                                                waited: Date().timeIntervalSince(opened)) else { continue }
+                let look: FolderLook = await AppModel.offMain { FolderLook.look(at: root, config: config) }
+                guard !Task.isCancelled, self.vault === vault else { return }
+                let standing = VaultArrival.standing(gathered: gathered, quietFor: quiet(),
+                                                     waited: Date().timeIntervalSince(opened), look: look)
+                guard standing != .arriving else { continue }
+                self.log("the folder's list is here: \(standing)")
+                vault.isArriving = false
+                if standing == .listed { try? vault.bootstrap() }
+                self.drainOutbox()
+                self.updateHealthLine()
+                return
+            }
+        }
     }
 
     func closeVault() {
@@ -1511,6 +1566,7 @@ final class AppModel: ObservableObject {
         }
         flushPendingEdits()
         guard settleFocusBeforeLeavingVault() else { return }
+        arrivalTask?.cancel()
         autoSyncTask?.cancel()
         noteDeviceTask?.cancel()
         noteDeviceTask = nil
@@ -1893,7 +1949,13 @@ final class AppModel: ObservableObject {
         #endif
         guard let url = try? URL(resolvingBookmarkData: data, options: options,
                                  relativeTo: nil, bookmarkDataIsStale: &stale) else { return nil }
-        if stale { storeBookmark(for: url) }
+        // Audit finding 47: a bookmark can only be made while the folder may be read, and one
+        // that could not be renewed used to take the old, still working one with it.
+        if stale {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            storeBookmark(for: url, renewing: true)
+        }
         return url
     }
 
@@ -1922,13 +1984,17 @@ final class AppModel: ObservableObject {
             return
         }
         securityScopedURL = url.startAccessingSecurityScopedResource() ? url : nil
+        StartRecord.note(.folderFound)
         do {
             let vault = try Vault(rootURL: url)
-            try vault.bootstrap()
+            try prepareFolder(vault, setUpNow: false)
             self.vault = vault
             cloudWatcher.watch(vault.rootURL)
             watchDevices()
+            StartRecord.note(.folderOpened)
             reload()
+            StartRecord.note(.notesRead, count: notes.count)
+            followArrival(of: vault)
             afterUpdate { [weak self] in self?.drainOutbox() }  // build 340, see `openVault`
             scheduleAutoSync()
             vaultOpenedForOwnFolder()
@@ -1938,6 +2004,7 @@ final class AppModel: ObservableObject {
             Task { @MainActor [weak self] in
                 try? await Task.sleep(for: .seconds(5))
                 guard let self, self.vault === vault else { return }
+                self.sayIfARestoreWasCutOff()
                 self.backUpDaily()
                 self.purgeOldDeleted()
             }
@@ -1974,12 +2041,16 @@ final class AppModel: ObservableObject {
         openVault(at: url)
     }
 
-    private func storeBookmark(for url: URL) {
+    private func storeBookmark(for url: URL, renewing: Bool = false) {
         #if os(macOS)
         let data = try? url.bookmarkData(options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil)
         #else
         let data = try? url.bookmarkData(options: [.minimalBookmark], includingResourceValuesForKeys: nil, relativeTo: nil)
         #endif
+        if data == nil, renewing {
+            log("the notes folder's bookmark could not be renewed; the old one is kept")
+            return
+        }
         defaults.set(data, forKey: bookmarkKey)
         // Kept past a close, so the welcome screen can offer the way back.
         if data != nil { defaults.set(data, forKey: lastVaultBookmarkKey) }
@@ -2251,7 +2322,8 @@ final class AppModel: ObservableObject {
             return
         }
         lastParkedSweep = now
-        lookForParkedVersions(in: notes.map(\.relativePath))
+        // Audit finding 47: the work notes, templates, settings and small lists too.
+        lookForParkedVersions(in: notes.map(\.relativePath) + (vault?.pathsBesidesNotes() ?? []))
     }
 
     /// Asks iCloud, on another thread, whether it holds a second version of these notes. Each one
@@ -2288,6 +2360,12 @@ final class AppModel: ObservableObject {
         for path in found.notYet {
             parkedTries[path, default: 0] += 1
             if parkedTries[path, default: 0] <= 5 { parkedToAsk.insert(path) }
+        }
+        if !found.listsJoined.isEmpty {
+            log("iCloud had parked a version of \(found.listsJoined.joined(separator: ", ")); put together")
+            refreshSavedSearches()
+            refreshSnippets()   // reads the tags made and not used yet
+            firstPicks = vault.firstPicks()
         }
         guard let message = found.message else { return }
         for kept in found.kept {
@@ -6199,7 +6277,10 @@ final class AppModel: ObservableObject {
         // the day's mark says: Settings showed "Not yet" beside a first copy inside the vault.
         let neverMade = defaults.double(forKey: lastOutsideBackupKey) == 0
         guard force || neverMade || defaults.string(forKey: lastOutsideBackupDayKey) != today else { return }
+        guard !isRestoring else { return }
         if notes.isEmpty, !notesWaitingForCloud.isEmpty { return }
+        // Audit finding 30a: the day's copy waits for notes still coming, as the inside one does.
+        if !force, !mayMakeDailyCopy(partMadeToday: outsidePartDay == today) { return }
         guard !outsideBackupRunning else { return }
         let chosen = chosenBackupPlace()
         let wantedChosen = defaults.data(forKey: outsideBackupBookmarkKey) != nil
@@ -6218,7 +6299,11 @@ final class AppModel: ObservableObject {
             guard self.vault?.rootURL == root else { return }
             switch outcome {
             case .success(let made):
-                self.defaults.set(today, forKey: self.lastOutsideBackupDayKey)
+                if made?.isWhole ?? true {
+                    self.defaults.set(today, forKey: self.lastOutsideBackupDayKey)
+                } else {
+                    self.outsidePartDay = today
+                }
                 // Nothing changed since the last one: that copy is still the whole vault, so
                 // the date shown stays the day it was made.
                 if let made {
@@ -6263,6 +6348,63 @@ final class AppModel: ObservableObject {
         defaults.set(line, forKey: lastOutsideRestoreLineKey)
         defaults.set(root.path, forKey: lastOutsideRestoreVaultKey)
         lastOutsideRestoreLine = line
+    }
+
+    // MARK: One restore at a time, and nothing beside it (audit finding 30b)
+
+    /// The copy being put back, on disk while that lasts: found at the next start, it means
+    /// PARAGON was closed in the middle of it.
+    private let restoreUnderWayKey = "restoreUnderWay"
+    private let restoreUnderWayVaultKey = "restoreUnderWayVault"
+
+    /// Held like a sync for the whole restore, so the timed sync, a tap on Sync now and the
+    /// re-reads all wait: a sync that met half the notes put back would take the missing lines
+    /// for removed actions. And every save through the app's own `Vault` is refused meanwhile.
+    private func holdForRestore(of backup: VaultBackup, in vault: Vault) {
+        isSyncing = true
+        isRestoring = true
+        vault.isHeldForRestore = true
+        defaults.set(DayWords.plainWithTime(backup.date), forKey: restoreUnderWayKey)
+        defaults.set(vault.rootURL.path, forKey: restoreUnderWayVaultKey)
+    }
+
+    private func letGoAfterRestore(in vault: Vault) {
+        vault.isHeldForRestore = false
+        isSyncing = false
+        isRestoring = false
+        defaults.removeObject(forKey: restoreUnderWayKey)
+        defaults.removeObject(forKey: restoreUnderWayVaultKey)
+    }
+
+    /// Waits until no backup is being made: one that ran beside the restore would hold half of
+    /// each. False when one is still at it after two minutes.
+    private func backupsAreDone() async -> Bool {
+        for _ in 0..<240 {
+            if !dailyBackupRunning, !outsideBackupRunning, backupsOffMain == 0 { return true }
+            try? await Task.sleep(for: .milliseconds(500))
+        }
+        return false
+    }
+
+    static let restoreWaitsForBackup = "A backup is still being made, so nothing was restored. Try again when it has finished."
+
+    /// Says once that the last restore was cut off, and takes away what it left half-written.
+    private func sayIfARestoreWasCutOff() {
+        guard let vault, !isRestoring, let stamp = defaults.string(forKey: restoreUnderWayKey),
+              defaults.string(forKey: restoreUnderWayVaultKey) == vault.rootURL.path else { return }
+        defaults.removeObject(forKey: restoreUnderWayKey)
+        defaults.removeObject(forKey: restoreUnderWayVaultKey)
+        log("the last restore was cut off")
+        let words = "PARAGON was closed while it put back the copy of \(stamp), so some notes may be from that copy and others as they were. No note was removed. To finish, restore that copy again. To go back, restore the last copy made before that. Both are in Settings \u{203A} Backups."
+        errorMessage = errorMessage.map { "\($0)\n\n\(words)" } ?? words
+        let root: URL = vault.rootURL
+        let config: VaultConfig = vault.config
+        Task {
+            _ = await AppModel.offMain { () -> Bool in
+                (try? Vault(rootURL: root, config: config))?.clearRestoreLeftovers()
+                return true
+            }
+        }
     }
 
     /// True while a restore from the outside copy is at work. It holds `isSyncing` so nothing
@@ -6400,23 +6542,26 @@ final class AppModel: ObservableObject {
         }
         flushPendingEdits()
         outsideRestoreChoice?.finding = .restoring(backup)
-        // The restore works off the main thread for up to a minute. Held like a sync for all
-        // of it, so the timed sync, a tap on Sync now and the re-reads all wait: a sync that
-        // met half the notes put back would take the missing lines for deleted tasks.
-        isSyncing = true
-        isRestoring = true
+        // The restore works off the main thread for up to a minute (`holdForRestore`).
+        holdForRestore(of: backup, in: vault)
         let root: URL = vault.rootURL
         let config: VaultConfig = vault.config
+        let device: String = deviceID
         Task { [weak self] in
+            guard await self?.backupsAreDone() == true else {
+                self?.letGoAfterRestore(in: vault)
+                self?.outsideRestoreChoice = nil
+                self?.errorMessage = AppModel.restoreWaitsForBackup
+                return
+            }
             let outcome: Result<RestoreResult, Error> = await AppModel.offMain {
                 let scoped = chosen?.startAccessingSecurityScopedResource() ?? false
                 defer { if scoped { chosen?.stopAccessingSecurityScopedResource() } }
-                return Result { try Vault(rootURL: root, config: config).restoreOutsideCopy(backup, in: place) }
+                return Result { try Vault(rootURL: root, config: config).restoreOutsideCopy(backup, in: place, deviceID: device) }
             }
             guard let self else { return }
             // Let go on every way out, a failed restore included.
-            self.isSyncing = false
-            self.isRestoring = false
+            self.letGoAfterRestore(in: vault)
             self.outsideRestoreChoice = nil
             guard self.vault?.rootURL == root else { return }
             let stamp = DayWords.plainWithTime(backup.date)
@@ -6427,6 +6572,7 @@ final class AppModel: ObservableObject {
                 self.vault?.reloadConfig()
                 self.selectedNotePath = nil
                 self.reload()
+                self.drainOutbox()   // lines caught meanwhile were kept
                 // Build 316: the same words stay in Settings, under the button.
                 self.rememberOutsideRestore(result.line(stamp: stamp), root: root)
                 self.refreshBackups()
@@ -6472,7 +6618,8 @@ final class AppModel: ObservableObject {
             guard let self else { return }
             switch await self.backUpOffMain(reason: "manual") {
             case .made(let made):
-                self.flash("Backup saved: \(made.noteCount) note\(made.noteCount == 1 ? "" : "s")")
+                self.flash("Backup saved: \(made.noteCount) note\(made.noteCount == 1 ? "" : "s")"
+                           + (made.missingWords.map { ", \($0): still coming from iCloud" } ?? ""))
             case .unchanged:
                 self.flash("Nothing changed since the last backup")
             case .failed:
@@ -6480,6 +6627,34 @@ final class AppModel: ObservableObject {
             }
             self.backUpOutside(reason: "manual", force: true)
         }
+    }
+
+    /// How many copies `backUpOffMain` is making right now; a restore waits for them.
+    private var backupsOffMain = 0
+
+    // MARK: The day's copy while notes are still coming (audit finding 30a)
+
+    private var dailyCopyWaitsSince: Date?
+    private var dailyCopyRetry: Task<Void, Never>?
+    /// The day a copy with notes missing was made, inside and outside: one such copy a day.
+    private var insidePartDay: String?
+    private var outsidePartDay: String?
+
+    /// `DailyCopy.isDue`; when it is not, looks again in five minutes, also on a Mac left open.
+    private func mayMakeDailyCopy(partMadeToday: Bool) -> Bool {
+        let waiting = notesWaitingForCloud.count
+        if waiting == 0 { dailyCopyWaitsSince = nil } else if dailyCopyWaitsSince == nil { dailyCopyWaitsSince = Date() }
+        let waited = dailyCopyWaitsSince.map { Date().timeIntervalSince($0) } ?? 0
+        if DailyCopy.isDue(waiting: waiting, waitedFor: waited, partMadeToday: partMadeToday) { return true }
+        if dailyCopyRetry == nil {
+            log("the day's backup waits: \(waiting) notes still coming")
+            dailyCopyRetry = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(300))
+                self?.dailyCopyRetry = nil
+                self?.backUpDaily()
+            }
+        }
+        return false
     }
 
     enum BackupOutcome { case made(VaultBackup), unchanged, failed }
@@ -6490,6 +6665,12 @@ final class AppModel: ObservableObject {
     /// Like `backUpDaily`, a `Vault` of its own is made from the plain folder URL.
     func backUpOffMain(reason: String) async -> BackupOutcome {
         guard let vault else { return .failed }
+        guard !isRestoring else {
+            errorMessage = VaultError.restoreUnderWay.localizedDescription
+            return .failed
+        }
+        backupsOffMain += 1
+        defer { backupsOffMain -= 1 }
         flushPendingEdits()
         fetchCloudFiles()
         let root: URL = vault.rootURL
@@ -6535,7 +6716,9 @@ final class AppModel: ObservableObject {
         // Not while nothing but notes still coming from iCloud is here (build 261): the copy
         // would hold nothing, and the day would be marked done anyway. The background pass calls
         // this again when notes arrive.
+        guard !isRestoring else { return }
         if notes.isEmpty, !notesWaitingForCloud.isEmpty { return }
+        guard mayMakeDailyCopy(partMadeToday: insidePartDay == today) else { return }
         guard !dailyBackupRunning else { return }
         // Build 414: after a failed copy, not again before a quarter of an hour has gone.
         if let failed = dailyBackupFailed, failed.day == today, Date().timeIntervalSince(failed.at) < 900 { return }
@@ -6557,7 +6740,12 @@ final class AppModel: ObservableObject {
             case .success(let made):
                 // Build 414: the day is marked done here, when there is a copy (or nothing
                 // changed) — no longer "whatever it found".
-                self.defaults.set(today, forKey: self.lastBackupDayKey)
+                // Audit finding 30a: a copy with notes missing leaves the day open for a whole one.
+                if made?.isWhole ?? true {
+                    self.defaults.set(today, forKey: self.lastBackupDayKey)
+                } else {
+                    self.insidePartDay = today
+                }
                 self.dailyBackupFailed = nil
                 if let made { self.log("backup saved: \(made.folderName)") }
                 self.refreshBackups()
@@ -6602,25 +6790,49 @@ final class AppModel: ObservableObject {
             return
         }
         flushPendingEdits()
-        do {
-            let result = try vault.restore(backup)
-            log("restored \(backup.folderName): \(result.written) files, \(result.failed.count) not written")
-            selectedNotePath = nil
-            reload()
-            refreshBackups()
-            if result.isComplete, result.written == 0 {
-                // Build 307 (hardening-02): "Restored 0 files" read like success.
-                errorMessage = "Nothing was put back: the copy \(backup.folderName) held no files that could be restored. Your notes are as they were."
-            } else if result.isComplete {
-                flash("Restored \(result.written) file\(result.written == 1 ? "" : "s") from \(backup.folderName)")
-            } else {
-                // The rest of the vault is restored; these files are still as they were.
-                errorMessage = "Restored \(result.written) of \(result.written + result.failed.count) files. "
-                    + "\(result.failed.count) could not be written and still hold what they held before: "
-                    + result.failed.prefix(5).joined(separator: ", ")
+        // Audit finding 30b: off the main thread, and nothing else saves or syncs meanwhile.
+        holdForRestore(of: backup, in: vault)
+        let root: URL = vault.rootURL
+        let config: VaultConfig = vault.config
+        let device: String = deviceID
+        Task { [weak self] in
+            guard await self?.backupsAreDone() == true else {
+                self?.letGoAfterRestore(in: vault)
+                self?.errorMessage = AppModel.restoreWaitsForBackup
+                return
             }
-        } catch {
-            errorMessage = "The backup could not be restored: \(error.localizedDescription)"
+            let outcome: Result<RestoreResult, Error> = await AppModel.offMain {
+                Result { try Vault(rootURL: root, config: config).restore(backup, deviceID: device) }
+            }
+            guard let self else { return }
+            self.letGoAfterRestore(in: vault)
+            guard self.vault === vault else { return }
+            switch outcome {
+            case .success(let result): self.restored(backup, result)
+            case .failure(let error):
+                self.errorMessage = "The backup could not be restored: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    private func restored(_ backup: VaultBackup, _ result: RestoreResult) {
+        log("restored \(backup.folderName): \(result.written) files, \(result.failed.count) not written")
+        // The settings came back with the copy: read them from the file again.
+        vault?.reloadConfig()
+        selectedNotePath = nil
+        reload()
+        drainOutbox()   // lines caught meanwhile were kept
+        refreshBackups()
+        if result.isComplete, result.written == 0 {
+            // Build 307 (hardening-02): "Restored 0 files" read like success.
+            errorMessage = "Nothing was put back: the copy \(backup.folderName) held no files that could be restored. Your notes are as they were."
+        } else if result.isComplete {
+            flash("Restored \(result.written) file\(result.written == 1 ? "" : "s") from \(backup.folderName)")
+        } else {
+            // The rest of the vault is restored; these files are still as they were.
+            errorMessage = "Restored \(result.written) of \(result.written + result.failed.count) files. "
+                + "\(result.failed.count) could not be written and still hold what they held before: "
+                + result.failed.prefix(5).joined(separator: ", ")
         }
     }
 
@@ -6765,7 +6977,9 @@ final class AppModel: ObservableObject {
             }
             // The sync works off the main thread, so it gets a vault object of its own (hardening-19);
             // what the screen shows afterwards comes from `reload()`, on the main actor, from the app's own.
-            let engine = SyncEngine(vault: try Vault(rootURL: vault.rootURL, config: vault.config), store: remindersStore,
+            let engineVault = try Vault(rootURL: vault.rootURL, config: vault.config)
+            engineVault.isArriving = vault.isArriving   // audit finding 31
+            let engine = SyncEngine(vault: engineVault, store: remindersStore,
                                     deviceID: deviceID, config: vault.config)
             // Build 332: what was deleted on this device goes without the two-minute wait.
             let toldRemoved = removedHere

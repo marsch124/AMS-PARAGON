@@ -586,6 +586,9 @@ public final class SyncEngine {
                 if config.syncDailyNotes, reminder.listName == config.dailyNotesListName {
                     // Reminders added to the daily list belong in today's note, created on demand.
                     if notesByPath[todayPath] == nil {
+                        // Audit finding 31: not made while the folder's list is still coming.
+                        // The reminder stays where it is and the next sync takes it in.
+                        if vault.isArriving, !CloudFiles.exists(vault.url(for: todayPath)) { continue }
                         notesByPath[todayPath] = try vault.dailyNote(for: DateOnly(now()))
                         listForPath[todayPath] = reminder.listName
                     }

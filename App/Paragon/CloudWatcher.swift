@@ -17,6 +17,10 @@ final class CloudWatcher {
     private var query: NSMetadataQuery?
     private var observers: [NSObjectProtocol] = []
     private var lastReport: Date?
+    /// Audit finding 31: whether iCloud has given its first full report on the folder, and when
+    /// it last said anything at all. Reports held back by `quietFor` count too.
+    private(set) var hasGathered = false
+    private(set) var lastHeard: Date?
 
     /// Reports no more often than this: a download of many files fires an update per file, and
     /// each report costs a re-read of the vault.
@@ -36,7 +40,11 @@ final class CloudWatcher {
                      Notification.Name.NSMetadataQueryDidUpdate] {
             let observer = NotificationCenter.default.addObserver(forName: name, object: query,
                                                                  queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.report() }
+                MainActor.assumeIsolated {
+                    if name == .NSMetadataQueryDidFinishGathering { self?.hasGathered = true }
+                    self?.lastHeard = Date()
+                    self?.report()
+                }
             }
             observers.append(observer)
         }
@@ -50,6 +58,8 @@ final class CloudWatcher {
         observers.forEach(NotificationCenter.default.removeObserver)
         observers = []
         lastReport = nil
+        hasGathered = false
+        lastHeard = nil
     }
 
     private func report() {
