@@ -223,7 +223,7 @@ struct InboxTriageView: View {
                                 ForEach(visibleNotes, id: \.self) { line in
                                     InboxNoteRow(line: line,
                                                  makeTask: { changeInbox { InboxNotes.makingTask($0, line: line) } },
-                                                 delete: { changeInbox { InboxNotes.removing($0, line: line) } },
+                                                 delete: { if let inbox { model.removeInboxNote(line, from: inbox.relativePath) } },
                                                  open: { title in model.openWikiLink(title, from: model.vault?.config.inboxFile ?? "Inbox.md") })
                                         .listRowBackground(plainRowFill)
                                 }
@@ -367,7 +367,7 @@ struct InboxTriageView: View {
 
     // MARK: Doing things
 
-    /// Build 299: Make task or Delete on a captured note — the Inbox note's text, changed.
+    /// Build 299: Make task on a captured note — the Inbox note's text, changed.
     private func changeInbox(_ change: (String) -> String) {
         guard let inbox else { return }
         let new = change(inbox.text)
@@ -391,19 +391,23 @@ struct InboxTriageView: View {
         // Build 316: date words that were read ("tomorrow 14:00") are saved as the date mark.
         let line: String = PlainDateChip.line(text, ignoring: ignoredDateWords)
         let path: String = inbox.relativePath
-        // The field is empty at once, so the next line can be typed while the place is found.
-        newItem = ""
-        ignoredDateWords = nil
         // Round 352: with **Add the place name** on (Settings), the same look-up as Quick
         // capture: a few seconds at most, and with no answer the line is saved as written.
         // The place goes at the end of the words; `addTask` moves the date mark behind it.
         if CapturePlace.isOn {
+            // The field is empty at once, so the next line can be typed while the place is
+            // found. A line that was refused comes back in front of what was typed since.
+            newItem = ""
+            ignoredDateWords = nil
             Task { @MainActor in
                 let place: String? = await CapturePlace.shared.name()
-                model.addTask(CaptureLines.placed(line, at: place), to: path)
+                if !model.addTask(CaptureLines.placed(line, at: place), to: path) {
+                    newItem = TypedField.puttingBack([text], typedSince: newItem, separator: " ")
+                }
             }
-        } else {
-            model.addTask(line, to: path)
+        } else if model.addTask(line, to: path) {
+            newItem = ""
+            ignoredDateWords = nil
         }
     }
 

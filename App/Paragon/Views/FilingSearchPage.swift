@@ -7,7 +7,8 @@ import ParagonCore
 /// under it as `FilingPlaces` draws — Suggested, Recent, All projects and areas — filtered
 /// by what he types with `FilingOrder.matching`, the one rule the Core tests cover.
 ///
-/// Pressing Return files to the first place shown. A tap on a row is the action, so there is
+/// Pressing Return files to the first place shown, once something is typed; with an empty
+/// field it files nothing. A tap on a row is the action, so there is
 /// no Save button; Cancel (Escape on the Mac) closes it and files nothing.
 struct FilingSearchPage: View {
     @EnvironmentObject private var model: AppModel
@@ -104,7 +105,9 @@ struct FilingSearchPage: View {
                 .textFieldStyle(.plain)
                 .focused($focused)
                 .submitLabel(.done)
-                .onSubmit { if let first = firstPlace { file(first) } }
+                .onSubmit {
+                    if let first = FilingOrder.placeForReturn(firstPlace, query: query) { file(first) }
+                }
                 .accessibilityIdentifier("file.search.field")
         }
         .padding(.horizontal, 10)

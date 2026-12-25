@@ -51,6 +51,12 @@ public enum FilingOrder {
     /// A list this short gets no groups.
     public static let shortList = 6
 
+    /// The place the keyboard's Done (Return) files into: the first one shown, and only when
+    /// something was typed. With nothing typed the first place is nobody's choice.
+    public static func placeForReturn(_ first: Place?, query: String) -> Place? {
+        query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : first
+    }
+
     /// Build 332: the places whose name holds EVERY word typed in the search field.
     /// Capitals and accents do not count ("norrkop" finds "Norrköping"). An empty search
     /// gives the places back unchanged. Places where a word of the name BEGINS with the

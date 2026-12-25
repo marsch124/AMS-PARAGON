@@ -6103,3 +6103,10 @@ The shared "All keys" window (AMS-Keys package, fixed-keys form `KeysWindow(grou
 - **A recording's sound and words are removed only by `VoiceRecorder.forget`, after the note is saved.** From Stop until then it stands in `keptSounds`; what happens to an entry is decided in Core `VoiceWaiting.next`, never in the app.
 - **A new microphone means a new `AVAudioEngine`** (`startAgain`), into the same stream and `SoundKeeper`; both convert per buffer format.
 - **Never take Apple's "nearest" language** without `VoiceWords.sameLanguage`.
+
+## Build 416 — notes keep every word (25 Dec 2026)
+- Audit release B (findings 4, 5, 6, 7, 11, 14, 15, 16, 17, 34). Spec: HowItWorks.md, the "Build 416 —" line. Tests: `NotesKeepWordsTests`, `ScreensKeepWordsTests`.
+- **An editor registers in `AppModel.openEditors` and leaves it only when its save answered true.** Never mark a note as saved without reading the answer of `saveText`.
+- **`addTask` answers true or false**: a field is emptied only on true.
+- **What a task takes with it is decided once, in `Note.taskBlock`** — removing, moving and Undo use the same lines.
+- "Remove for good" acts on the list it was given (`Vault.purge(list)`), never on everything.

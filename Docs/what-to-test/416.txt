@@ -1,0 +1,7 @@
+Build 416 (25 Dec 2026) — Notes keep every word
+1. In today's note, type a line of your own under Plan, then move a time block. Your line is still there.
+2. In the Inbox, turn a task with two small steps into a note. The steps are in the note. Undo puts everything back.
+3. Remove a note in the Inbox with the bin. Press Undo.
+4. Deleted: search for a word, then empty the list. Only the notes on the list go.
+5. New note: use a name you already have. The page stays open and says why.
+6. Quick capture: save, and type the next thought at once. The window stays open.

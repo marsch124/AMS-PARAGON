@@ -229,9 +229,9 @@ public extension Vault {
         }
     }
 
-    /// A template's words — for its editor and for a new note. **This one waits for iCloud**
-    /// when it must (review of 414): handing back nothing for a file that is only not here
-    /// yet opened the editor empty, and the first letter typed was saved over the real file.
+    /// A template's words for a new note. **This one waits for iCloud** when it must (review
+    /// of 414). The editor uses `readTemplate`, which never waits and never says "empty" for
+    /// a file it could not read.
     func templateText(named name: String) -> String? {
         try? String(contentsOf: templatesURL.appendingPathComponent("\(name).md"), encoding: .utf8)
     }

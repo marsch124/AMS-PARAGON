@@ -45,6 +45,12 @@ struct NoteEditorView: View {
     @State private var vaultPath: String?
     /// The note's real text (markers included) that the shown text was made from.
     @State private var baseText = ""
+    /// This editor's own entry among the open ones.
+    @State private var editorID = UUID()
+    /// While a save is refused with the settings block folded away: the whole unsaved text.
+    /// The block on screen's behalf comes from here, so a line typed in it before it was
+    /// folded is not lost.
+    @State private var unsavedWhole: String?
     /// The shown text of the last save this editor made itself. When the model hands that same
     /// text back, it is our own save coming home, not a change from outside (build 240).
     @State private var lastWritten: String?
@@ -102,8 +108,17 @@ struct NoteEditorView: View {
     /// `baseText`, the latest copy of the file, so a line a button wrote while the block was
     /// folded (**Serves…**, **Tags…**) is kept rather than overwritten by an older copy.
     private func wholeText(from shown: String, folded: Bool) -> String {
-        let unfolded = folded ? FrontmatterFold.joined(head: FrontmatterFold.head(of: baseText), body: shown) : shown
+        let unfolded = folded ? FrontmatterFold.joined(head: FrontmatterFold.head(of: unsavedWhole ?? baseText), body: shown) : shown
         return TaskIDMasking.restored(unfolded, from: baseText)
+    }
+
+    /// Puts text on screen that is not saved, and marks it so.
+    private func showUnsaved(_ whole: String, startedFrom: String) {
+        lastWritten = nil
+        baseText = startedFrom
+        unsavedWhole = whole
+        isDirty = true
+        text = shownText(from: whole, folded: frontmatterFolded)
     }
 
     /// Only drawn while there is a block to fold and the text is being edited.
@@ -114,25 +129,34 @@ struct NoteEditorView: View {
             if isPhone { phoneBody } else { deskBody }
         }
         .onAppear {
-            baseText = storedText
-            text = displayText
             vaultPath = model.vaultPath
-            model.flushEditor = flushSave
+            if let unsaved = model.takeUnsaved(forNoteAt: path) {
+                // Typed here before, and its save was refused: the words come back, unsaved.
+                showUnsaved(unsaved.text, startedFrom: unsaved.startedFrom)
+            } else if !isDirty {
+                baseText = storedText
+                unsavedWhole = nil
+                lastWritten = nil
+                text = displayText
+            }
+            model.openEditors.open(editorID, flush: flushSave)
         }
         .onDisappear {
-            model.flushEditor = nil
+            // Only this editor's entry: the next one may be open already.
+            model.openEditors.close(editorID)
             // Runs while SwiftUI is swapping views; save after the update, not inside it.
             pendingSave?.cancel()
             pendingSave = nil
             if isDirty {
                 let unsaved = wholeText(from: text, folded: frontmatterFolded)
-                let startedFrom = baseText
-                let openedIn = vaultPath
+                // The model has the words from here, for the vault the note was opened from: it
+                // saves them, or keeps them when that is refused, and this editor asks for them
+                // when it is back on screen.
+                model.keepUnsaved(unsaved, forNoteAt: path, startedFrom: baseText, root: vaultPath ?? "")
                 isDirty = false
-                model.afterUpdate {
-                    // Only into the vault the note was opened from.
-                    if model.vaultPath == openedIn { model.saveText(unsaved, forNoteAt: path, startedFrom: startedFrom) }
-                }
+                unsavedWhole = nil
+                let closing = path
+                model.afterUpdate { model.saveUnsavedWords(closing: closing) }
             }
         }
         .onChange(of: storedText) { _, newValue in
@@ -168,8 +192,14 @@ struct NoteEditorView: View {
             pendingSave = nil
             if isDirty {
                 lastWritten = nil
-                model.saveText(wholeText(from: text, folded: wasFolded), forNoteAt: path, startedFrom: baseText)
+                let whole = wholeText(from: text, folded: wasFolded)
+                if model.saveText(whole, forNoteAt: path, startedFrom: baseText) == .failed {
+                    // Folded or unfolded, the typing stays on screen and stays unsaved.
+                    showUnsaved(whole, startedFrom: baseText)
+                    return
+                }
                 isDirty = false
+                unsavedWhole = nil
                 baseText = model.note(at: path)?.text ?? baseText
             }
             text = displayText
@@ -183,6 +213,7 @@ struct NoteEditorView: View {
             pendingSave?.cancel()
             pendingSave = nil
             isDirty = false
+            unsavedWhole = nil
             model.trash(note)
         }
         .alert("Rename \u{201C}\(note?.displayTitle ?? "")\u{201D}", isPresented: $renamingNote) {
@@ -1213,7 +1244,8 @@ struct NoteEditorView: View {
     }
 
     private func scheduleSave(_ newValue: String) {
-        guard newValue != displayText else {
+        // With an unsaved settings block folded away, the same words on screen are not the file's.
+        guard newValue != displayText || (unsavedWhole != nil && isDirty) else {
             // Back to exactly what the file holds: ⌘Z straight after typing, ⇧⌘Z straight
             // after ⌘Z, or a letter typed and deleted. The save still waiting from the last
             // key would write the older text over it, and the screen would never show it
@@ -1253,6 +1285,7 @@ struct NoteEditorView: View {
             return
         }
         isDirty = false
+        unsavedWhole = nil
         baseText = model.note(at: path)?.text ?? baseText
         if outcome == .replaced, let now = model.note(at: path)?.text {
             // The note changed on the other device meanwhile: it now holds both changes put
@@ -1280,7 +1313,8 @@ struct NoteEditorView: View {
         guard canAdd else { return }
         flushSave()
         // Build 316: date words that were read ("tomorrow 14:00") are saved as the date mark.
-        model.addTask(PlainDateChip.line(newTask, ignoring: ignoredDateWords), to: path)
+        // Refused: the words stay in the field.
+        guard model.addTask(PlainDateChip.line(newTask, ignoring: ignoredDateWords), to: path) else { return }
         newTask = ""
         ignoredDateWords = nil
     }

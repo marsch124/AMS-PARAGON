@@ -281,13 +281,18 @@ struct SettingsView: View {
                         pickingBackupFolder = true
                         showingImporter = true
                     }
+                    // Two buttons in one form row: without a style of their own, one press on
+                    // the iPhone presses both, and the second forgets the chosen folder.
+                    .buttonStyle(.borderless)
                     .accessibilityIdentifier("settings.outsideBackup.choose")
                     if model.outsideBackupFolderName != nil {
                         Button("Keep it on \(AppModel.thisDevice)") { model.keepOutsideBackupOnDevice() }
+                            .buttonStyle(.borderless)
                             .accessibilityIdentifier("settings.outsideBackup.useDevice")
                     }
                     #if os(macOS)
                     Button("Show in Finder") { model.showOutsideBackupsInFinder() }
+                        .buttonStyle(.borderless)
                         .accessibilityIdentifier("settings.outsideBackup.show")
                     #endif
                     Spacer()

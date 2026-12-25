@@ -33,6 +33,10 @@ struct QuickCaptureView: View {
     /// same screen the menu bar item and ⇧⌘N give - never a second capture screen
     /// that could answer differently.
     var embedded = false
+    /// The screen around this one holds other words: a save must not close it.
+    var staysOpen = false
+    /// Where the screen around this one keeps the typed words while another tile is chosen.
+    var draft: Binding<String> = .constant("")
     var onSaved: (() -> Void)? = nil
     /// Review round 8: what Cancel and Escape do where SwiftUI's `dismiss` cannot close the
     /// screen (the capture key's own panel on the Mac). Nil: `dismiss`.
@@ -64,7 +68,10 @@ struct QuickCaptureView: View {
     @State private var askingMany = false
     @State private var manyLines: [String] = []
     @State private var savedCount = 0
-    @State private var filing = false
+    /// Saves waiting for the place name. The field is free meanwhile.
+    @State private var filing = 0
+    /// Closes the screen a moment after a save.
+    @State private var closing: Task<Void, Never>?
 
     /// A date written in plain words ("tomorrow 14:00"), when the capture is a task and he has
     /// not taken it away. A note line keeps its words: only a task carries a date.
@@ -104,9 +111,19 @@ struct QuickCaptureView: View {
                 model.capturePreset = nil
                 text = preset
             }
+            if text.isEmpty { text = draft.wrappedValue }
+        }
+        .onDisappear {
+            closing?.cancel()
+            flying = false
+            confirmation = nil
         }
         .onChange(of: text) { _, now in if !now.isEmpty { onTyped?() } }
-        .onChange(of: text) { old, now in noticePaste(from: old, to: now) }
+        .onChange(of: text) { old, now in
+            // Words that only came back from another tile are not a paste.
+            if now != draft.wrappedValue { noticePaste(from: old, to: now) }
+            draft.wrappedValue = now
+        }
         .popover(isPresented: $showingSyntax) { CaptureSyntaxHelp() }
         .sheet(isPresented: $pickingDate) {
             // Round 8 (build 315): the same date window as a task's, with its **At** line, so
@@ -191,6 +208,9 @@ struct QuickCaptureView: View {
                 .sheetChrome(title: "Quick capture", tint: SidebarSection.inbox.tint,
                              actionTitle: "Save", showsAction: false,
                              cancel: { if let onCancel { onCancel() } else { dismiss() } }, act: save)
+                // A swipe down is easily made by accident; with words in the field only Cancel
+                // closes this. Inside the New screen that screen decides.
+                .interactiveDismissDisabled(canSave)
         }
     }
 
@@ -349,7 +369,7 @@ struct QuickCaptureView: View {
             AddChip(title: "!!") { insert("!!") }
             CaptureTagsChip(model: model, tags: tagChoice)
             DictateChip(text: $text, stopWhen: savedCount, startAtOnce: listenAtOnce)
-            ScanListChip { lines in commit(lines) }
+            ScanListChip { lines in commit(lines, fromField: false) }
         }
         .lineLimit(1)
     }
@@ -463,50 +483,85 @@ struct QuickCaptureView: View {
     /// Saves each line. With **Add the place name** on (Settings, pick 32) the place is looked
     /// up first — a few seconds at most — and added to every line; with no answer the lines
     /// are saved as written. The same path for a typed line, a pasted list and a scan.
-    private func commit(_ lines: [String]) {
-        guard !filing, !lines.isEmpty else { return }
+    ///
+    /// The field is empty at once, so a second capture can be typed while the first still
+    /// files; where and as what this one goes is settled now, not when the place is found.
+    /// Scanned lines never were in the field, so what is typed there stays (`fromField`).
+    private func commit(_ lines: [String], fromField: Bool = true) {
+        guard !lines.isEmpty else { return }
+        closing?.cancel()
+        flying = false
+        savedCount += 1   // Dictation stops on it, before the field is emptied.
+        let save = CaptureSave(lines: lines, target: target, asTask: !asNote,
+                               ignoredDateWords: fromField ? ignoredDateWords : nil)
+        if fromField {
+            text = ""
+            draft.wrappedValue = ""
+            ignoredDateWords = nil
+        }
         if CapturePlace.isOn {
-            filing = true
+            filing += 1
+            withAnimation(Motion.arrive) { confirmation = "Saving\u{2026}" }
             Task { @MainActor in
                 let place: String? = await CapturePlace.shared.name()
-                file(lines.map { CaptureLines.placed($0, at: place) }, asGiven: lines)
-                filing = false
+                filing -= 1
+                file(save, at: place)
             }
         } else {
-            file(lines, asGiven: lines)
+            file(save, at: nil)
         }
     }
 
-    /// `asGiven`: the same lines before the place name was added — what goes back into the
-    /// field when a line could be put nowhere.
-    private func file(_ lines: [String], asGiven: [String]) {
+    private func file(_ save: CaptureSave, at place: String?) {
         // Build 414: a line that could be put nowhere stays in the field, and nothing says
         // "Saved". (The message with the reason stands behind this sheet until it closes.)
-        let lost = zip(lines, asGiven).filter { model.capture(text: $0.0, target: target, asTask: !asNote) == .lost }.map(\.1)
+        let lost = save.lines.filter {
+            model.capture(text: CaptureLines.placed($0, at: place), target: save.target, asTask: save.asTask) == .lost
+        }
         guard lost.isEmpty else {
-            // As they were handed in (typed, pasted or scanned), without the place name.
-            text = lost.joined(separator: "\n")
+            // As they were handed in (typed, pasted or scanned), without the place name, and in
+            // front of what was typed since. In the New screen the words are kept there too:
+            // another tile may be chosen by now.
+            let since: String = embedded ? draft.wrappedValue : text
+            let back = TypedField.puttingBack(lost, typedSince: since)
+            if since.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { ignoredDateWords = save.ignoredDateWords }
+            draft.wrappedValue = back
+            text = back
             withAnimation(Motion.arrive) { confirmation = "NOT saved. Your words are still here." }
             return
         }
-        text = ""
-        ignoredDateWords = nil
-        savedCount += 1
         withAnimation(Motion.arrive) {
-            confirmation = lines.count > 1
-                ? "Saved \(lines.count) \(asNote ? "notes" : "tasks")"
+            confirmation = save.lines.count > 1
+                ? "Saved \(save.lines.count) \(save.asTask ? "tasks" : "notes")"
                 : (model.lastCaptureMessage ?? "Saved")
             flying = true
         }
-        onSaved?()
-        Task { @MainActor in
+        // The capture key's panel closes itself on this, so it is told only when it may.
+        if mayClose { onSaved?() }
+        closing?.cancel()
+        closing = Task { @MainActor in
             try? await Task.sleep(for: .seconds(0.5))
+            guard !Task.isCancelled else { return }
             withAnimation(Motion.arrive) { flying = false }
             try? await Task.sleep(for: .seconds(1.3))
+            guard !Task.isCancelled else { return }
             withAnimation(Motion.fade) { confirmation = nil }
-            if !compact { dismiss() }
+            if !compact, !staysOpen, mayClose { dismiss() }
         }
     }
+
+    /// A newer save has cancelled the older one's `closing` already.
+    private var mayClose: Bool {
+        TypedField.mayClose(text: text, underWay: filing, asking: askingMany || pickingDate || showingSyntax)
+    }
+}
+
+/// One press of Save: what was in the field, and where it goes.
+private struct CaptureSave {
+    let lines: [String]
+    let target: CaptureTarget
+    let asTask: Bool
+    let ignoredDateWords: String?
 }
 
 // MARK: The three kinds of chip

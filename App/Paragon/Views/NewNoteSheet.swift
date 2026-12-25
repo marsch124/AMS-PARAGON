@@ -124,12 +124,20 @@ struct NewNoteSheet: View {
     @FocusState private var nameFocused: Bool
     /// Round 9 (build 316): **Save** was pressed with no name; a red line under the field says so.
     @State private var nameMissing = false
+    /// Why the note could not be made (the name is taken). The screen stays open with it.
+    @State private var problem: String?
+    /// What is typed under **Capture**, kept here so another tile does not throw it away.
+    @State private var captureDraft = ""
+
+    private var hasWords: Bool {
+        canCreate || !captureDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             thingRow
             if thing.isCapture {
-                QuickCaptureView(embedded: true)
+                QuickCaptureView(embedded: true, staysOpen: canCreate, draft: $captureDraft)
             } else {
                 notePane
             }
@@ -146,6 +154,9 @@ struct NewNoteSheet: View {
         .sheetChrome(title: "New", tint: tint(for: thing), actionTitle: "Save",
                      canAct: true, showsAction: !thing.isCapture,
                      cancel: { dismiss() }, act: create)
+        // A swipe down is easily made by accident; with words in it, only Cancel closes this.
+        .interactiveDismissDisabled(hasWords)
+        .onChange(of: title) { _, _ in problem = nil }
         .onAppear {
             if let match = NewThing.forSection(model.section) {
                 thing = match
@@ -237,6 +248,13 @@ struct NewNoteSheet: View {
                         .font(Txt.label)
                         .foregroundStyle(Color.red)
                         .accessibilityIdentifier("new.name.missing")
+                }
+                if let problem {
+                    Text(problem)
+                        .font(Txt.label)
+                        .foregroundStyle(Color.red)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("new.name.problem")
                 }
             }
 
@@ -539,6 +557,7 @@ struct NewNoteSheet: View {
     private func pick(_ choice: NewThing) {
         guard choice != thing else { return }
         thing = choice
+        problem = nil
         servesGoal = ""
         parentArea = ""
         inArea = ""
@@ -601,9 +620,20 @@ struct NewNoteSheet: View {
             if horizon != .life, !servesGoal.isEmpty { extra.append(("goal", servesGoal)) }
         }
         let chosen = templateChoices.contains { $0.name == template } ? template : nil
-        model.createNote(kind: kind, title: trimmed, extraFrontmatter: extra,
-                         tags: tags, template: chosen)
-        dismiss()
+        // Closed only when the note is there. The reason is said here, not in an alert behind
+        // this sheet, and everything he chose is still on screen.
+        do {
+            guard let note = try model.makeNoteSayingWhy(kind: kind, title: trimmed, extraFrontmatter: extra,
+                                                         tags: tags, template: chosen) else {
+                problem = "No folder of notes is open."
+                return
+            }
+            model.show(note)
+            dismiss()
+        } catch {
+            problem = makeProblem(error, name: trimmed)
+            nameFocused = true
+        }
     }
 }
 

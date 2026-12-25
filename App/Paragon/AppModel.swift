@@ -168,7 +168,7 @@ enum AppSheet: String, Identifiable {
 
 /// Bumped on every push so the running build can be told apart from an older one.
 enum BuildStamp {
-    static let number = 415
+    static let number = 416
 }
 
 @MainActor
@@ -644,10 +644,13 @@ final class AppModel: ObservableObject {
 
     private var publishWatch: AnyCancellable?
 
-    /// Set by the note editor while a note is open: writes any unsaved text now. Called before
-    /// every change the model makes to notes, before a sync, and when the app quits, so the
-    /// editor's text and the model's copy never overwrite each other.
-    var flushEditor: (() -> Void)?
+    /// The note and template editors on screen; each writes its unsaved text when asked. Called
+    /// before every change the model makes to notes, before a sync, and when the app quits, so
+    /// an editor's text and the model's copy never overwrite each other.
+    let openEditors = OpenEditors()
+    /// Typing whose editor closed while its save was refused: notes by path, templates by name.
+    private var unsavedNotes = UnsavedWordsShelf()
+    private var unsavedTemplates = UnsavedWordsShelf()
     private var externalChangeTask: Task<Void, Never>?
     private var vaultSignature: String?
     private var terminationObserver: NSObjectProtocol?
@@ -1542,9 +1545,57 @@ final class AppModel: ObservableObject {
         clearHistory()
     }
 
-    /// Writes the editor's unsaved text, if any.
+    /// Writes the unsaved text of every open editor, and tries again what was refused when an
+    /// editor closed.
     func flushPendingEdits() {
-        flushEditor?()
+        openEditors.flushAll()
+        saveUnsavedWords()
+    }
+
+    /// The editor of this note is closing with unsaved text. Nothing is written yet (SwiftUI is
+    /// swapping views); `saveUnsavedWords` does it right after.
+    func keepUnsaved(_ text: String, forNoteAt path: String, startedFrom: String, root: String) {
+        unsavedNotes.keep(UnsavedWords(place: path, text: text, startedFrom: startedFrom, root: root))
+    }
+
+    /// What was typed in this note and could not be saved, handed back to its editor.
+    func takeUnsaved(forNoteAt path: String) -> UnsavedWords? {
+        guard let root = vaultPath else { return nil }
+        return unsavedNotes.take(path, in: root)
+    }
+
+    func takeUnsaved(forTemplate name: String) -> UnsavedWords? {
+        guard let root = vaultPath else { return nil }
+        return unsavedTemplates.take(name, in: root)
+    }
+
+    /// Saves what closed editors left. What is refused is kept, and said once: `closing` is the
+    /// note that was closed just now. A later try that is refused again says nothing new.
+    func saveUnsavedWords(closing: String? = nil) {
+        guard let root = vaultPath, !(unsavedNotes.isEmpty && unsavedTemplates.isEmpty) else { return }
+        for words in unsavedNotes.takeAll(in: root) {
+            let said = errorMessage
+            guard saveText(words.text, forNoteAt: words.place, startedFrom: words.startedFrom) == .failed else { continue }
+            unsavedNotes.keep(words)
+            if words.place == closing {
+                sayKept(note(at: words.place)?.displayTitle ?? words.place)
+            } else {
+                errorMessage = said
+            }
+        }
+        for words in unsavedTemplates.takeAll(in: root) {
+            let said = errorMessage
+            // Refused again: `saveTemplate` keeps nothing itself.
+            guard saveTemplate(named: words.place, text: words.text, startedFrom: words.startedFrom,
+                               announce: false) == .failed else { continue }
+            unsavedTemplates.keep(words)
+            errorMessage = said
+        }
+    }
+
+    private func sayKept(_ name: String) {
+        log("closed with unsaved words, kept: \(name). \(errorMessage ?? "")")
+        errorMessage = "What you typed in \u{201C}\(name)\u{201D} could not be saved yet. PARAGON tries again by itself and keeps your words until then. Do not quit PARAGON before that; open \u{201C}\(name)\u{201D} again to see them."
     }
 
     // MARK: Changes made outside the app
@@ -3113,20 +3164,18 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func deleteForGood(_ deleted: DeletedNote) {
+    /// Removes exactly these notes from Deleted, and says which could not be removed.
+    func removeForGood(_ list: [DeletedNote]) {
         guard let vault else { return }
-        do {
-            try vault.purge(deleted)
-            refreshDeleted()
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-    }
-
-    func emptyDeleted() {
-        guard let vault else { return }
-        for deleted in deletedNotes { try? vault.purge(deleted) }
+        let left = vault.purge(list)
         refreshDeleted()
+        guard !left.isEmpty else { return }
+        log("could not remove from Deleted: \(left.map(\.fileName))")
+        let names = left.prefix(3).map { "\u{201C}\($0.title)\u{201D}" }.joined(separator: ", ")
+        let more = left.count > 3 ? " and \(left.count - 3) more" : ""
+        errorMessage = list.count == 1
+            ? "\(names) could not be removed. It is still in Deleted."
+            : "\(left.count) of \(list.count) notes could not be removed and are still in Deleted: \(names)\(more)."
     }
 
     /// Notes that can be archived: the working PARA kinds and goals.
@@ -3511,12 +3560,20 @@ final class AppModel: ObservableObject {
         show(section: .timeBlocks, notePath: nil)
     }
 
-    func addTask(_ title: String, to path: String) {
+    /// False when the line was not added; the message then carries the words, and the caller
+    /// keeps them in its field.
+    func addTask(_ title: String, to path: String) -> Bool {
         flushPendingEdits()
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, var note = note(at: path) else { return }
-        note.append(task: TaskParser.normalized(TaskItem(title: trimmed)))
-        saveSettling(note)
+        guard !trimmed.isEmpty else { return false }
+        if var note = note(at: path) {
+            note.append(task: TaskParser.normalized(TaskItem(title: trimmed)))
+            if saveSettling(note) { return true }
+        } else {
+            errorMessage = "The note is not here just now."
+        }
+        errorMessage = (errorMessage.map { $0 + "\n\n" } ?? "") + "Not added: \u{201C}\(trimmed)\u{201D}"
+        return false
     }
 
     func addSubtask(_ title: String, to parent: TaskRef) {
@@ -3696,6 +3753,8 @@ final class AppModel: ObservableObject {
     }
 
     func renameTemplate(named name: String, to newName: String) {
+        // Typed words go into the file before it gets its new name.
+        flushPendingEdits()
         guard let vault else { return }
         do {
             try vault.renameTemplate(named: name, to: newName)
@@ -3709,6 +3768,8 @@ final class AppModel: ObservableObject {
     }
 
     func deleteTemplate(named name: String) {
+        // Saved first, so the closing editor has nothing left that would make the file anew.
+        flushPendingEdits()
         guard let vault else { return }
         do {
             try vault.deleteTemplate(named: name)
@@ -3719,21 +3780,56 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func templateText(named name: String) -> String {
-        vault?.templateText(named: name) ?? ""
+    /// A template's words for its editor, read off the main thread.
+    func readTemplate(named name: String) async -> TemplateRead {
+        guard let vault else { return .unreadable }
+        let root: URL = vault.rootURL
+        let config: VaultConfig = vault.config
+        return await AppModel.offMain { () -> TemplateRead in
+            guard let own = try? Vault(rootURL: root, config: config) else { return .unreadable }
+            return own.readTemplate(named: name)
+        }
+    }
+
+    /// What became of a template's save.
+    enum TemplateSaved: Equatable {
+        case saved
+        /// The file holds these words now; the editor shows them.
+        case replaced(String)
+        /// Nothing was written; the editor keeps its text.
+        case failed
     }
 
     /// `announce` is off while typing is being saved in the background, so the message is
     /// kept for the times you asked for it.
-    func saveTemplate(named name: String, text: String, announce: Bool = true) {
-        guard let vault else { return }
+    func saveTemplate(named name: String, text: String, startedFrom: String, announce: Bool = true) -> TemplateSaved {
+        guard let vault else { return .failed }
         do {
-            try vault.saveTemplate(named: name, text: text)
+            let done = try vault.saveTemplate(named: name, text: text, startedFrom: startedFrom)
             refreshSnippets()
-            if announce { flash("Saved the \(name) template") }
+            switch done {
+            case .saved:
+                if announce { flash("Saved the \(name) template") }
+                return .saved
+            case .merged(let both):
+                if announce { flash("Saved the \(name) template") }
+                return .replaced(both)
+            case .copied(let copy, let now):
+                errorMessage = "The \(name) template was changed outside the app while you were editing it. Your version is saved as \u{201C}\(copy)\u{201D} next to it; the template now shows the other version."
+                return .replaced(now)
+            }
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = "The \(name) template is not saved. \(error.localizedDescription) Your words are kept."
+            return .failed
         }
+    }
+
+    /// The editor of this template is closing: saved now, or kept for a later try.
+    func saveClosingTemplate(named name: String, text: String, startedFrom: String, root: String) {
+        if root == vaultPath,
+           saveTemplate(named: name, text: text, startedFrom: startedFrom, announce: false) != .failed { return }
+        unsavedTemplates.keep(UnsavedWords(place: name, text: text, startedFrom: startedFrom, root: root))
+        if root == vaultPath { sayKept(name) }
     }
 
     func refreshSnippets() {
