@@ -281,6 +281,18 @@ final class BackupsAndArrivalTests: XCTestCase {
         vault = try makeTemporaryVault()
     }
 
+    func testTheRestoreMarkEndsAfterADayForTheOtherDevices() {
+        let restore = LastRestore(at: now, deviceID: "mac")
+        var state = SyncState()
+        state.lastRun = now.addingTimeInterval(-3600)
+        let nextWeek = now.addingTimeInterval(7 * 86_400)
+        XCTAssertTrue(restore.isOpen(for: state, deviceID: "phone", now: now.addingTimeInterval(60)))
+        XCTAssertFalse(restore.isOpen(for: state, deviceID: "phone", now: nextWeek))
+        XCTAssertTrue(restore.isOpen(for: state, deviceID: "mac", now: nextWeek), "the device that restored")
+        state.settledRestore = restore.id
+        XCTAssertFalse(restore.isOpen(for: state, deviceID: "mac", now: now))
+    }
+
     // MARK: The reviewer's small ones
 
     func testTheWantedDayIsReadBeforeOrBehindTheRule() throws {

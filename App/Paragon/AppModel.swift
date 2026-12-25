@@ -1544,7 +1544,8 @@ final class AppModel: ObservableObject {
         reminderQuestions = .init()
         noteMoves = NoteMoves()
         forgetRemovedHere(ifOtherFolderThan: opened.rootURL)
-        if vault?.rootURL != opened.rootURL { forgetDailyCopyWait() }
+        // At a start no folder was open before: the wait on the device goes on.
+        if let before = vault?.rootURL, before != opened.rootURL { forgetDailyCopyWait() }
         vault = opened
         // A different vault is a different picture: nothing written for the old one may decide
         // that this one needs no new file (build 271).

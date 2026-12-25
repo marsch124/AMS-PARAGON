@@ -186,7 +186,7 @@ public final class SyncEngine {
         // After a restore the notes win, until this device has finished one full sync
         // (`LastRestore`): a task that came back keeps its place and gets a new reminder.
         let lastRestore = vault.lastRestore()
-        let restore = lastRestore.shown.flatMap { $0.isOpen(for: state, deviceID: deviceID) ? $0 : nil }
+        let restore = lastRestore.shown.flatMap { $0.isOpen(for: state, deviceID: deviceID, now: now()) ? $0 : nil }
         let restoredHere = restore != nil && restore?.deviceID == deviceID
         /// Audit 49: this device has never finished a sync here.
         let emptyMemory = firstSync && state.lastRun == nil && !restoredHere

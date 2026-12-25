@@ -21,10 +21,14 @@ public struct LastRestore: Codable, Equatable, Sendable {
     }
 
     /// Whether this device still has to take the restored notes over. A device that has never
-    /// synced has nothing old to forget, unless it is the one that restored.
-    func isOpen(for state: SyncState, deviceID: String) -> Bool {
+    /// synced has nothing old to forget, unless it is the one that restored. The others need the
+    /// mark for a day only: after that they find the new reminders by their own marks, and a
+    /// device that was away for weeks must not undo what was ticked since.
+    func isOpen(for state: SyncState, deviceID: String, now: Date) -> Bool {
         guard state.settledRestore != id else { return false }
-        return !state.links.isEmpty || state.lastRun != nil || self.deviceID == deviceID
+        if self.deviceID == deviceID { return true }
+        guard now.timeIntervalSince(at) <= 86_400 else { return false }
+        return !state.links.isEmpty || state.lastRun != nil
     }
 
     /// One full sync is behind this device. With notes still coming from iCloud it was not a
