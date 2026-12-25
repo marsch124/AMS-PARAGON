@@ -56,13 +56,17 @@ struct OneListProvider: AppIntentTimelineProvider {
     }
 
     func timeline(for configuration: OneListIntent, in context: Context) async -> Timeline<OneListEntry> {
-        // One entry, and again after the next midnight: the same rhythm as the other widgets.
+        // Now and midnight, and again after it: the same rhythm as the other widgets.
         let base = ParagonEntry.read(at: Date())
         let midnight = Calendar.current.nextDate(after: Date(),
                                                  matching: DateComponents(hour: 0, minute: 1),
                                                  matchingPolicy: .nextTime) ?? Date().addingTimeInterval(3600)
-        return Timeline(entries: [OneListEntry(date: base.date, base: base, list: configuration.list.list)],
-                        policy: .after(midnight))
+        let entries = WidgetSnapshot.dayEntryDates(from: base.date).map { moment -> OneListEntry in
+            var read = base
+            read.date = moment
+            return OneListEntry(date: moment, base: read, list: configuration.list.list)
+        }
+        return Timeline(entries: entries, policy: .after(midnight))
     }
 }
 
@@ -115,7 +119,7 @@ struct OneListWidgetView: View {
                     .lineLimit(1)
             }
             .foregroundStyle(look.tint)
-            if let snapshot = entry.base.snapshot {
+            if let snapshot = WidgetSnapshot.current(entry.base.snapshot, at: entry.date) {
                 let number = OneListLook.number(entry.list, in: snapshot)
                 // A zero is grey and a number is not, as on What is waiting.
                 Text("\(number)")
@@ -129,9 +133,9 @@ struct OneListWidgetView: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
             } else {
-                Text(entry.base.folderFound
-                     ? "Open PARAGON once and the number appears here."
-                     : "This widget cannot reach PARAGON's shared folder.")
+                Text(!entry.base.folderFound ? "This widget cannot reach PARAGON's shared folder."
+                     : entry.base.snapshot == nil ? "Open PARAGON once and the number appears here."
+                     : WidgetSnapshot.oldDayText)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .padding(.top, 4)

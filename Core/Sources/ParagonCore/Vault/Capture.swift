@@ -205,6 +205,16 @@ public extension Vault {
     }
 }
 
+/// The group folder the app, its widgets and its share extension meet in, where captures wait.
+public enum AppGroup {
+    /// On the Mac the name starts with the Team ID, and that is the only spelling the sandboxed
+    /// Mac app is entitled to: the unprefixed folder is closed to it (audit finding 18).
+    public static func name(onMac: Bool) -> String {
+        let plain = "group.com.schabbauer.amspara"
+        return onMac ? "D24ENP83QQ." + plain : plain
+    }
+}
+
 /// A file that share extensions and other processes append to, drained by the app.
 /// One JSON object per line so concurrent appends never corrupt earlier entries.
 public struct CaptureOutbox: Sendable {

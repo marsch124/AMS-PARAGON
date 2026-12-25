@@ -78,15 +78,19 @@ struct ParagonProvider: TimelineProvider {
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<ParagonEntry>) -> Void) {
-        // One entry, and ask again after the next midnight. Nothing in the snapshot changes on
-        // its own during a day — the app calls `reloadAllTimelines()` whenever the vault does —
-        // but "today" does, and a list headed with yesterday's date is exactly what this widget
-        // must not show.
+        // Now, and midnight: nothing in the snapshot changes on its own during a day — the app
+        // calls `reloadAllTimelines()` whenever the vault does — but "today" does, and a list
+        // from yesterday is exactly what this widget must not show (audit finding 19).
         let now = currentEntry()
         let midnight = Calendar.current.nextDate(after: Date(),
                                                  matching: DateComponents(hour: 0, minute: 1),
                                                  matchingPolicy: .nextTime) ?? Date().addingTimeInterval(3600)
-        completion(Timeline(entries: [now], policy: .after(midnight)))
+        let entries = WidgetSnapshot.dayEntryDates(from: now.date).map { moment -> ParagonEntry in
+            var entry = now
+            entry.date = moment
+            return entry
+        }
+        completion(Timeline(entries: entries, policy: .after(midnight)))
     }
 
     /// Named `currentEntry`, never `entry`: `let entry = entry()` would be a local
@@ -279,6 +283,9 @@ struct ActionsWidgetView: View {
     /// place a press outside a line opens is set once, by the wide widget itself.
     var insideWide = false
 
+    /// Nil for a file from another day: its list is not drawn as today's (audit finding 19).
+    private var current: WidgetSnapshot? { WidgetSnapshot.current(entry.snapshot, at: entry.date) }
+
     /// How many lines, and whether each has its second row — what the size can hold
     /// (`WidgetRows`, build 317: four two-row lines pushed the heading and the foot off the
     /// medium widget).
@@ -291,12 +298,12 @@ struct ActionsWidgetView: View {
     }
 
     var body: some View {
-        let plan = rows(for: entry.snapshot?.items.count ?? 0)
+        let plan = rows(for: current?.items.count ?? 0)
         // On the medium size "and 2 more" stands at the end of the foot: no row is left for it.
         let moreInFoot = family == .systemMedium
         return VStack(alignment: .leading, spacing: 6) {
             header
-            if let snapshot = entry.snapshot, !snapshot.items.isEmpty {
+            if let snapshot = current, !snapshot.items.isEmpty {
                 let ticked = snapshot.tickedIDs(entry.ticks)
                 ForEach(snapshot.items.prefix(plan.rows)) { item in
                     // Round 8 (build 315): each line opens its own note. The small size can
@@ -342,7 +349,7 @@ struct ActionsWidgetView: View {
             Text(family == .systemSmall ? "Actions" : "Today's actions")
                 .font(.caption.weight(.semibold))
             Spacer(minLength: 0)
-            if let snapshot = entry.snapshot, snapshot.overdue > 0 {
+            if let snapshot = current, snapshot.overdue > 0 {
                 Text("\(snapshot.overdue) over")
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(WidgetLook.overdue)
@@ -356,7 +363,7 @@ struct ActionsWidgetView: View {
     /// app, and opening PARAGON again would not mend it (build 177).
     @ViewBuilder
     private var emptyLine: some View {
-        if entry.snapshot != nil, entry.folderFound, !(entry.snapshot?.isStale(on: .today()) ?? false) {
+        if current != nil, entry.folderFound {
             Label { Text("Nothing due, nothing waiting") } icon: { WidgetMark(name: "checkmark.circle") }
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -381,7 +388,7 @@ struct ActionsWidgetView: View {
         if entry.snapshot == nil {
             return small ? "Open PARAGON once." : "Open PARAGON once and your actions appear here."
         }
-        return small ? "Not opened today" : "Nothing since you last opened PARAGON"
+        return WidgetSnapshot.oldDayText
     }
 }
 
@@ -446,7 +453,7 @@ struct CountsWidgetView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
-            if let s = entry.snapshot {
+            if let s = WidgetSnapshot.current(entry.snapshot, at: entry.date) {
                 // Round 8 (build 315): each number opens its own list.
                 WidgetLink(to: link(.today)) {
                     CountLine(number: s.dueToday, word: "due today",
@@ -465,9 +472,9 @@ struct CountsWidgetView: View {
                               symbol: "target", tint: WidgetLook.goal)
                 }
             } else {
-                Text(entry.folderFound
-                     ? "Open PARAGON once and the counts appear here."
-                     : "This widget cannot reach PARAGON's shared folder.")
+                Text(!entry.folderFound ? "This widget cannot reach PARAGON's shared folder."
+                     : entry.snapshot == nil ? "Open PARAGON once and the counts appear here."
+                     : WidgetSnapshot.oldDayText)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

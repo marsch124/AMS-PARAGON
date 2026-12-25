@@ -2329,14 +2329,12 @@ final class AppModel: ObservableObject {
     /// group without it — which is why the Mac carried no App Group at all until this build.
     /// It is the same group in Apple's portal, spelled the way each platform requires.
     ///
-    /// `appGroupID` above is deliberately left alone: it is the capture outbox the share
-    /// extension writes, which is iOS only, and on the Mac it falls back to Application
-    /// Support. Pointing it at the new container would move a folder for no reason.
+    /// On the Mac the capture outbox is in this same prefixed folder (audit finding 18).
     static var widgetGroupID: String {
         // Written out with `return`: an implicit return around an `#if` is the kind of thing
         // there is no compiler here to settle.
         #if os(macOS)
-        return "D24ENP83QQ.group.com.schabbauer.amspara"
+        return AppGroup.name(onMac: true)
         #else
         return appGroupID
         #endif
@@ -5479,13 +5477,20 @@ final class AppModel: ObservableObject {
 
     // MARK: Quick capture
 
-    static let appGroupID = "group.com.schabbauer.amspara"
+    static let appGroupID = AppGroup.name(onMac: false)
 
     /// Shared with the share extension through the App Group; falls back to Application Support.
     /// That folder is still called "AMS PARA": it is a path, not a label, and renaming it would
     /// strand anything already queued there. Same reason the App Group keeps its old name.
     static var outboxURL: URL {
-        let base = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupID)
+        // Audit finding 18: the Mac app is entitled to the prefixed folder only. (In a test run
+        // `widgetContainerURL` is nil, so real captures are never taken into test notes.)
+        #if os(macOS)
+        let group = widgetContainerURL
+        #else
+        let group = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupID)
+        #endif
+        let base = group
             ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!.appendingPathComponent("AMS PARA", isDirectory: true)
         return base.appendingPathComponent("capture-outbox.jsonl")
     }
@@ -5603,19 +5608,10 @@ final class AppModel: ObservableObject {
             ? defaults.integer(forKey: caughtCountKey) : 0
     }
 
-    /// Build 318: every outbox the app empties. The Mac's Share › PARAGON is a sandboxed
-    /// extension and can only reach the App Group folder the Mac widget already uses, so on the
-    /// Mac that folder holds a second outbox. `outboxURL` itself stays where it was.
-    static var outboxURLs: [URL] {
-        var urls = [outboxURL]
-        #if os(macOS)
-        if let group = widgetContainerURL {
-            let shared = group.appendingPathComponent("capture-outbox.jsonl")
-            if shared.standardizedFileURL != outboxURL.standardizedFileURL { urls.append(shared) }
-        }
-        #endif
-        return urls
-    }
+    /// Build 318: every outbox the app empties. One on each platform: on the Mac the app, its
+    /// Share extension and other apps all meet in the prefixed group folder. The unprefixed
+    /// `group.…` folder is not listed: the sandbox refuses it to the Mac app.
+    static var outboxURLs: [URL] { [outboxURL] }
 
     /// Files everything the share extension left in the outbox. Returns how many items were filed.
     @discardableResult
