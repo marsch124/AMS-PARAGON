@@ -152,6 +152,10 @@ extension AppModel {
     /// Steward's list as it was written last. Kept so the review step and the question can use it.
     func refreshStewardEvents() {
         let list = StewardLink.readable(stewardState.store.list(EventBridge.EventList.self, .events))
+        // The second reviewer's point on release E: a list in a newer form is not "no list".
+        let newer = list == nil && StewardLink.needsNewerParagon(
+            format: stewardState.store.list(EventBridge.FormatOnly.self, .events)?.format)
+        if newer != stewardNeedsNewerParagon { stewardNeedsNewerParagon = newer }
         // Build 407: a changed wish list counts too (an older Steward writes none).
         if list?.written != stewardEvents?.written || list?.events.count != stewardEvents?.events.count
             || list?.wishes != stewardEvents?.wishes {
@@ -398,7 +402,9 @@ struct StewardEventsStep: View {
         Section {
             if isOpen {
                 if model.stewardEvents == nil {
-                    Text("Open Finance Steward once on this device, then its events show here.")
+                    Text(model.stewardNeedsNewerParagon
+                         ? "Finance Steward on this device is newer than this PARAGON. Update PARAGON, then its events show here."
+                         : "Open Finance Steward once on this device, then its events show here.")
                         .font(Txt.value).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("review.eventsAhead.never")

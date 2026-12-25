@@ -114,6 +114,12 @@ public enum EventBridge {
         }
     }
 
+    /// Only a list's form number, read on its own: a list in a newer form may not read as an
+    /// `EventList` at all, and its number still says why.
+    public struct FormatOnly: Codable, Sendable {
+        public var format: Int
+    }
+
     /// 1.9.1: the wishes linked to the project at `path`, by name.
     public static func wishes(for path: String, in list: EventList?, formerPaths: [String] = []) -> [Wish] {
         (list?.wishes ?? []).filter { $0.project == path || formerPaths.contains($0.project) }.sorted { $0.name < $1.name }

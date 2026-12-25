@@ -1886,6 +1886,9 @@ final class AppModel: ObservableObject {
     /// Asked for again while one was under way (iCloud's own notice comes in bursts): a file
     /// changed after the look had passed it would otherwise wait for the next 10 s check.
     private var outsideLookWantedAgain = false
+    /// How many more times a look may be taken again because a note was saved here while it
+    /// ran (`OutsideLook.looksAgain`). Filled up by every look that ends any other way.
+    private var outsideLooksAgainLeft = OutsideLook.looksAgain
 
     /// The last step of the 10 s check: has a note's file another date than the one it was read
     /// with? **Asked on another thread** (audit finding 38). Every note's file is asked for its
@@ -1926,8 +1929,10 @@ final class AppModel: ObservableObject {
                                      held: String?, generation: Int) {
         guard number == outsideLookNumber else { return }
         outsideLookStarted = nil
-        let again = outsideLookWantedAgain
+        var again = outsideLookWantedAgain
         outsideLookWantedAgain = false
+        let looksLeft = outsideLooksAgainLeft
+        outsideLooksAgainLeft = OutsideLook.looksAgain
         // Another folder, other folder names, or a sync: each of them reads the notes itself.
         guard let vault, vault.rootURL == root, vault.config == config, !isSyncing else { return }
         defer { if again { lookForOutsideChanges() } }
@@ -1937,11 +1942,20 @@ final class AppModel: ObservableObject {
             reloadInBackground()
             return
         }
-        switch OutsideLook.answer(found: found, heldAtStart: held, heldNow: vaultSignature) {
+        switch OutsideLook.answer(found: found, heldAtStart: held, heldNow: vaultSignature, looksAgainLeft: looksLeft) {
         case .keep:
             if generation == stateGeneration { vaultSignature = found }
         case .nothing:
             break
+        case .lookAgain:
+            // A note was saved here while the look ran (the second reviewer's point on release
+            // E): that alone makes the files differ from what was held at its start. Reading
+            // every note again for it was once too often, and a second save during that
+            // re-read then read them on the main thread. So: once more, against the
+            // fingerprint held now — at most `OutsideLook.looksAgain` times in a row, then the
+            // notes are read again whatever the reason.
+            outsideLooksAgainLeft = looksLeft - 1
+            again = true
         case .readAgain:
             log("files changed outside the app; reloading")
             reloadInBackground()
@@ -5202,6 +5216,8 @@ final class AppModel: ObservableObject {
     let stewardState = StewardBridgeState()
     /// Steward's event list as it was last read; nil until Steward has written one on this device.
     @Published var stewardEvents: EventBridge.EventList?
+    /// Steward's list is there, in a newer form than this build reads: PARAGON needs the update.
+    @Published var stewardNeedsNewerParagon = false
 
     // Build 369: the "Training:" line on Today (`TrainingReader.swift`, rules in Core `TrainingToday`).
     /// Where Triathlon Training's note is read from (memory only in a test run).

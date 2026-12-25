@@ -383,9 +383,19 @@ struct RestoringCover: ViewModifier {
 
     /// A sheet that is open on any window would keep macOS from quitting.
     static func letSheetsQuit() {
-        for window in NSApplication.shared.windows {
+        for window in NSApplication.shared.windows where window.preventsApplicationTerminationWhenModal {
             window.preventsApplicationTerminationWhenModal = false
+            letQuit.add(window)
         }
+    }
+
+    /// The windows `letSheetsQuit` changed, held weakly.
+    private static let letQuit = NSHashTable<NSWindow>.weakObjects()
+
+    /// The restore has ended: a sheet keeps macOS from quitting again, as before it.
+    static func holdSheetsAgain() {
+        for window in letQuit.allObjects { window.preventsApplicationTerminationWhenModal = true }
+        letQuit.removeAllObjects()
     }
     #else
     static let quits = false
@@ -393,6 +403,11 @@ struct RestoringCover: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            #if os(macOS)
+            .onChange(of: model.isRestoring) { _, restoring in
+                if !restoring { Self.holdSheetsAgain() }
+            }
+            #endif
             .disabled(model.isRestoring)
             .overlay {
                 if model.isRestoring {

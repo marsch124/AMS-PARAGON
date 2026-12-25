@@ -133,7 +133,11 @@ struct AreaStandardBox: View {
                     editing = false
                     notice = nil
                 }
-                .keyboardShortcut(.cancelAction)
+                // The second reviewer's point on release E: this is a box in a page, not a
+                // sheet, and Escape belongs to the whole window. It cancels here only while
+                // the box's own field has the cursor, or while nothing was typed — never when
+                // it was meant for the note or the search and a draft stands here.
+                .keyboardShortcut(focused || draft == (startedFrom ?? "") ? .cancelAction : nil)
                 .accessibilityIdentifier("area.standard.cancel")
                 Button("Save", action: save)
                     .buttonStyle(.filled(tint))

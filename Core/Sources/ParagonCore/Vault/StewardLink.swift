@@ -76,6 +76,13 @@ public enum StewardLink {
         return list
     }
 
+    /// Steward's list is there, written in a newer form than this build reads: PARAGON is the
+    /// one to update. Not "open Steward once" — it has been opened, and opening it again
+    /// changes nothing. `format`: the list's own number, nil when there is no list or no number.
+    public static func needsNewerParagon(format: Int?) -> Bool {
+        (format ?? 0) > EventBridge.format
+    }
+
     /// How long a message nobody can read stays in its box: an update of PARAGON may read it.
     public static let unreadableWait: TimeInterval = 30 * 86_400
     /// How many set-aside messages are kept on the device, newest last.

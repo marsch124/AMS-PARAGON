@@ -848,9 +848,17 @@ public extension Vault {
 
     /// Copies the vault into an empty folder elsewhere, for the sync preview.
     func copyContents(to destination: URL) throws {
+        try copyContents(of: try backedUpPaths(), to: destination)
+    }
+
+    /// `paths`: the files as they were listed a moment ago. The copy runs on another thread
+    /// while the app is in use, so a file may be gone by its turn — a note removed, renamed or
+    /// filed meanwhile. That one is left out, as it would be had the list been made a moment
+    /// later; any other failure stops the rehearsal.
+    func copyContents(of paths: [String], to destination: URL) throws {
         let fm = FileManager.default
         try fm.createDirectory(at: destination, withIntermediateDirectories: true)
-        for relativePath in try backedUpPaths() {
+        for relativePath in paths {
             let source = url(for: relativePath)
             // A rehearsal never waits for iCloud (build 261). A **note** not on this device would
             // make it rehearse part of the vault, so it refuses; any other file (an old deleted
@@ -864,7 +872,12 @@ public extension Vault {
             let target = destination.appendingPathComponent(relativePath)
             try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
             try? fm.removeItem(at: target)
-            try fm.copyItem(at: source, to: target)
+            do {
+                try fm.copyItem(at: source, to: target)
+            } catch {
+                if !fm.fileExists(atPath: source.path), !Self.isStillInCloud(source) { continue }
+                throw error
+            }
         }
         // The rehearsal has to know of a restore too, or it would foretell another sync.
         if case .value(let restore) = lastRestore() { try Vault(rootURL: destination, config: config).noteRestore(restore) }

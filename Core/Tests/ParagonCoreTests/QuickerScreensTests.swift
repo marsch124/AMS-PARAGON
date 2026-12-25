@@ -141,6 +141,15 @@ final class QuickerScreensTests: XCTestCase {
         // than sign off a change it cannot tell apart.
         XCTAssertEqual(OutsideLook.answer(found: "a@2", heldAtStart: "a@1", heldNow: "a@3"), .readAgain)
         XCTAssertEqual(OutsideLook.answer(found: "a@1", heldAtStart: "a@1", heldNow: "a@3"), .nothing)
+        // While looks are left, a look that a save here overtook is taken once more against the
+        // newer fingerprint instead of reading every note again.
+        XCTAssertEqual(OutsideLook.answer(found: "a@2", heldAtStart: "a@1", heldNow: "a@3", looksAgainLeft: 2), .lookAgain)
+        XCTAssertEqual(OutsideLook.answer(found: "a@3", heldAtStart: "a@3", heldNow: "a@3", looksAgainLeft: 1), .nothing)
+        // Steady typing uses them up: then it reads again, so an outside change is never hidden.
+        XCTAssertEqual(OutsideLook.answer(found: "a@2", heldAtStart: "a@1", heldNow: "a@3", looksAgainLeft: 0), .readAgain)
+        // Nothing was saved here: another device's change is read at once, looks left or not.
+        XCTAssertEqual(OutsideLook.answer(found: "a@2", heldAtStart: "a@1", heldNow: "a@1", looksAgainLeft: 3), .readAgain)
+        XCTAssertGreaterThan(OutsideLook.looksAgain, 0)
     }
 
     func testAGoalIsFoundTheSameWayEveryTime() {

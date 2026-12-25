@@ -173,7 +173,15 @@ public enum OutsideLook {
         case nothing
         /// A file differs from what the app held when the look started: read the notes again.
         case readAgain
+        /// A file differs, but a note was saved or read here while the look was under way, and
+        /// that alone would explain it: look once more, against the fingerprint held now.
+        case lookAgain
     }
+
+    /// How many times in a row a look may be taken again because of the app's own saves. Then
+    /// the notes are read again whatever the reason, so steady typing can put off the finding
+    /// of another device's change by three short looks and no more.
+    public static let looksAgain = 3
 
     /// `found`: the fingerprint of the files as the look saw them, for the notes the app held
     /// when it started. `heldAtStart`: the app's fingerprint then. `heldNow`: the one it holds
@@ -184,8 +192,16 @@ public enum OutsideLook {
     /// would either cry change at every save or, worse, be told to keep quiet. A save made
     /// here during the look can make it read again once too often; that reads only changed
     /// files and puts nothing on screen that is not different.
-    public static func answer(found: String, heldAtStart: String?, heldNow: String?) -> Answer {
+    ///
+    /// `looksAgainLeft`: a save made here during the look makes the files differ from what was
+    /// held at the start. Reading the notes again for that was once too often — and a second
+    /// save during that re-read then read them on the main thread. So while any are left, such
+    /// a look is taken once more against the newer fingerprint, which knows of the save.
+    public static func answer(found: String, heldAtStart: String?, heldNow: String?,
+                              looksAgainLeft: Int = 0) -> Answer {
         guard let heldAtStart else { return heldNow == nil ? .keep : .nothing }
-        return found == heldAtStart ? .nothing : .readAgain
+        guard found != heldAtStart else { return .nothing }
+        if heldNow != heldAtStart, heldNow != nil, looksAgainLeft > 0 { return .lookAgain }
+        return .readAgain
     }
 }

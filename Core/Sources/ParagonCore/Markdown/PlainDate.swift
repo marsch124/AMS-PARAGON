@@ -59,7 +59,7 @@ public struct PlainDate: Equatable, Sendable {
                 }
                 let lead = group("lead")
                 let rest = ns.substring(from: NSMaxRange(range))
-                let atEnd = onlyMarks.firstMatch(in: rest, range: NSRange(location: 0, length: (rest as NSString).length)) != nil
+                let atEnd = isOnlyMarks(rest)
                 guard let date = pattern.date(group, lead, timed.time != nil, atEnd, today, calendar) else { continue }
                 let found = PlainDate(date: date, time: timed.time, words: ns.substring(with: range),
                                       location: range.location, length: range.length)
@@ -204,8 +204,17 @@ public struct PlainDate: Equatable, Sendable {
     /// marks (#tag, !, ~45m, @repeat(…), ^id) and one closing full stop.
     /// Nothing is tried a second time (`?>`, `++`, `*+`; audit finding 56): with plain repeats a
     /// line like "tomorrow #a#a#a#a… x" was split every possible way and the app hung.
+    ///
+    /// A tag with a mark glued to it whose brackets hold a space, "#home@repeat(every week)",
+    /// is read first and as one: `#\S++` alone stops at the space inside the brackets and never
+    /// gives it back. Only where the mark ends the word, so "#a@b(c)d" is still one tag.
     private static let onlyMarks = try! NSRegularExpression(
-        pattern: #"^(?>\s*+(?>#\S++|!{1,3}+|~\S++|@\w++\([^)]*+\)|\^t[0-9a-f]++))*+\s*+[.!?]?+\s*+$"#)
+        pattern: #"^(?>\s*+(?>#[^\s@]*+@\w++\([^)]*+\)(?=\s|[.!?]?+\s*+$)|#\S++|!{1,3}+|~\S++|@\w++\([^)]*+\)|\^t[0-9a-f]++))*+\s*+[.!?]?+\s*+$"#)
+
+    /// Whether nothing but the task line's own marks follows.
+    static func isOnlyMarks(_ rest: String) -> Bool {
+        onlyMarks.firstMatch(in: rest, range: NSRange(location: 0, length: (rest as NSString).length)) != nil
+    }
 
     // MARK: Small rules
 

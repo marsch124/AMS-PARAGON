@@ -461,8 +461,12 @@ struct NoteEditorView: View {
             #if os(macOS)
             let shown = NoteFind.run(.show)
             #else
-            let shown = NoteFind.show()
-            if shown { findBarUp = true }
+            // The second reviewer's point on release E: asking for the bar is not the bar. On
+            // the iPhone the text may not take it yet (the page still turning to Edit), and
+            // "shown" was believed. Now the bar itself is asked: up means done; until then it
+            // is asked for again every quarter second and looked at in between.
+            let shown = NoteFind.isUp
+            if shown { findBarUp = true } else if tries > 0, tries % 5 == 0 { NoteFind.show() }
             #endif
             if !shown, tries > 0 {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { showFindBar(tries: tries - 1) }
