@@ -11,6 +11,7 @@ final class MovedTaskAcrossNotesTests: XCTestCase {
         vault = try makeTemporaryVault()
         store = InMemoryRemindersStore(lists: ["Reminders"])
         engine = SyncEngine(vault: vault, store: store, deviceID: "test-device")
+        engine.listsWait = 0 // the marks are typed in below: no other device's lists are on their way
     }
 
     override func tearDown() { removeVault(vault) }
@@ -176,6 +177,7 @@ final class ICloudDuplicateFileSyncTests: XCTestCase {
         vault = try makeTemporaryVault()
         store = InMemoryRemindersStore(lists: ["Reminders"])
         engine = SyncEngine(vault: vault, store: store, deviceID: "test-device")
+        engine.listsWait = 0 // the marks are typed in below: no other device's lists are on their way
     }
 
     override func tearDown() { removeVault(vault) }

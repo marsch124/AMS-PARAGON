@@ -19,6 +19,7 @@ final class RemindersTrustTests: XCTestCase {
     private func device(_ id: String) -> SyncEngine {
         let engine = SyncEngine(vault: vault, store: store, deviceID: id)
         engine.goneGrace = 0
+        engine.listsWait = 0
         return engine
     }
 
@@ -70,7 +71,7 @@ final class RemindersTrustTests: XCTestCase {
         try note("Trip", "- [ ] Pack\n")
         try await engine.run()
         let old = try reminder("Pack").identifier
-        store.simulateUserEdit(identifier: old) { $0.isCompleted = true; $0.completedAt = Date(timeIntervalSinceNow: -86_400) }
+        store.simulateUserEdit(identifier: old) { $0.isCompleted = true; $0.completedAt = Date(timeIntervalSinceNow: -2 * 86_400) }
         // The note is removed (completed reminders stay), and made again with the same words.
         let gone = try project("Trip")
         try vault.trash(gone)
@@ -202,9 +203,20 @@ final class RemindersTrustTests: XCTestCase {
         XCTAssertEqual(shed, ["Buy screws"])
         XCTAssertFalse(store.lists.contains("Summer party"))
         XCTAssertFalse(store.lists.contains("Workshop"))
-        XCTAssertEqual(try project("Workshop").remindersListName, "Shed")
+        XCTAssertEqual(try project("Summer party").remindersListName, "Party")
+        XCTAssertNil(try project("Workshop").frontmatter.string("reminders-list"), "refused once is not for good")
         let again = try await engine.run()
         XCTAssertEqual(again.changeCount, 0)
+        let still = try await titles(in: "Shed")
+        XCTAssertEqual(still, ["Buy screws"])
+        // Reminders takes the new name at a later sync.
+        store.failRenames = false
+        let later = try await engine.run()
+        XCTAssertEqual(later.changeCount, 0)
+        let workshop = try await titles(in: "Workshop")
+        XCTAssertEqual(workshop, ["Buy screws"])
+        XCTAssertFalse(store.lists.contains("Shed"))
+        XCTAssertEqual(try vault.loadSyncState(deviceID: "mac").renamedNoteLists, [:])
     }
 
     func testTasksMovedIntoANewNoteNeverRenameTheListTheyCameFrom() async throws {
@@ -384,6 +396,159 @@ final class RemindersTrustTests: XCTestCase {
         WidgetPressTrouble.note(at: now, in: defaults)
         XCTAssertEqual(WidgetPressTrouble.shownUntil(at: now, in: defaults), now.addingTimeInterval(120))
         XCTAssertNil(WidgetPressTrouble.shownUntil(at: now.addingTimeInterval(121), in: defaults))
+    }
+
+    // MARK: The second review (build 417)
+
+    func testAnEditMadeHereBeforeTheFirstLinkIsNotUndone() async throws {
+        try note("Trip", "- [ ] Book hotel\n")
+        let phone = device("phone")
+        try await engine.run()
+        try await phone.run()
+        try setBody("Trip", try project("Trip").body + "- [ ] Pack\n")
+        try await engine.run()
+        // The phone has the new line; he changes it there, and it is ticked in Reminders too.
+        for (id, record) in store.records where record.title == "Pack" {
+            store.simulateUserEdit(identifier: id) { $0.lastModified = Date(timeIntervalSinceNow: -60) }
+        }
+        try setBody("Trip", try project("Trip").body.replacingOccurrences(of: "- [ ] Pack", with: "- [ ] Pack the big bag >2027-01-10"))
+        let report = try await phone.run()
+        XCTAssertEqual(report.conflicts.count, 1, "said, not silent")
+        let task = try XCTUnwrap(try project("Trip").tasks.last)
+        XCTAssertEqual(task.title, "Pack the big bag")
+        XCTAssertEqual(task.dueDate, DateOnly(year: 2027, month: 1, day: 10))
+        XCTAssertEqual(try reminder("Pack the big bag").dueDate, task.dueDate)
+    }
+
+    func testATickInRemindersIsKeptWhenTheNotesWordsWin() async throws {
+        try note("Trip", "- [ ] Pack ^t0000aa\n")
+        try await engine.run()
+        try await engine.run()
+        store.simulateUserEdit(identifier: try reminder("Pack").identifier) {
+            $0.isCompleted = true; $0.completedAt = Date(timeIntervalSinceNow: -60); $0.lastModified = Date(timeIntervalSinceNow: -60)
+        }
+        try setBody("Trip", "- [ ] Pack the big bag ^t0000aa\n")
+        try await device("phone").run()
+        XCTAssertEqual(try project("Trip").tasks.map(\.title), ["Pack the big bag"])
+        XCTAssertEqual(try project("Trip").tasks.map(\.isDone), [true])
+        XCTAssertTrue(try reminder("Pack the big bag").isCompleted)
+    }
+
+    func testAnotherDeviceFollowsARenamedListAlsoForAReminderThatIsGone() async throws {
+        try note("Trip", "- [ ] Pack\n- [ ] Book hotel\n- [ ] Maps\n- [ ] Visa\n")
+        let phone = device("phone")
+        try await engine.run()
+        try await phone.run()
+        _ = try vault.rename(try project("Trip"), to: "Trip 2027")
+        try await engine.run()
+        try await store.delete(identifier: try reminder("Pack").identifier)
+        let first = try await phone.run()
+        XCTAssertEqual(first.warnings, [])
+        XCTAssertEqual(first.tasksWaitingToCancel, 1)
+        let second = try await phone.run()
+        XCTAssertEqual(second.tasksCancelled, 1)
+        XCTAssertEqual(store.lists.filter { $0.hasPrefix("Trip") }, ["Trip 2027"])
+    }
+
+    func testAListThatIsAwayStartsTheWaitAfresh() async throws {
+        try note("Trip", "- [ ] Pack\n")
+        try await engine.run()
+        var state = try vault.loadSyncState(deviceID: "mac")
+        let id = try XCTUnwrap(state.links.keys.first)
+        state.reminderGoneSince = [id: Date(timeIntervalSince1970: 0)]
+        try vault.save(syncState: state, deviceID: "mac")
+        store.simulateUserDeleteList("Trip")
+        engine = SyncEngine(vault: vault, store: store, deviceID: "mac",
+                            config: { var c = vault.config; c.createMissingLists = false; return c }())
+        engine.goneGrace = 0
+        try await engine.run()
+        XCTAssertEqual(try vault.loadSyncState(deviceID: "mac").reminderGoneSince, [:])
+        XCTAssertFalse(try project("Trip").text.contains("[-]"))
+    }
+
+    func testANoteThatVanishesBeforeItsMarksAreWrittenIsLeftOutAlone() async throws {
+        try note("Shed", "- [ ] Buy screws\n")
+        try note("Trip", "- [ ] Pack\n")
+        try await engine.run()
+        try setBody("Trip", try project("Trip").body + "- [ ] Visa\n")
+        try setBody("Shed", try project("Shed").body + "- [ ] Buy nails\n")
+        store.beforeFetch = { [vault] in try FileManager.default.moveItem(at: vault!.url(for: "Projects/Trip.md"), to: vault!.url(for: "Projects/Holiday.md")) }
+        let report = try await engine.run()
+        XCTAssertEqual(report.remindersCreated, 1, "the other note goes on")
+        XCTAssertEqual(report.remindersDeleted + report.tasksCancelled, 0)
+        XCTAssertFalse(vault.isThere("Projects/Trip.md"))
+        XCTAssertNotNil(try vault.loadSyncState(deviceID: "mac").links.values.first { $0.notePath == "Projects/Trip.md" })
+        try await engine.run()
+        XCTAssertEqual(store.records.values.map(\.title).sorted(), ["Buy nails", "Buy screws", "Pack", "Visa"])
+    }
+
+    func testARefusedRemovalStaysHisOwn() async throws {
+        try note("Trip", "- [ ] Pack ^t0000aa\n- [ ] Maps ^t0000ab\n- [ ] Visa ^t0000ac\n")
+        try await engine.run()
+        try await engine.run()
+        try setBody("Trip", "- [ ] Visa ^t0000ac\n")
+        engine.removedHere = ["t0000aa", "t0000ab"]
+        store.undeletableTitles = ["Maps"]
+        let first = try await engine.run()
+        XCTAssertEqual(first.removalsNotDone, ["t0000ab"])
+        XCTAssertEqual(first.remindersDeleted, 1)
+        store.undeletableTitles = []
+        engine.removedHere = first.removalsNotDone
+        let second = try await engine.run()
+        XCTAssertEqual(second.remindersDeleted, 1)
+        XCTAssertEqual(second.removalsNotDone, [])
+    }
+
+    func testARemovalIsRememberedForAWeek() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let dates = RemovedHere.dated(["a", "b"], from: ["a": now.addingTimeInterval(-8 * 86_400)], at: now)
+        XCTAssertEqual(Set(RemovedHere.current(dates, at: now).keys), ["b"])
+        XCTAssertEqual(RemovedHere.dated(["b"], from: dates, at: now.addingTimeInterval(60)), ["b": now], "keeps its first time")
+    }
+
+    func testANewDeviceWaitsAnHourForItsListsButANewUserDoesNot() async throws {
+        try note("Trip", "- [ ] Pack ^t0000aa\n")
+        let phone = device("phone")
+        phone.listsWait = 3600
+        for _ in 0..<3 { try await phone.run() }
+        XCTAssertEqual(store.lists, ["Reminders"])
+        phone.now = { Date(timeIntervalSinceNow: 3700) }
+        try await phone.run()
+        XCTAssertEqual(store.records.values.map(\.title), ["Pack"], "nothing came: made")
+
+        let fresh = try makeTemporaryVault()
+        defer { removeVault(fresh) }
+        var own = try fresh.createNote(kind: .project, title: "Shed")
+        own.body = "- [ ] Buy screws\n"
+        try fresh.save(own)
+        let empty = InMemoryRemindersStore(lists: ["Reminders"])
+        let report = try await SyncEngine(vault: fresh, store: empty, deviceID: "new").run()
+        XCTAssertEqual(report.remindersCreated, 1)
+    }
+
+    func testARenamedListThatArrivesBeforeTheRenamedNoteIsNotWrittenIntoIt() async throws {
+        try note("Trip", "- [ ] Pack\n")
+        try await engine.run()
+        store.simulateUserRenameList("Trip", to: "Trip 2027")
+        try await engine.run()
+        XCTAssertNil(try project("Trip").frontmatter.string("reminders-list"), "not at the first look")
+        XCTAssertFalse(store.lists.contains("Trip"), "and no second list")
+        _ = try vault.rename(try project("Trip"), to: "Trip 2027")
+        let report = try await engine.run()
+        XCTAssertNil(try project("Trip 2027").frontmatter.string("reminders-list"))
+        XCTAssertEqual(report.changeCount, 0)
+        XCTAssertEqual(store.records.count, 1)
+    }
+
+    func testATaskDoneAMomentAgoIsNotMadeAgain() async throws {
+        try note("Trip", "- [ ] Pack\n")
+        try await engine.run()
+        store.simulateUserEdit(identifier: try reminder("Pack").identifier) { $0.isCompleted = true; $0.completedAt = Date(timeIntervalSinceNow: -600) }
+        // A device that had not seen the mark yet writes its own copy of the note.
+        try setBody("Trip", "- [ ] Pack\n- [ ] Visa\n")
+        try await device("phone").run()
+        XCTAssertEqual(store.records.values.filter { $0.title == "Pack" }.count, 1)
+        XCTAssertEqual(try project("Trip").tasks.filter(\.isDone).map(\.title), ["Pack"])
     }
 
     // MARK: Two builds in one folder

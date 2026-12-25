@@ -37,6 +37,10 @@ final class SyncSafetyTests: XCTestCase {
         XCTAssertEqual(report.tasksCancelled, 0)
         XCTAssertEqual(report.remindersCreated, 0)
         XCTAssertFalse(store.lists.contains("Trip"), "no empty list under the old name")
+        // Build 417: written into the note by a later sync (its own rename may be on its way).
+        XCTAssertNil(try project("Trip").frontmatter.string("reminders-list"))
+        engine.goneGrace = 0
+        try await engine.run()
         let note = try project("Trip")
         XCTAssertEqual(note.tasks.filter(\.isDone).count, 0)
         XCTAssertEqual(note.remindersListName, "Trip 2027")

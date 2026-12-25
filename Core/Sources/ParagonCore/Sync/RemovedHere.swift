@@ -45,4 +45,18 @@ public enum RemovedHere {
     }
 
     public static let limit = 500
+
+    /// How long a removal is remembered as his own. After that the reminder goes the way of
+    /// every other missing task: it waits, and the brake counts it.
+    public static let lasts: TimeInterval = 7 * 86_400
+
+    /// The ids with the time each was removed, without the ones that are too old.
+    public static func current(_ dates: [String: Date], at now: Date = Date()) -> [String: Date] {
+        dates.filter { now.timeIntervalSince($0.value) < lasts }
+    }
+
+    /// `dates` for a new set of ids: known ids keep their time, new ones get `now`.
+    public static func dated(_ ids: Set<String>, from dates: [String: Date], at now: Date = Date()) -> [String: Date] {
+        Dictionary(uniqueKeysWithValues: ids.map { ($0, dates[$0] ?? now) })
+    }
 }

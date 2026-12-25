@@ -1486,6 +1486,7 @@ final class AppModel: ObservableObject {
         clearHistory()
         syncStoppedToAsk = false
         reminderQuestions = .init()
+        forgetRemovedHere(ifOtherFolderThan: opened.rootURL)
         vault = opened
         // A different vault is a different picture: nothing written for the old one may decide
         // that this one needs no new file (build 271).
@@ -2768,9 +2769,28 @@ final class AppModel: ObservableObject {
     /// sync (`RemovedHere`). The next sync is handed them and deletes their reminders at
     /// once; everything that goes any other way still waits two minutes (build 331). Kept
     /// in the device's settings, so closing the app before the sync does not lose them.
-    private(set) var removedHere: Set<String> =
-        Set(UserDefaults.standard.stringArray(forKey: AppModel.removedHereKey) ?? [])
+    /// Each is remembered for a week at most (`RemovedHere.lasts`), and only for the folder it
+    /// was removed in.
+    var removedHere: Set<String> { Set(RemovedHere.current(removedHereDates).keys) }
+    private var removedHereDates: [String: Date] = {
+        // Until build 417 only the ids were kept: those count from now.
+        let old = Set(UserDefaults.standard.stringArray(forKey: AppModel.removedHereKey) ?? [])
+        let dates = UserDefaults.standard.dictionary(forKey: AppModel.removedHereDatesKey) as? [String: Date] ?? [:]
+        return RemovedHere.dated(old, from: dates)
+    }()
     static let removedHereKey = "sync.removedHere"
+    static let removedHereDatesKey = "sync.removedHere.dates"
+    static let removedHereFolderKey = "sync.removedHere.folder"
+
+    /// A task removed in one folder says nothing about the same mark in another.
+    private func forgetRemovedHere(ifOtherFolderThan root: URL) {
+        let path = root.standardizedFileURL.path
+        if let last = UserDefaults.standard.string(forKey: Self.removedHereFolderKey), last != path {
+            setRemovedHere([])
+            removalSyncDue = nil
+        }
+        UserDefaults.standard.set(path, forKey: Self.removedHereFolderKey)
+    }
 
     /// Called after every save made here, with the note as it was and as it is now. Cheap
     /// when no task line went: the other notes are only looked through when one did.
@@ -2833,9 +2853,10 @@ final class AppModel: ObservableObject {
     }
 
     private func setRemovedHere(_ ids: Set<String>) {
-        guard ids != removedHere else { return }
-        removedHere = ids
+        guard ids != Set(removedHereDates.keys) else { return }
+        removedHereDates = RemovedHere.dated(ids, from: removedHereDates)
         UserDefaults.standard.set(ids.sorted(), forKey: Self.removedHereKey)
+        UserDefaults.standard.set(removedHereDates, forKey: Self.removedHereDatesKey)
     }
 
     /// Puts a saved note in whichever list holds it.
@@ -6962,8 +6983,11 @@ final class AppModel: ObservableObject {
                 report = finished
                 syncStoppedToAsk = false
                 // Handled, whatever became of each: the reminder is gone, or the task was
-                // in a note after all. What he removed while the sync ran stays for the next.
-                setRemovedHere(removedHere.subtracting(toldRemoved))
+                // in a note after all. What he removed while the sync ran stays for the next,
+                // and so does a removal Reminders refused: it is still his own.
+                guard self.vault === vault else { return }
+                if removedHere.isSubset(of: toldRemoved) { removalSyncDue = nil } // no quiet sync of its own for those
+                setRemovedHere(removedHere.subtracting(toldRemoved.subtracting(finished.removalsNotDone)))
                 // Build 334: a delete made while this sync ran gets its own quiet sync.
                 planQuietSyncAfterRemoval(syncRunning: false)
             case .needsConfirmation(let summary):

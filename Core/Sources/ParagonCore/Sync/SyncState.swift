@@ -45,6 +45,18 @@ public struct SyncState: Codable, Equatable, Sendable {
     public var reminderGoneSince: [String: Date] = [:]
     /// Audit 24b: note path → when a sync first found no file and no placeholder there.
     public var noteGoneSince: [String: Date] = [:]
+    /// Renamed note's path → the Reminders list with its old name, until that list is renamed too.
+    public var renamedNoteLists: [String: String] = [:]
+    /// A Reminders list seen under another name than its note's, and since when.
+    public struct SeenRename: Codable, Equatable, Sendable {
+        public var name: String
+        public var since: Date
+    }
+    /// Note path → that list. Written into the note only by a later sync: the note's own new
+    /// name may still be on its way from the device that renamed both.
+    public var listRenameSeen: [String: SeenRename] = [:]
+    /// Since when a new device has held back making lists that may still be on their way.
+    public var listsHeldSince: Date?
 
     public init() {}
 
@@ -59,6 +71,9 @@ public struct SyncState: Codable, Equatable, Sendable {
         goneSince = try c.decodeIfPresent([String: Date].self, forKey: .goneSince) ?? [:]
         reminderGoneSince = try c.decodeIfPresent([String: Date].self, forKey: .reminderGoneSince) ?? [:]
         noteGoneSince = try c.decodeIfPresent([String: Date].self, forKey: .noteGoneSince) ?? [:]
+        renamedNoteLists = try c.decodeIfPresent([String: String].self, forKey: .renamedNoteLists) ?? [:]
+        listRenameSeen = try c.decodeIfPresent([String: SeenRename].self, forKey: .listRenameSeen) ?? [:]
+        listsHeldSince = try c.decodeIfPresent(Date.self, forKey: .listsHeldSince)
     }
 
     public static let encoder: JSONEncoder = {
@@ -222,6 +237,8 @@ public struct SyncReport: Equatable, Sendable {
     public var isWaiting: Bool { remindersWaitingToGo + tasksWaitingToCancel > 0 }
     /// Audit 22: changes that could not be written this time. The next sync tries them again.
     public var writesFailed = 0
+    /// Of the tasks he removed on this device, the ones whose reminder is still there.
+    public var removalsNotDone: Set<String> = []
     /// Audit 25: notes left out because another note already uses the same Reminders list.
     public var notesLeftOut: [LeftOutNote] = []
     /// How many things in this report he should look at, for the sync line.
