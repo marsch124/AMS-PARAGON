@@ -628,7 +628,7 @@ extension AppModel {
                 : count == 1 ? "1 project needs a look" : "\(count) projects need a look"
         case .kind(.project): return count == 0 ? "None running" : "\(count) running"
         case .kind(.goal): return count == 0 ? "None with a date yet" : "\(count) with a date"
-        case .deleted: return count == 0 ? "Nothing deleted" : "\(count) can be put back"
+        case .deleted: return count == 0 ? "Nothing removed" : "\(count) can be put back"
         case .templates: return templates.isEmpty ? "Nothing here yet" : "\(templates.count) in all"
         // The Calendar writes the day it shows right under the band, so the band says what
         // that day asks for instead of the date a second time.

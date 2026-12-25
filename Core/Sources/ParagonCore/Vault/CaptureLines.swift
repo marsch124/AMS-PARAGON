@@ -98,7 +98,7 @@ public enum CaptureLines {
 /// list and every Inbox count, and comes back on that day.
 public enum InboxSnooze {
     /// The next Monday after `day`; on a Monday it is the Monday a week later.
-    public static func nextMonday(after day: DateOnly, calendar: Calendar = .current) -> DateOnly {
+    public static func nextMonday(after day: DateOnly, calendar: Calendar = DateOnly.calendar) -> DateOnly {
         guard let date = day.date(calendar: calendar) else { return day.adding(days: 7, calendar: calendar) }
         var step = 1
         while step <= 7 {
@@ -112,7 +112,7 @@ public enum InboxSnooze {
     }
 
     /// The confirmation: "Back in the Inbox on Monday 23 November."
-    public static func message(until day: DateOnly, calendar: Calendar = .current) -> String {
+    public static func message(until day: DateOnly, calendar: Calendar = DateOnly.calendar) -> String {
         guard let words = dayWords(day, calendar: calendar) else { return "Snoozed until \(day)." }
         return "Back in the Inbox on \(words)."
     }
@@ -137,7 +137,7 @@ public enum InboxSnooze {
     /// Round 352: what the Inbox says when every line is snoozed (it is not "Inbox zero").
     /// "1 line comes back on Monday 23 November." / "3 lines are snoozed. The first comes back
     /// on Monday 23 November."
-    public static func allSnoozedText(count: Int, firstBack: DateOnly?, calendar: Calendar = .current) -> String {
+    public static func allSnoozedText(count: Int, firstBack: DateOnly?, calendar: Calendar = DateOnly.calendar) -> String {
         let words: String? = firstBack.flatMap { dayWords($0, calendar: calendar) }
         if count == 1 {
             if let words { return "1 line comes back on \(words)." }

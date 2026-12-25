@@ -18,7 +18,7 @@ public enum OldNoteComesBack {
 
     /// The notes that may come back, in a fixed order (path, A to Z).
     public static func candidates(in index: NoteIndex, today: DateOnly,
-                                  calendar: Calendar = .current) -> [Note] {
+                                  calendar: Calendar = DateOnly.calendar) -> [Note] {
         index.notes.filter { note in
             guard note.declaredKind == .resource, !note.isArchived, let changed = note.contentChangedAt else { return false }
             let days = today.days(since: DateOnly(changed, calendar: calendar), calendar: calendar)
@@ -29,12 +29,12 @@ public enum OldNoteComesBack {
 
     /// The day's number, counted from a fixed day, so it grows by one each day and is the same
     /// on every device.
-    public static func dayNumber(_ day: DateOnly, calendar: Calendar = .current) -> Int {
+    public static func dayNumber(_ day: DateOnly, calendar: Calendar = DateOnly.calendar) -> Int {
         DateOnly(year: 2020, month: 1, day: 1).days(until: day, calendar: calendar)
     }
 
     /// Today's note, or nil when no Resource is old enough.
-    public static func pick(in index: NoteIndex, today: DateOnly, calendar: Calendar = .current) -> Note? {
+    public static func pick(in index: NoteIndex, today: DateOnly, calendar: Calendar = DateOnly.calendar) -> Note? {
         let list = candidates(in: index, today: today, calendar: calendar)
         guard !list.isEmpty else { return nil }
         let number = dayNumber(today, calendar: calendar)

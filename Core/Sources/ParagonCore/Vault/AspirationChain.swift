@@ -63,7 +63,7 @@ public extension DateOnly {
     /// "11 days over". Build 163, beside a goal's target date.
     ///
     /// It lives here, with tests, because it decides wording the user reads on three screens.
-    func timeLeftText(from today: DateOnly, calendar: Calendar = .current) -> String {
+    func timeLeftText(from today: DateOnly, calendar: Calendar = DateOnly.calendar) -> String {
         let days = days(since: today, calendar: calendar)
         if days == 0 { return "today" }
         if days < 0 {
@@ -230,7 +230,7 @@ public extension NoteIndex {
     }
 
     /// One dated goal with the work under it.
-    func chainGoal(of goal: Note, today: DateOnly = .today(), calendar: Calendar = .current) -> ChainGoal {
+    func chainGoal(of goal: Note, today: DateOnly = .today(), calendar: Calendar = DateOnly.calendar) -> ChainGoal {
         let health = goalHealth(of: goal, today: today, calendar: calendar)
         let projects = health.projects.map(ChainProject.init)
         let finished = health.endedNotes.map(ChainProject.init)
@@ -244,7 +244,7 @@ public extension NoteIndex {
     }
 
     /// An aspiration and the whole chain beneath it.
-    func chain(of aspiration: Note, today: DateOnly = .today(), calendar: Calendar = .current) -> AspirationChain {
+    func chain(of aspiration: Note, today: DateOnly = .today(), calendar: Calendar = DateOnly.calendar) -> AspirationChain {
         let health = goalHealth(of: aspiration, today: today, calendar: calendar)
         let live = health.subgoals
             .sorted(by: NoteIndex.byTargetThenTitle)
@@ -288,7 +288,7 @@ public extension NoteIndex {
 
     /// Every aspiration with its chain, the ones wanting attention first — the same order the
     /// review uses, so the two screens put the same thing on top.
-    func aspirationChains(today: DateOnly = .today(), calendar: Calendar = .current) -> [AspirationChain] {
+    func aspirationChains(today: DateOnly = .today(), calendar: Calendar = DateOnly.calendar) -> [AspirationChain] {
         aspirations().map { chain(of: $0, today: today, calendar: calendar) }
     }
 }

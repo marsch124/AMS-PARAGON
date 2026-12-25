@@ -28,7 +28,7 @@ public enum WeeklyReviewDone {
 
     /// Whole days from the last review to today, or nil when none was ever recorded. A day in
     /// the future (a clock set wrong on the other device) counts as today.
-    public static func daysSince(last: DateOnly?, today: DateOnly, calendar: Calendar = .current) -> Int? {
+    public static func daysSince(last: DateOnly?, today: DateOnly, calendar: Calendar = DateOnly.calendar) -> Int? {
         guard let last else { return nil }
         return max(0, today.days(since: last, calendar: calendar))
     }
@@ -37,7 +37,7 @@ public enum WeeklyReviewDone {
     /// than seven days old: exactly a week ago is still on time, so a review every Sunday never
     /// shows the line. **Never recorded is not late** — there is nothing to measure from, and a
     /// new vault must not open with a complaint. The reminder in Settings is what starts the habit.
-    public static func isLate(last: DateOnly?, today: DateOnly, calendar: Calendar = .current) -> Bool {
+    public static func isLate(last: DateOnly?, today: DateOnly, calendar: Calendar = DateOnly.calendar) -> Bool {
         guard let days = daysSince(last: last, today: today, calendar: calendar) else { return false }
         return days > lateAfterDays
     }
@@ -50,13 +50,13 @@ public enum WeeklyReviewDone {
     /// (`firstUse` is at least seven days ago). With no first day known, never: there is
     /// nothing to count from. Gone for good with the first **Review done**.
     public static func isNoneYetDue(last: DateOnly?, firstUse: DateOnly?, today: DateOnly,
-                                    calendar: Calendar = .current) -> Bool {
+                                    calendar: Calendar = DateOnly.calendar) -> Bool {
         guard last == nil, let firstUse else { return false }
         return today.days(since: firstUse, calendar: calendar) >= lateAfterDays
     }
 
     /// The words of the line on Today.
-    public static func lateLine(last: DateOnly, today: DateOnly, calendar: Calendar = .current) -> String {
+    public static func lateLine(last: DateOnly, today: DateOnly, calendar: Calendar = DateOnly.calendar) -> String {
         let days = daysSince(last: last, today: today, calendar: calendar) ?? 0
         // Build 330 (the advisors' round): the fact, and no hurry with it.
         return "Last weekly review: \(days) days ago. Whenever you are ready."

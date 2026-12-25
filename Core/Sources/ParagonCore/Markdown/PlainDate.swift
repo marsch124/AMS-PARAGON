@@ -187,7 +187,9 @@ public struct PlainDate: Equatable, Sendable {
         },
         // 2026-12-13, written without the > mark
         Pattern(regex: make(lead + #"(?<iso>\d{4}-\d{2}-\d{2})"#)) { g, _, _, _, _, cal in
-            guard let iso = g("iso"), let day = DateOnly(iso) else { return nil }
+            // A day that does not exist ("2026-02-31") stays his words: `DateOnly` would make
+            // it the month's last day.
+            guard let iso = g("iso"), let day = DateOnly(iso), day.description == iso else { return nil }
             return isReal(day, cal) ? day : nil
         },
     ]
@@ -200,8 +202,10 @@ public struct PlainDate: Equatable, Sendable {
 
     /// What may follow a date that is "the last words of the line": only the task line's own
     /// marks (#tag, !, ~45m, @repeat(…), ^id) and one closing full stop.
+    /// Nothing is tried a second time (`?>`, `++`, `*+`; audit finding 56): with plain repeats a
+    /// line like "tomorrow #a#a#a#a… x" was split every possible way and the app hung.
     private static let onlyMarks = try! NSRegularExpression(
-        pattern: #"^(?:\s*(?:#\S+|!{1,3}|~\S+|@\w+\([^)]*\)|\^t[0-9a-f]+))*\s*[.!?]?\s*$"#)
+        pattern: #"^(?>\s*+(?>#\S++|!{1,3}+|~\S++|@\w++\([^)]*+\)|\^t[0-9a-f]++))*+\s*+[.!?]?+\s*+$"#)
 
     // MARK: Small rules
 

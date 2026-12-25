@@ -30,7 +30,7 @@ public enum Sketches {
     }
 
     /// A new file name, from the moment it is made: `Sketch 2026-11-11 114005.png`.
-    public static func newFileName(at date: Date = Date(), calendar: Calendar = .current) -> String {
+    public static func newFileName(at date: Date = Date(), calendar: Calendar = DateOnly.calendar) -> String {
         let c = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
         return String(format: "Sketch %04d-%02d-%02d %02d%02d%02d.png",
                       c.year ?? 0, c.month ?? 0, c.day ?? 0, c.hour ?? 0, c.minute ?? 0, c.second ?? 0)
@@ -114,7 +114,7 @@ public enum Pictures {
 
     /// Photos (build 289): the folder, and a name from the moment it is taken.
     public static let photoFolder = "Photos"
-    public static func newPhotoName(at date: Date = Date(), calendar: Calendar = .current) -> String {
+    public static func newPhotoName(at date: Date = Date(), calendar: Calendar = DateOnly.calendar) -> String {
         let sketch = Sketches.newFileName(at: date, calendar: calendar)
         return "Photo" + sketch.dropFirst("Sketch".count).dropLast(".png".count) + ".jpg"
     }
@@ -240,7 +240,7 @@ public extension Pictures {
 public extension Pictures {
     /// A pasted picture's name, from the moment it is pasted: `Pasted 2026-11-11 201405.png`.
     /// Build 294: the iPhone and iPad paste a JPEG (`ext` "jpg").
-    static func pastedName(at date: Date = Date(), calendar: Calendar = .current, ext: String = "png") -> String {
+    static func pastedName(at date: Date = Date(), calendar: Calendar = DateOnly.calendar, ext: String = "png") -> String {
         "Pasted" + Sketches.newFileName(at: date, calendar: calendar).dropFirst("Sketch".count).dropLast("png".count) + ext
     }
 
@@ -274,7 +274,7 @@ public extension Pictures {
 
 /// Build 290: how far a day is from today, in words, for a daily note's band.
 public enum DayDistance {
-    public static func words(from day: DateOnly, to today: DateOnly, calendar: Calendar = .current) -> String {
+    public static func words(from day: DateOnly, to today: DateOnly, calendar: Calendar = DateOnly.calendar) -> String {
         guard let a = day.date(calendar: calendar), let b = today.date(calendar: calendar) else { return "" }
         let n = calendar.dateComponents([.day], from: b, to: a).day ?? 0
         switch n {

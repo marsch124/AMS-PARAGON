@@ -173,7 +173,7 @@ private struct PrintedTask: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            MarkImage(task.isDone ? "checkmark.square.fill" : "square", size: 13)
+            MarkImage(task.isDone ? "checkmark.square.fill" : "circle", size: 13)
             words.strikethrough(task.status == .cancelled)
         }
         .foregroundStyle(task.isDone ? Color.gray : Color.black)

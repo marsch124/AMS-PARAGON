@@ -171,10 +171,10 @@ struct AspirationReasonBox: View {
                     notice = nil
                 }
                 .buttonStyle(.borderless)
+                .keyboardShortcut(.cancelAction)
                 .accessibilityIdentifier("aspiration.reason.cancel")
                 Button("Save", action: save)
-                    .buttonStyle(.borderless)
-                    .fontWeight(.semibold)
+                    .buttonStyle(.filled(tint))
                     .accessibilityIdentifier("aspiration.reason.save")
             }
             .fixedSize()

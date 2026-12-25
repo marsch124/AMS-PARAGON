@@ -173,11 +173,9 @@ enum Marks {
         "arrow.turn.left.up": .init(kind: .app(.undo)),
         "circle.fill": .init(kind: .app(.dot)),
         "lock": .init(kind: .app(.lock)),
-        "square": .init(kind: .control(.circle)),
         "checkmark.square.fill": .init(kind: .control(.ticked)),
         "minus.circle": .init(kind: .control(.minusCircle)),
         "square.grid.2x2": .init(kind: .app(.area)),
-        "questionmark.folder": .init(kind: .app(.question)),
         "pause.circle": .init(kind: .control(.pause)),
         // Build 317: the focus bar's Pause, Go on and Stop. Play and pause are the library's
         // drawings; it has no stop mark, so the square is drawn here in the same line.

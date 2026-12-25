@@ -210,9 +210,9 @@ struct NoteEditorView: View {
             text = displayText
         }
         .questionCard(isPresented: $confirmTrash,
-                      title: "Delete \u{201C}\(note?.displayTitle ?? "")\u{201D}?",
-                      message: "It goes to the Deleted list, where you can put it back.",
-                      mainTitle: "Delete", destructive: true,
+                      title: "Remove \u{201C}\(note?.displayTitle ?? "")\u{201D}?",
+                      message: "It goes to the Removed list, where you can put it back.",
+                      mainTitle: "Remove", destructive: true,
                       cardID: "note.deleteCard", mainID: "note.deleteConfirm", secondID: "note.deleteCancel") {
             guard let note else { return }
             pendingSave?.cancel()
@@ -316,7 +316,7 @@ struct NoteEditorView: View {
                             Button(role: .destructive) {
                                 confirmTrash = true
                             } label: {
-                                MarkLabel("Delete", "trash", size: 16)
+                                MarkLabel("Remove", "trash", size: 16)
                             }
                         }
                       }
@@ -404,9 +404,9 @@ struct NoteEditorView: View {
                     Button {
                         confirmTrash = true
                     } label: {
-                        MarkLabel("Delete", "trash", size: 16)
+                        MarkLabel("Remove", "trash", size: 16)
                     }
-                    .help("Delete this note; it waits in Deleted (⌘⌫)")
+                    .help("Remove this note; it waits in Removed (⌘⌫)")
                     .keyboardShortcut(.delete, modifiers: [.command])
                 }
             }
@@ -420,15 +420,23 @@ struct NoteEditorView: View {
     /// note that is in Read is turned to Edit first.
     private func findInNote() {
         guard note != nil else { return }
-        let wait = mode == .preview ? 0.3 : 0.0
         if mode == .preview { mode = .edit }
-        DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
+        showFindBar(tries: 40)
+    }
+
+    /// Audit finding 56: asked again until the editor is on screen (at most two seconds),
+    /// instead of one guessed wait.
+    private func showFindBar(tries: Int) {
+        DispatchQueue.main.async {
             #if os(macOS)
-            NoteFind.run(.show)
+            let shown = NoteFind.run(.show)
             #else
-            NoteFind.show()
-            findBarUp = true
+            let shown = NoteFind.show()
+            if shown { findBarUp = true }
             #endif
+            if !shown, tries > 0 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { showFindBar(tries: tries - 1) }
+            }
         }
     }
 

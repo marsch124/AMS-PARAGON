@@ -227,7 +227,7 @@ public extension NoteIndex {
     ///
     /// Build 294: `pictureText` is what was read in the vault's pictures (file path from the
     /// root → its words). A note is found by the words in the pictures it shows, too.
-    func search(_ query: SearchQuery, today: DateOnly = .today(), calendar: Calendar = .current,
+    func search(_ query: SearchQuery, today: DateOnly = .today(), calendar: Calendar = DateOnly.calendar,
                 pictureText: [String: String] = [:]) -> [SearchHit] {
         guard !query.isEmpty else { return [] }
         let terms = query.terms.map { $0.lowercased() }

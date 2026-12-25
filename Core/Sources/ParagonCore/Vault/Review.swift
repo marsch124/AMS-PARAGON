@@ -121,7 +121,7 @@ public extension NoteIndex {
         return refs
     }
 
-    func health(of note: Note, today: DateOnly, config: VaultConfig, calendar: Calendar = .current) -> ProjectHealth {
+    func health(of note: Note, today: DateOnly, config: VaultConfig, calendar: Calendar = DateOnly.calendar) -> ProjectHealth {
         let open = note.openTasks
         let overdue = open.filter { $0.isOverdue(on: today) }
         // Today and the six days before it: seven days, not eight (review of 263).
@@ -218,7 +218,7 @@ public extension NoteIndex {
                 live.filter { $0.kind == .goal })
     }
 
-    func goalHealth(of goal: Note, today: DateOnly, calendar: Calendar = .current) -> GoalHealth {
+    func goalHealth(of goal: Note, today: DateOnly, calendar: Calendar = DateOnly.calendar) -> GoalHealth {
         let (projects, areas, subgoals) = serving(goal)
         let servingNotes = projects + areas + subgoals
         // Everything under the goal that is over, however it ended — so a project you dropped
@@ -266,7 +266,7 @@ public extension NoteIndex {
                           daysSinceActivity: daysSinceActivity, flags: flags)
     }
 
-    func review(today: DateOnly = .today(), config: VaultConfig, calendar: Calendar = .current) -> ReviewReport {
+    func review(today: DateOnly = .today(), config: VaultConfig, calendar: Calendar = DateOnly.calendar) -> ReviewReport {
         // Anything that has ended is out of the review, whichever way it ended (build 165).
         let active = { (note: Note) in !note.isArchived && !note.isEnded }
         let projects = notes(kind: .project).filter(active).map { health(of: $0, today: today, config: config, calendar: calendar) }
@@ -293,13 +293,13 @@ public extension NoteIndex {
 }
 
 public extension DateOnly {
-    func adding(days: Int, calendar: Calendar = .current) -> DateOnly {
+    func adding(days: Int, calendar: Calendar = DateOnly.calendar) -> DateOnly {
         guard let base = date(calendar: calendar), let shifted = calendar.date(byAdding: .day, value: days, to: base) else { return self }
         return DateOnly(shifted, calendar: calendar)
     }
 
     /// Whole days from `other` to `self` (positive when `self` is later).
-    func days(since other: DateOnly, calendar: Calendar = .current) -> Int {
+    func days(since other: DateOnly, calendar: Calendar = DateOnly.calendar) -> Int {
         guard let a = other.date(calendar: calendar), let b = date(calendar: calendar) else { return 0 }
         return calendar.dateComponents([.day], from: a, to: b).day ?? 0
     }

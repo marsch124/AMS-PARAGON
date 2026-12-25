@@ -62,7 +62,7 @@ public struct NowAndNext: Equatable, Sendable {
     ///
     /// **Never seconds since midnight divided by 60** (build 238): on the two days a year the
     /// clocks change, those differ by an hour after 03:00, and the wrong block would be now.
-    public static func minute(of date: Date, calendar: Calendar = .current) -> Int {
+    public static func minute(of date: Date, calendar: Calendar = DateOnly.calendar) -> Int {
         let parts = calendar.dateComponents([.hour, .minute], from: date)
         return (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
     }

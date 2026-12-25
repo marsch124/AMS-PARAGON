@@ -487,7 +487,7 @@ struct TimeBlockSheet: View {
             }
             HStack {
                 if let block {
-                    Button("Delete", role: .destructive) {
+                    Button("Remove", role: .destructive) {
                         Task {
                             await model.deleteTimeBlock(block)
                             finish()
@@ -496,7 +496,10 @@ struct TimeBlockSheet: View {
                 }
                 Spacer()
                 Button("Cancel") { finish() }
+                    .keyboardShortcut(.cancelAction)
+                    .quietSheetButton()
                 Button(block == nil ? "Add" : "Save") { save() }
+                    .buttonStyle(.filled(Theme.planBlockTint))
                     .keyboardShortcut(.defaultAction)
                     .disabled(title.trimmingCharacters(in: .whitespaces).isEmpty || saving)
             }

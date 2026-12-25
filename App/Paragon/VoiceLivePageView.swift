@@ -614,7 +614,7 @@ struct VoiceLivePageView: View {
     static func mark(_ kind: VoiceItem.Kind) -> String {
         switch kind {
         // Build 408 (his note): an action is an open check box, what it becomes in the Inbox.
-        case .action: return "square"
+        case .action: return "circle"
         case .meeting: return "calendar"
         case .note: return "doc.text"
         }

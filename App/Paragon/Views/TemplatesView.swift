@@ -62,7 +62,7 @@ struct TemplatesView: View {
                                                 renameDraft = file.name
                                                 renaming = file.name
                                             }
-                                            Button("Delete\u{2026}", role: .destructive) { deleting = file.name }
+                                            Button("Remove\u{2026}", role: .destructive) { deleting = file.name }
                                         }
                                 }
                             }
@@ -125,9 +125,9 @@ struct TemplatesView: View {
             }
         }
         .questionCard(isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-                      title: "Delete the \u{201C}\(deleting ?? "")\u{201D} template?",
-                      message: "Only the template goes; notes already made from it are untouched. Delete the one a kind uses by default and new notes get a bare note instead.",
-                      mainTitle: "Delete", destructive: true,
+                      title: "Remove the \u{201C}\(deleting ?? "")\u{201D} template?",
+                      message: "Only the template goes; notes already made from it are untouched. Remove the one a kind uses by default and new notes get a bare note instead.",
+                      mainTitle: "Remove", destructive: true,
                       cardID: "template.deleteCard", mainID: "template.deleteConfirm", secondID: "template.deleteCancel") {
             if let deleting { model.deleteTemplate(named: deleting) }
         }
@@ -386,6 +386,7 @@ struct SnippetSheet: View {
                     insert(answers)
                     dismiss()
                 }
+                .buttonStyle(.filled(ParaKind.project.tint))
                 .keyboardShortcut(.defaultAction)
             }
         }
@@ -445,6 +446,7 @@ struct NewTemplateSheet: View {
                     create()
                     dismiss()
                 }
+                .buttonStyle(.filled(kind.tint))
                 .keyboardShortcut(.defaultAction)
                 .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
             }

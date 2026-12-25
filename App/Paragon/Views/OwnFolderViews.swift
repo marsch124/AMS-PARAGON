@@ -78,8 +78,8 @@ struct OwnFolderPageView: View {
                              "Every file is compared with its original.",
                              "Only then does PARAGON switch to the new folder."],
                      after: ["Reminders sync is paused while the notes are copied and goes on afterwards."]),
-                Part(head: "Nothing is deleted",
-                     text: ["Your old folder \u{201C}\(offer.oldName)\u{201D} stays as it is. PARAGON only adds one small text file to it that says where the notes went. You decide later when to delete it.",
+                Part(head: "Nothing is removed",
+                     text: ["Your old folder \u{201C}\(offer.oldName)\u{201D} stays as it is. PARAGON only adds one small text file to it that says where the notes went. You decide later when to remove it.",
                             "You can go back: Settings \u{203A} Notes folder \u{203A} Go back to the old folder\u{2026}"]),
             ]
             if offer.otherMove != nil {
@@ -90,16 +90,15 @@ struct OwnFolderPageView: View {
                                 after: ready ? ["Copy on one device only. On your other devices PARAGON then shows \u{201C}Your notes are in a new place\u{201D}: press Open\u{2026} there."] : []))
             w.action = ready ? "Copy my notes" : "Check again"
             return w
-        case .working(let title):
+        case .working(let title, let moving):
             var w = Words(title: title)
             let step = model.ownFolder.progress?.step
-            let isMove = title.hasPrefix("Copying"), isBack = title.hasPrefix("Going")
-            if isMove || isBack {
+            if let moving {
                 w.moveSteps = ["Reading your notes and making a backup copy",
                                "Copying every file",
                                "Comparing every copy with its original",
                                "Sending to iCloud",
-                               isMove ? "Switching to the new folder" : "Switching to the old folder"]
+                               moving == .copy ? "Switching to the new folder" : "Switching to the old folder"]
                 w.stepAtWork = step.flatMap { Self.moveOrder.firstIndex(of: $0) } ?? 0
                 w.lead = [step == .finishing ? "Almost done. Please wait."
                                              : "You can press Stop until the last step. Your notes then stay where they are."]
@@ -110,30 +109,22 @@ struct OwnFolderPageView: View {
                 w.cancel = nil
             }
             return w
-        case .failed(let title, let why):
+        case .failed(let title, let why, let holds):
             // Build 325: a refusal names the folder, and a button shows it.
-            let holds = why.hasPrefix("The new place already holds")
             let named = holds ? why.replacingOccurrences(of: "The new place", with: VaultMove.ownFolderWords) : why
             var w = Words(title: title, notice: [named], cancel: nil, action: "OK")
             w.showsFolder = holds
             return w
-        case .done(let title, let lines):
+        case .done(let title, let lines, let parts):
             // Build 325: the finished page has the offer's headed parts, not five paragraphs.
-            guard title == "Your notes are in PARAGON\u{2019}s own folder", let first = lines.first else {
+            guard let parts else {
                 return Words(title: title, lead: lines, good: true, cancel: nil, action: "Done")
             }
-            var w = Words(title: title, lead: [first], good: true, cancel: nil, action: "Done")
-            var where_: [String] = [], old: [String] = [], others: [String] = [], rest: [String] = []
-            for line in lines.dropFirst() {
-                if line.hasPrefix("They are now in") { where_.append(line) }
-                else if line.hasPrefix("Nothing was deleted.") { old.append(line.replacingOccurrences(of: "Nothing was deleted. ", with: "Nothing was deleted. ")) }
-                else if line.hasPrefix("On your other devices") { others.append(line) }
-                else { rest.append(line) }
-            }
-            if !where_.isEmpty { w.parts.append(Part(head: "Where your notes are", text: where_)) }
-            if !old.isEmpty { w.parts.append(Part(head: "Your old folder", text: old)) }
-            if !others.isEmpty { w.parts.append(Part(head: "Your other devices", text: others)) }
-            if !rest.isEmpty { w.parts.append(Part(text: rest)) }
+            var w = Words(title: title, lead: [parts.lead], good: true, cancel: nil, action: "Done")
+            if !parts.place.isEmpty { w.parts.append(Part(head: "Where your notes are", text: parts.place)) }
+            if !parts.oldFolder.isEmpty { w.parts.append(Part(head: "Your old folder", text: parts.oldFolder)) }
+            if !parts.devices.isEmpty { w.parts.append(Part(head: "Your other devices", text: parts.devices)) }
+            if !parts.rest.isEmpty { w.parts.append(Part(text: parts.rest)) }
             return w
         case .moved(let moved):
             let stamp = moved.stamp
@@ -150,7 +141,7 @@ struct OwnFolderPageView: View {
             } else if moved.ready {
                 w.lead.append("Everything has arrived: \(Self.count(moved.here, "file", "files")). What you changed on \(AppModel.thisDevice) since then comes along.")
                 if !moved.missing.isEmpty {
-                    w.parts = [Part(text: ["\(Self.count(moved.missing.count, "file", "files")) from the list made when the notes were copied \(moved.missing.count == 1 ? "is" : "are") not there. You have probably deleted or renamed \(moved.missing.count == 1 ? "it" : "them") since then:"],
+                    w.parts = [Part(text: ["\(Self.count(moved.missing.count, "file", "files")) from the list made when the notes were copied \(moved.missing.count == 1 ? "is" : "are") not there. You have probably removed or renamed \(moved.missing.count == 1 ? "it" : "them") since then:"],
                                     files: Array(moved.missing.prefix(8)))]
                 }
                 w.action = "Open the new folder"
@@ -168,10 +159,10 @@ struct OwnFolderPageView: View {
                      after: changes.notes.count > 12 ? ["and \(changes.notes.count - 12) more"] : []),
                 Part(head: "What Bring them over does",
                      text: ["A new note is copied. A note changed only in the old folder replaces the one here. A note changed in both places is kept twice.",
-                            "Nothing is deleted."]),
+                            "Nothing is removed."]),
             ]
             if !changes.deleted.isEmpty {
-                w.parts[1].text.append("\(Self.count(changes.deleted.count, "file was", "files were")) deleted in the old folder. \(changes.deleted.count == 1 ? "It stays" : "They stay") here.")
+                w.parts[1].text.append("\(Self.count(changes.deleted.count, "file was", "files were")) removed in the old folder. \(changes.deleted.count == 1 ? "It stays" : "They stay") here.")
             }
             w.cancel = "Not now"
             w.action = "Bring them over"
@@ -185,8 +176,8 @@ struct OwnFolderPageView: View {
                              "A backup copy is made and checked.",
                              "Everything you have now is copied to the old folder.",
                              "Every file is compared with its original."]),
-                Part(head: "Nothing is deleted",
-                     text: ["A file in the old folder that is replaced, or that you have deleted since the copy, is set aside there, not deleted.",
+                Part(head: "Nothing is removed",
+                     text: ["A file in the old folder that is replaced, or that you have removed since the copy, is set aside there, not removed.",
                             "\(VaultMove.ownFolderWords) stays as it is."]),
                 Part(head: "Your other devices",
                      text: ["They follow: PARAGON shows \u{201C}Your notes are in a new place\u{201D} there. Open\u{2026} on each switches it to the new place."]),

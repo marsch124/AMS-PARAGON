@@ -195,7 +195,7 @@ extension TaskBox {
     /// Long press on the box, **Move to tomorrow**: due tomorrow, keeping its time of day
     /// (`TaskItem.settingDueDate`, the Reschedule rule).
     public static func movedToTomorrow(_ text: String, at offset: Int, today: Date = Date(),
-                                       calendar: Calendar = .current) -> String? {
+                                       calendar: Calendar = DateOnly.calendar) -> String? {
         guard let next = calendar.date(byAdding: .day, value: 1, to: today) else { return nil }
         let day = DateOnly(next, calendar: calendar)
         return changingTask(text, at: offset) { $0.settingDueDate(day) }

@@ -1568,6 +1568,7 @@ struct AddServingNoteBox: View {
                 Button("Cancel", action: cancel)
                     .accessibilityIdentifier("addNote.cancel")
                 Button(plan.addTitle, action: commit)
+                    .buttonStyle(.filled(plan.tint))
                     .keyboardShortcut(.defaultAction)
                     .disabled(trimmed.isEmpty)
                     .accessibilityIdentifier("addNote.add")

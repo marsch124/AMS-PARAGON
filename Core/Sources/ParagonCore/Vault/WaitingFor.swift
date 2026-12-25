@@ -139,7 +139,7 @@ public enum WaitingFor {
     /// again from today, not from the day it was missed), plus seven days. With no date it is
     /// today plus seven.
     public static func followUpNextWeek(from followUp: DateOnly?, today: DateOnly,
-                                        calendar: Calendar = .current) -> DateOnly {
+                                        calendar: Calendar = DateOnly.calendar) -> DateOnly {
         var base = today
         if let followUp, followUp > today { base = followUp }
         return base.adding(days: 7, calendar: calendar)
@@ -150,7 +150,7 @@ public enum WaitingFor {
     /// "2026-11-06", the one date style (`DayWords`), as a row's caption writes a follow-up day.
     /// The other arguments are kept for the callers; the wording no longer follows the region.
     public static func dayText(_ day: DateOnly, today: DateOnly,
-                               calendar: Calendar = .current, locale: Locale = .current) -> String {
+                               calendar: Calendar = DateOnly.calendar, locale: Locale = .current) -> String {
         DayWords.plain(day)
     }
 
@@ -196,7 +196,7 @@ public extension TaskItem {
     ///   has a date **keeps it**, because that is his follow-up.
     /// - A blank person is refused and the task comes back unchanged. The window keeps **Add**
     ///   grey, so this is a safety net.
-    func makingWaiting(for person: String?, today: DateOnly, calendar: Calendar = .current) -> TaskItem {
+    func makingWaiting(for person: String?, today: DateOnly, calendar: Calendar = DateOnly.calendar) -> TaskItem {
         guard let name = WaitingFor.cleanPerson(person) else { return self }
         var made = self
         made.title = WaitingFor.title(person: name, what: WaitingFor.analyse(title: title).what)
@@ -302,7 +302,7 @@ public struct WaitingLine: Identifiable, Equatable, Sendable {
 
     /// Whole days since the wait began. Nil without `@since` — and for a `@since` in the future,
     /// which is a typing mistake and not a wait. Never negative.
-    public func waitedDays(today: DateOnly, calendar: Calendar = .current) -> Int? {
+    public func waitedDays(today: DateOnly, calendar: Calendar = DateOnly.calendar) -> Int? {
         guard let since else { return nil }
         let days = today.days(since: since, calendar: calendar)
         return days < 0 ? nil : days
@@ -315,7 +315,7 @@ public struct WaitingLine: Identifiable, Equatable, Sendable {
     }
 
     /// "asked today", "waited 1 day", "waited 5 days", or nil when the start is not known.
-    public func waitedText(today: DateOnly, calendar: Calendar = .current) -> String? {
+    public func waitedText(today: DateOnly, calendar: Calendar = DateOnly.calendar) -> String? {
         guard let days = waitedDays(today: today, calendar: calendar) else { return nil }
         if days == 0 { return "asked today" }
         return days == 1 ? "waited 1 day" : "waited \(days) days"
@@ -323,7 +323,7 @@ public struct WaitingLine: Identifiable, Equatable, Sendable {
 
     /// "Follow up today", "Follow up Fri 6 Nov", "Follow up was 3 days ago" (or "was yesterday"),
     /// and "No follow-up date".
-    public func followUpText(today: DateOnly, calendar: Calendar = .current, locale: Locale = .current) -> String {
+    public func followUpText(today: DateOnly, calendar: Calendar = DateOnly.calendar, locale: Locale = .current) -> String {
         guard let followUp else { return "No follow-up date" }
         switch followUpState(today: today) {
         case .noDate:
@@ -339,7 +339,7 @@ public struct WaitingLine: Identifiable, Equatable, Sendable {
 
     /// The caption under a row: "Follow up Fri 6 Nov · waited 5 days". Each part only when it
     /// is known; the follow-up part always says something, even if only that there is no date.
-    public func captionText(today: DateOnly, calendar: Calendar = .current, locale: Locale = .current) -> String {
+    public func captionText(today: DateOnly, calendar: Calendar = DateOnly.calendar, locale: Locale = .current) -> String {
         var parts = [followUpText(today: today, calendar: calendar, locale: locale)]
         if let waited = waitedText(today: today, calendar: calendar) { parts.append(waited) }
         return parts.joined(separator: " \u{00B7} ")
@@ -366,7 +366,7 @@ public struct WaitingList: Equatable, Sendable {
 
     /// Builds the list from open tasks. Lines inside a group go by follow-up date (none last),
     /// then the longest wait (unknown last), then title.
-    public init(refs: [TaskRef], today: DateOnly, calendar: Calendar = .current) {
+    public init(refs: [TaskRef], today: DateOnly, calendar: Calendar = DateOnly.calendar) {
         var keys: [String] = []
         var byKey: [String: [WaitingLine]] = [:]
         var spellings: [String: [String]] = [:]
@@ -465,7 +465,7 @@ public extension NoteIndex {
     /// The waiting lines among `refs`. Notes that have ended (Done, Missed, Dropped) are left
     /// out: what a finished project was waiting for is no longer something to chase. Archived
     /// notes are already out of `openTasks()`; work notes are not in the index at all.
-    func waitingFor(among refs: [TaskRef], today: DateOnly, calendar: Calendar = .current) -> WaitingList {
+    func waitingFor(among refs: [TaskRef], today: DateOnly, calendar: Calendar = DateOnly.calendar) -> WaitingList {
         let live = refs.filter { ref in
             guard let owner = note(path: ref.notePath) else { return true }
             return !owner.isEnded && !owner.isArchived
@@ -474,7 +474,7 @@ public extension NoteIndex {
     }
 
     /// Every open waiting line in the vault.
-    func waitingFor(today: DateOnly, calendar: Calendar = .current) -> WaitingList {
+    func waitingFor(today: DateOnly, calendar: Calendar = DateOnly.calendar) -> WaitingList {
         waitingFor(among: openTasks(), today: today, calendar: calendar)
     }
 }

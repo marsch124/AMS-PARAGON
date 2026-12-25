@@ -59,7 +59,7 @@ enum SystemSearchOpening {
             // The link path: the section first, the note on the next turn.
             model.show(note)
         } else {
-            model.flash("PARAGON could not find that note. It may have been moved or deleted.")
+            model.flash("PARAGON could not find that note. It may have been moved or removed.")
         }
     }
 }

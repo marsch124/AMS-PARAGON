@@ -380,7 +380,7 @@ public struct VoiceDiscard: Equatable, Sendable {
 
     /// The words for the message after throwing a thought away.
     public var words: String {
-        var text = noteRemoved ? "Thrown away. The note is in Deleted for 30 days." : "Thrown away."
+        var text = noteRemoved ? "Thrown away. The note is in Removed for 30 days." : "Thrown away."
         if keptTasks > 0 {
             text += keptTasks == 1 ? " One task was already ticked off, so it stays." : " \(keptTasks) tasks were already ticked off, so they stay."
         }

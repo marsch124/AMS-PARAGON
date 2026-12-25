@@ -12,16 +12,31 @@ public struct DateOnly: Hashable, Comparable, Codable, CustomStringConvertible, 
         self.day = day
     }
 
-    /// Parses `YYYY-MM-DD`.
+    /// The calendar every day in a note is counted in: Gregorian, whatever the device is set
+    /// to (audit finding 56: a Buddhist or Japanese device calendar wrote the year 2569 or 8).
+    public static var calendar: Calendar {
+        gregorian(from: .current)
+    }
+
+    static func gregorian(from device: Calendar) -> Calendar {
+        if device.identifier == .gregorian { return device }
+        var c = Calendar(identifier: .gregorian)
+        c.locale = device.locale ?? .current
+        c.timeZone = device.timeZone
+        return c
+    }
+
+    /// Parses `YYYY-MM-DD`. A day the month does not have ("31 February") is read as the
+    /// month's last day: the mark is kept, and every sum agrees on which day it is.
     public init?(_ string: String) {
         let parts = string.split(separator: "-")
         guard parts.count == 3,
               let y = Int(parts[0]), let m = Int(parts[1]), let d = Int(parts[2]),
-              (1...12).contains(m), (1...31).contains(d), y > 0 else { return nil }
-        self.init(year: y, month: m, day: d)
+              (1...12).contains(m), (1...31).contains(d), (1...9999).contains(y) else { return nil }
+        self.init(year: y, month: m, day: min(d, RepeatRule.daysIn(month: m, year: y)))
     }
 
-    public init(_ date: Date, calendar: Calendar = .current) {
+    public init(_ date: Date, calendar: Calendar = DateOnly.calendar) {
         let c = calendar.dateComponents([.year, .month, .day], from: date)
         self.init(year: c.year ?? 1970, month: c.month ?? 1, day: c.day ?? 1)
     }
@@ -35,7 +50,7 @@ public struct DateOnly: Hashable, Comparable, Codable, CustomStringConvertible, 
         DateComponents(year: year, month: month, day: day)
     }
 
-    public func date(calendar: Calendar = .current) -> Date? {
+    public func date(calendar: Calendar = DateOnly.calendar) -> Date? {
         calendar.date(from: dateComponents)
     }
 
@@ -47,7 +62,7 @@ public struct DateOnly: Hashable, Comparable, Codable, CustomStringConvertible, 
         (lhs.year, lhs.month, lhs.day) < (rhs.year, rhs.month, rhs.day)
     }
 
-    public static func today(calendar: Calendar = .current) -> DateOnly {
+    public static func today(calendar: Calendar = DateOnly.calendar) -> DateOnly {
         DateOnly(Date(), calendar: calendar)
     }
 }
@@ -93,7 +108,7 @@ public extension DateOnly {
         return c
     }
 
-    func date(at time: TimeOfDay?, calendar: Calendar = .current) -> Date? {
+    func date(at time: TimeOfDay?, calendar: Calendar = DateOnly.calendar) -> Date? {
         calendar.date(from: dateComponents(at: time))
     }
 }

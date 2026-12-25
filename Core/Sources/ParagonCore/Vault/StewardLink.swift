@@ -67,6 +67,34 @@ public enum StewardLink {
     /// Is this list the same as the one written last (ignoring the time it was written)?
     public static func sameProjects(_ a: [EventBridge.Project], _ b: [EventBridge.Project]?) -> Bool { a == b }
 
+    // MARK: What cannot be read (audit finding 56)
+
+    /// A list written in a newer form than this build knows is not read: a field could mean
+    /// something else in it (`EventBridge.format`).
+    public static func readable(_ list: EventBridge.EventList?) -> EventBridge.EventList? {
+        guard let list, list.format <= EventBridge.format else { return nil }
+        return list
+    }
+
+    /// How long a message nobody can read stays in its box: an update of PARAGON may read it.
+    public static let unreadableWait: TimeInterval = 30 * 86_400
+    /// How many set-aside messages are kept on the device, newest last.
+    public static let setAsideKept = 20
+
+    /// The messages that cannot be read, as they stand now: since when each has been seen, and
+    /// which have waited long enough to be set aside. One that has gone is forgotten.
+    public static func sortUnreadable(_ ids: [String], firstSeen: [String: Date], now: Date)
+        -> (setAside: [String], firstSeen: [String: Date]) {
+        var seen: [String: Date] = [:]
+        var aside: [String] = []
+        for id in ids {
+            // A date in the future (the device's clock was wrong) starts again from now.
+            let since = min(firstSeen[id] ?? now, now)
+            if now.timeIntervalSince(since) >= unreadableWait { aside.append(id) } else { seen[id] = since }
+        }
+        return (aside, seen)
+    }
+
     /// What a message does. `notes` is every note in the vault.
     public static func apply(_ m: EventBridge.Message, to notes: [Note]) -> Outcome {
         guard let kind = m.known, kind.box == .toParagon else { return .leave }

@@ -54,6 +54,7 @@ enum MapExport {
     /// A suggested file name: "PARAGON map 2026-09-09".
     static func fileName(date: Date = Date()) -> String {
         let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd"
         return "PARAGON map \(formatter.string(from: date))"
     }

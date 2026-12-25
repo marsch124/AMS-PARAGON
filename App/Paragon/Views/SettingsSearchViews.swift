@@ -19,7 +19,7 @@ struct SettingsSearchSection: View {
 
     private var tiles: [Tile] {
         var list: [Tile] = [
-            Tile(name: "safety", words: "Safety", mark: "checkmark.seal", tint: Color("ProjectTint"), target: "settings.block.safety"),
+            Tile(name: "safety", words: "Safety", mark: "lock", tint: Color("ProjectTint"), target: "settings.block.safety"),
             Tile(name: "folder", words: "Notes folder", mark: "folder", tint: Color("ResourceTint"), target: "settings.block.folder"),
             Tile(name: "tasks", words: "Tasks", mark: "checklist", tint: Color("GoalTint"), target: "settings.block.tasks"),
             Tile(name: "sync", words: "Reminders sync", mark: "arrow.triangle.2.circlepath", tint: Color("AreaTint"), target: "settings.sync"),

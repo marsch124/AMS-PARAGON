@@ -555,7 +555,7 @@ extension VoiceThought {
     /// to call Anna" is "Call Anna" at 15:00 today (tomorrow 03:00 when both 3:00 and 15:00 have
     /// passed). The day and time words are taken out of the title.
     public static func spokenTaskItems(in transcript: String, now: Date = Date(),
-                                       calendar: Calendar = .current, german: Bool = false) -> [SpokenTask] {
+                                       calendar: Calendar = DateOnly.calendar, german: Bool = false) -> [SpokenTask] {
         let sentences = sentencesOf(clean(VoiceWords.prepared(transcript)))
         var out: [SpokenTask] = []
         var takeNext = false
@@ -591,7 +591,7 @@ extension VoiceThought {
     }
 
     /// The tasks that go to the Inbox, as task lines: the day and time he said are on the line.
-    public func finalTaskItems(calendar: Calendar = .current) -> [TaskItem] {
+    public func finalTaskItems(calendar: Calendar = DateOnly.calendar) -> [TaskItem] {
         let spoken = Self.spokenTaskItems(in: transcript, now: recordedAt.addingTimeInterval(duration), calendar: calendar,
                                           german: speaksGerman)
         return finalTasks.map { title in

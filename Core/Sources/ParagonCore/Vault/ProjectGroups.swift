@@ -158,7 +158,7 @@ public struct ProjectLine: Identifiable, Equatable, Sendable {
 
     /// "Deadline today", "Deadline in 11 days", "Deadline 12 days over". The plain words of
     /// `timeLeftText`, never "Due in 5 d" (invented shorthand).
-    public static func deadlineText(_ deadline: DateOnly, today: DateOnly, calendar: Calendar = .current) -> String {
+    public static func deadlineText(_ deadline: DateOnly, today: DateOnly, calendar: Calendar = DateOnly.calendar) -> String {
         "Deadline " + deadline.timeLeftText(from: today, calendar: calendar)
     }
 

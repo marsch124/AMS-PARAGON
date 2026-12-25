@@ -26,7 +26,7 @@ struct PutAwayView: View {
                                 PutAwayRow(row: row)
                             }
                         } footer: {
-                            Text("What you put away on this device. Done, Someday and Dropped tasks stay in their note; notes wait in the Archive and in Deleted. Put back returns it to where it was and leaves this list; the message names the place, and Show opens it.")
+                            Text("What you put away on this device. Done, Someday and Dropped tasks stay in their note; notes wait in the Archive and in Removed. Put back returns it to where it was and leaves this list; the message names the place, and Show opens it.")
                                 .font(Txt.label)
                         }
                     }

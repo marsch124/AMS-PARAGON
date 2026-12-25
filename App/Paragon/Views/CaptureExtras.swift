@@ -132,6 +132,8 @@ struct ScanListChip: View {
     @State private var reading = false
     @State private var showingResult = false
     @State private var found: [ScannedLine] = []
+    /// The pages just scanned, read once the camera has closed.
+    @State private var scanned: [UIImage] = []
 
     init(onAdd: @escaping ([String]) -> Void) {
         self.onAdd = onAdd
@@ -145,10 +147,15 @@ struct ScanListChip: View {
             .buttonStyle(.plain)
             .disabled(reading)
             .accessibilityIdentifier("capture.scan")
-            .fullScreenCover(isPresented: $scanning) {
+            // Audit finding 56: the list opens after the camera has closed, not after a guess.
+            .fullScreenCover(isPresented: $scanning, onDismiss: {
+                guard !scanned.isEmpty else { return }
+                read(scanned)
+                scanned = []
+            }) {
                 DocumentScanner(onScanned: { images in
+                    scanned = images
                     scanning = false
-                    read(images)
                 }, onCancel: { scanning = false })
                 .ignoresSafeArea()
             }
@@ -165,8 +172,6 @@ struct ScanListChip: View {
         reading = true
         Task { @MainActor in
             let lines = await ListReader.lines(in: images)
-            // Let the camera finish closing before the list opens over the same screen.
-            try? await Task.sleep(for: .milliseconds(350))
             found = lines.map { ScannedLine(text: $0) }
             reading = false
             showingResult = true

@@ -740,11 +740,15 @@ struct PlannerDayView: View {
                 } label: {
                     MarkImage("minus")
                 }
+                .accessibilityLabel("15 minutes earlier")
+                .help("15 minutes earlier")
                 Button {
                     draftStart = min((lastHour + 1) * 60 - 15, draftStart + 15)
                 } label: {
                     MarkImage("plus")
                 }
+                .accessibilityLabel("15 minutes later")
+                .help("15 minutes later")
                 Spacer(minLength: 0)
             }
             .buttonStyle(.borderless)
@@ -778,7 +782,10 @@ struct PlannerDayView: View {
                 }
                 Spacer()
                 Button("Cancel") { sheet = nil }
+                    .keyboardShortcut(.cancelAction)
+                    .quietSheetButton()
                 Button("Save", action: saveDraft)
+                    .buttonStyle(.filled(Theme.planBlockTint))
                     .keyboardShortcut(.defaultAction)
                     .disabled(draftTitle.trimmingCharacters(in: .whitespaces).isEmpty)
             }
