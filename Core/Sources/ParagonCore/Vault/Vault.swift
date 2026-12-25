@@ -15,6 +15,13 @@ public enum VaultError: Error, LocalizedError, Equatable {
     case invalidName
     /// Something in the same list already goes by this name.
     case nameInUse(String)
+    /// Build 414: a small shared list (saved searches, tags, first picks) is still with iCloud.
+    case listNotHereYet(String)
+    /// Build 414: the settings file is still with iCloud; the standard settings stand in.
+    case settingsNotHereYet
+    /// Build 414: the settings arrived while the standard ones stood in; they are taken over
+    /// and the change has to be made again, on the real settings.
+    case settingsJustArrived
 
     public var errorDescription: String? {
         switch self {
@@ -30,6 +37,9 @@ public enum VaultError: Error, LocalizedError, Equatable {
         case .backupFailed(let n): return "The backup could not be made: \(n) file(s) could not be copied."
         case .invalidName: return "The name is empty."
         case .nameInUse(let n): return "\u{201C}\(n)\u{201D} is already taken. Pick another name."
+        case .listNotHereYet(let n): return "\(n) are still coming from iCloud, so nothing was changed. Try again in a moment."
+        case .settingsNotHereYet: return "The settings of this notes folder are still coming from iCloud, so the change was not saved. Try again in a moment."
+        case .settingsJustArrived: return "The settings of this notes folder arrived from iCloud just now. Please make the change again."
         }
     }
 }
@@ -38,6 +48,12 @@ public enum VaultError: Error, LocalizedError, Equatable {
 public final class Vault {
     public let rootURL: URL
     public private(set) var config: VaultConfig
+    /// Build 414: true while the **standard settings stand in** for a config.json that is in
+    /// the folder but whose contents were still with iCloud when the vault was opened. Until
+    /// then the stand-in was used without a word and the next settings change wrote it, whole,
+    /// over the other device's folder names and sync choices. While this is true nothing is
+    /// written over the file and `bootstrap()` makes no standard folders.
+    public private(set) var configIsStandIn = false
     private let fm = FileManager.default
 
     public static let stateFolderName = ".ams-para"
@@ -50,7 +66,14 @@ public final class Vault {
         }
         self.rootURL = url
         self.config = VaultConfig()
-        self.config = (try? loadConfig()) ?? VaultConfig()
+        if Vault.contentsNotHere(configURL) {
+            // Never read here (build 414): reading would wait for iCloud, on the main thread
+            // at launch. iCloud is asked; `reloadConfigIfChanged()` takes it over when it lands.
+            CloudFiles.startDownload(configURL)
+            configIsStandIn = true
+        } else {
+            self.config = (try? loadConfig()) ?? VaultConfig()
+        }
     }
 
     /// A second `Vault` on the same folder, for work on another thread, with the settings the
@@ -74,7 +97,10 @@ public final class Vault {
 
     /// Re-reads config.json, e.g. after a backup was restored over it.
     public func reloadConfig() {
-        config = (try? loadConfig()) ?? config
+        // Build 414: by way of `configOnDisk()`, which never waits for iCloud.
+        guard let disk = configOnDisk() else { return }
+        config = disk
+        configIsStandIn = false
     }
 
     /// config.json as it is on disk right now, or nil when it cannot be read without waiting
@@ -90,7 +116,9 @@ public final class Vault {
     /// over the other device's. True when the settings in memory changed.
     @discardableResult
     public func reloadConfigIfChanged() -> Bool {
-        guard let disk = configOnDisk(), disk != config else { return false }
+        guard let disk = configOnDisk() else { return false }
+        configIsStandIn = false
+        guard disk != config else { return false }
         config = disk
         return true
     }
@@ -101,6 +129,21 @@ public final class Vault {
     }
 
     public func save(config: VaultConfig) throws {
+        if configIsStandIn {
+            // Build 414: what is being saved was made from the standard settings, not from the
+            // vault's own. It never goes over the file the other device wrote.
+            if let disk = configOnDisk() {
+                self.config = disk
+                configIsStandIn = false
+                throw VaultError.settingsJustArrived
+            }
+            if Vault.contentsNotHere(configURL) {
+                CloudFiles.startDownload(configURL)
+                throw VaultError.settingsNotHereYet
+            }
+            // Gone, or here and not readable at all: there is nothing to protect.
+            configIsStandIn = false
+        }
         try fm.createDirectory(at: stateFolderURL, withIntermediateDirectories: true)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -161,6 +204,10 @@ public final class Vault {
 
     /// Creates the PARA folders, the Inbox note and default templates when missing.
     public func bootstrap() throws {
+        // Build 414: with the standard settings standing in for settings still coming from
+        // iCloud, the folder names are not known. A vault that has a settings file was set up
+        // long ago; making "Projects", "Areas" … beside its real folders would only add clutter.
+        if configIsStandIn, Vault.contentsNotHere(configURL) { return }
         for kind in [ParaKind.project, .area, .resource, .archive, .daily, .goal] {
             if let folder = config.folder(for: kind) {
                 try fm.createDirectory(at: rootURL.appendingPathComponent(folder, isDirectory: true), withIntermediateDirectories: true)
@@ -542,9 +589,20 @@ public final class Vault {
     /// with `modifiedOnDisk`, exactly as `save` does, and the caller reads the note again.
     func stopIfNewerOnDisk(_ note: Note) throws {
         if let loaded = note.modifiedAt, let onDisk = modificationDate(of: note.relativePath),
-           onDisk.timeIntervalSince(loaded) > 1.0 {
+           Vault.isAnotherVersion(onDisk: onDisk, loaded: loaded) {
             throw VaultError.modifiedOnDisk(note.relativePath)
         }
+    }
+
+    /// Whether the file on disk is not the one the note was read from (build 414).
+    ///
+    /// Until then only a file **newer** by more than a second counted. But the date a file
+    /// carries is the writing device's clock: a version from a device whose clock runs behind,
+    /// or a note put back from a backup, arrives with an **older** date — and was written over
+    /// without a word in the seconds before the next re-read. Any other date is another
+    /// version; the one second allows for disks that keep whole seconds only.
+    static func isAnotherVersion(onDisk: Date, loaded: Date) -> Bool {
+        abs(onDisk.timeIntervalSince(loaded)) > 1.0
     }
 
     // MARK: Writing
@@ -557,7 +615,7 @@ public final class Vault {
     public func save(_ note: Note, force: Bool = false) throws -> Note {
         let fileURL = url(for: note.relativePath)
         if !force, let loaded = note.modifiedAt, let onDisk = modificationDate(of: note.relativePath),
-           onDisk.timeIntervalSince(loaded) > 1.0 {
+           Vault.isAnotherVersion(onDisk: onDisk, loaded: loaded) {
             throw VaultError.modifiedOnDisk(note.relativePath)
         }
         try fm.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -658,14 +716,33 @@ public final class Vault {
             saved.relativePath = target
             return saved
         }
-        // Write the new file before removing the old one, so a failure never loses the note.
         renamed.relativePath = target
         // Build 407: a project remembers its old path, so a Steward wish linked by path follows it.
         renamed = renamed.rememberingFormerPath(note.relativePath)
-        renamed.modifiedAt = nil
-        let saved = try save(renamed)
-        try fm.removeItem(at: url(for: note.relativePath))
-        return saved
+        return try moveThenWrite(renamed, from: note.relativePath)
+    }
+
+    /// Moves a note's file to `note.relativePath` and writes the note's words into it there
+    /// (build 414).
+    ///
+    /// Until then a rename or an archive **wrote a new file and removed the old one**. To
+    /// iCloud that is a delete and an unrelated new file: a change made to the note on another
+    /// device while it was offline had nothing to land on and brought the old note back as a
+    /// second one, and an app stopped between the two steps left the note twice. A move keeps
+    /// it one file all the way. Stopped between the move and the write, the note is whole
+    /// under its new name with its old words; when the write fails the file goes back.
+    func moveThenWrite(_ note: Note, from oldPath: String) throws -> Note {
+        let from = url(for: oldPath), to = url(for: note.relativePath)
+        try fm.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try fm.moveItem(at: from, to: to)
+        do {
+            var moved = note
+            moved.modifiedAt = nil
+            return try save(moved, force: true)
+        } catch {
+            try? fm.moveItem(at: to, to: from)
+            throw error
+        }
     }
 
     /// The file name (without ".md") a note with this title gets in `folder`.
@@ -753,9 +830,9 @@ public final class Vault {
         archived.relativePath = target
         archived = archived.rememberingFormerPath(note.relativePath)  // build 407 (still kind project here)
         archived.kind = .archive
+        // Build 414: moved, not written anew and removed (see `moveThenWrite`).
+        _ = try moveThenWrite(archived, from: note.relativePath)
         archived.modifiedAt = nil
-        try save(archived)
-        try fm.removeItem(at: url(for: note.relativePath))
         return archived
     }
 

@@ -157,10 +157,16 @@ public extension Vault {
 
     /// Empty when there is no file yet or it cannot be read: a lost mark only means an action
     /// is not on top in the morning, and it is still in the list below.
+    ///
+    /// Build 414: never waits for iCloud; a file still coming shows as empty.
     func firstPicks() -> FirstPicks {
-        guard let data = try? Data(contentsOf: firstPicksURL),
-              let picks = try? JSONDecoder().decode(FirstPicks.self, from: data) else { return FirstPicks() }
-        return picks
+        readStateFile(firstPicksURL, as: FirstPicks.self).shown ?? FirstPicks()
+    }
+
+    /// The picks a change starts from. Throws while the file is still coming from iCloud, so
+    /// the other device's marks are not written over with this device's empty ones.
+    func firstPicksForChange() throws -> FirstPicks {
+        try stateFileForChange(firstPicksURL, as: FirstPicks.self, called: "Your marks for the day") ?? FirstPicks()
     }
 
     func saveFirstPicks(_ picks: FirstPicks) throws {

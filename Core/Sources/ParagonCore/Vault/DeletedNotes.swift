@@ -47,6 +47,13 @@ public extension Vault {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: deletedFolderURL.path)) ?? []
         return names.filter { $0.hasSuffix(".md") }.compactMap { name -> DeletedNote? in
             let fileURL = deletedFolderURL.appendingPathComponent(name)
+            // Build 414: never waits for iCloud. A deleted note this device once held and
+            // iCloud has taken off it again is asked for and listed when it is back (the app
+            // reads the folder again while the count differs).
+            if CloudFiles.presence(of: fileURL) == .away {
+                CloudFiles.startDownload(fileURL)
+                return nil
+            }
             guard let text = try? String(contentsOf: fileURL, encoding: .utf8) else { return nil }
             // Build 330: a note in Deleted whose `deleted:` line cannot be read (edited by hand,
             // or cut short) used to count as deleted "long ago" and went at the next clear-out.
@@ -78,18 +85,34 @@ public extension Vault {
         let stamp = Vault.sanitizeFileName(Vault.deletedStampFormatter.string(from: date).replacingOccurrences(of: ":", with: ""))
         var name = "\(stamp) \(note.fileName).md"
         var attempt = 2
-        while manager.fileExists(atPath: deletedFolderURL.appendingPathComponent(name).path) {
+        while CloudFiles.exists(deletedFolderURL.appendingPathComponent(name)) {
             name = "\(stamp) \(note.fileName) \(attempt).md"
             attempt += 1
         }
-        try deleted.text.write(to: deletedFolderURL.appendingPathComponent(name), atomically: true, encoding: .utf8)
-        try manager.removeItem(at: url(for: note.relativePath))
+        // Build 414: the file is moved into Deleted and the two lines are written into it
+        // there. Until then a new file was written and the note's own removed — which iCloud
+        // sees as a delete, so a change made to the note on another device while it was
+        // offline brought it back. When the write fails the note goes back where it was.
+        let from = url(for: note.relativePath)
+        let to = deletedFolderURL.appendingPathComponent(name)
+        try manager.moveItem(at: from, to: to)
+        do {
+            try deleted.text.write(to: to, atomically: true, encoding: .utf8)
+        } catch {
+            try? manager.moveItem(at: to, to: from)
+            throw error
+        }
     }
 
     /// Puts a deleted note back where it was, or beside it when that name is taken again.
     @discardableResult
     func restore(_ deleted: DeletedNote) throws -> Note {
         let source = deletedFolderURL.appendingPathComponent(deleted.fileName)
+        // Build 414: never waits for iCloud here (this runs on the main thread).
+        if Vault.contentsNotHere(source) {
+            CloudFiles.startDownload(source)
+            throw VaultError.notDownloadedYet("\u{201C}\(deleted.title)\u{201D}")
+        }
         let text = try String(contentsOf: source, encoding: .utf8)
         var note = Note(relativePath: deleted.originalPath, kind: deleted.kind, text: text)
         note.frontmatter.remove("deleted")
@@ -100,11 +123,13 @@ public extension Vault {
             let folder = config.folder(for: deleted.kind) ?? config.resourcesFolder
             target = "\(folder)/\(Vault.sanitizeFileName(deleted.title)).md"
         }
-        if FileManager.default.fileExists(atPath: url(for: target).path) {
+        // Build 414: `CloudFiles.exists`, as everywhere else — a note of that name still on
+        // its way from iCloud is there too, and writing into its place made the two collide.
+        if CloudFiles.exists(url(for: target)) {
             let base = String(target.dropLast(3))
             var candidate = "\(base) (restored).md"
             var attempt = 2
-            while FileManager.default.fileExists(atPath: url(for: candidate).path) {
+            while CloudFiles.exists(url(for: candidate)) {
                 candidate = "\(base) (restored \(attempt)).md"
                 attempt += 1
             }
@@ -112,9 +137,17 @@ public extension Vault {
         }
         note.relativePath = target
         note.modifiedAt = nil
-        let saved = try save(note, force: true)
-        try FileManager.default.removeItem(at: source)
-        return saved
+        // Build 414: moved back and then written, so it is one file all the way; when the
+        // write fails it goes back into Deleted.
+        let destination = url(for: target)
+        try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.moveItem(at: source, to: destination)
+        do {
+            return try save(note, force: true)
+        } catch {
+            try? FileManager.default.moveItem(at: destination, to: source)
+            throw error
+        }
     }
 
     /// Removes one deleted note for good.

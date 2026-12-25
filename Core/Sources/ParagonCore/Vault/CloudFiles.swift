@@ -220,7 +220,10 @@ public extension Vault {
     @discardableResult
     func downloadCloudFiles() -> [String] {
         // Backups and deleted notes are none of this device's business, so the state folder
-        // is skipped.
-        CloudFiles.downloadMissing(under: rootURL, skipping: Vault.stateFolderName)
+        // is skipped — all but the few small files every device shares (build 414): the
+        // settings, the saved searches, the tags made and not used yet, the "first" picks.
+        // They are not named in the result: that list is of notes, and stops whole-vault writes.
+        fetchStateFiles()
+        return CloudFiles.downloadMissing(under: rootURL, skipping: Vault.stateFolderName)
     }
 }

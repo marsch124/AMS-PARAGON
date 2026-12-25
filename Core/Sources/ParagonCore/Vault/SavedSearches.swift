@@ -34,9 +34,17 @@ public extension Vault {
 
     /// The saved searches, in the order they were saved. **An unreadable file reads as none**,
     /// the same as `knownTags()`: a missing list is not worth refusing to open the vault for.
+    ///
+    /// Build 414: never waits for iCloud. A file still coming also shows as none — but a
+    /// change is refused then (`savedSearchesForChange`), so the list the other device saved
+    /// is never written over with this device's empty one.
     func savedSearches() -> [SavedSearch] {
-        guard let data = try? Data(contentsOf: savedSearchesURL) else { return [] }
-        return (try? JSONDecoder().decode([SavedSearch].self, from: data)) ?? []
+        readStateFile(savedSearchesURL, as: [SavedSearch].self).shown ?? []
+    }
+
+    /// The list a change starts from. Throws while the file is still coming from iCloud.
+    func savedSearchesForChange() throws -> [SavedSearch] {
+        try stateFileForChange(savedSearchesURL, as: [SavedSearch].self, called: "Your saved searches") ?? []
     }
 
     func save(searches: [SavedSearch]) throws {
@@ -55,7 +63,7 @@ public extension Vault {
     func addSavedSearch(name: String, query: String) throws -> [SavedSearch] {
         let clean = SavedSearch.cleanName(name)
         guard !clean.isEmpty else { throw VaultError.invalidName }
-        var all = savedSearches()
+        var all = try savedSearchesForChange()
         if let index = all.firstIndex(where: { SavedSearch.sameName($0.name, clean) }) {
             all[index].name = clean
             all[index].query = query
@@ -70,7 +78,7 @@ public extension Vault {
     func renameSavedSearch(id: String, to name: String) throws -> [SavedSearch] {
         let clean = SavedSearch.cleanName(name)
         guard !clean.isEmpty else { throw VaultError.invalidName }
-        var all = savedSearches()
+        var all = try savedSearchesForChange()
         guard let index = all.firstIndex(where: { $0.id == id }) else { return all }
         // A name another saved search already uses is refused, the way a note's name is
         // (build 77). Two rows reading the same thing is not a list you can work with.
@@ -84,7 +92,7 @@ public extension Vault {
 
     @discardableResult
     func deleteSavedSearch(id: String) throws -> [SavedSearch] {
-        let all = savedSearches().filter { $0.id != id }
+        let all = try savedSearchesForChange().filter { $0.id != id }
         try save(searches: all)
         return all
     }

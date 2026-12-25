@@ -168,7 +168,7 @@ enum AppSheet: String, Identifiable {
 
 /// Bumped on every push so the running build can be told apart from an older one.
 enum BuildStamp {
-    static let number = 413
+    static let number = 414
 }
 
 @MainActor
@@ -2531,9 +2531,15 @@ final class AppModel: ObservableObject {
             // kept beside the note as a copy and he is told.
             if CloudFiles.exists(vault.url(for: path)), let kind = vault.kind(forRelativePath: path) {
                 let orphan = Note(relativePath: path, kind: kind, text: text, modifiedAt: Date())
-                if let copy = try? vault.saveConflictCopy(of: orphan) {
+                do {
+                    let copy = try vault.saveConflictCopy(of: orphan)
                     reload()
                     errorMessage = "\"\(orphan.displayTitle)\" is being fetched from iCloud again. What you typed is kept as \"\(copy.displayTitle)\" next to it."
+                } catch {
+                    // Build 414: said, not swallowed. The editor keeps its text and stays
+                    // unsaved (`.failed`), so it is tried again.
+                    log("typing not kept: \(error.localizedDescription)")
+                    errorMessage = "\"\(orphan.displayTitle)\" is being fetched from iCloud again, and what you typed could NOT be saved yet (\(error.localizedDescription)). Keep this note open; PARAGON tries again."
                 }
             }
             return .failed
@@ -2770,9 +2776,31 @@ final class AppModel: ObservableObject {
             return
         }
         // A rename can touch every note in the vault, so there is a copy to fall back on.
-        _ = backUp(reason: "rename")
+        //
+        // Build 414: made on a thread of its own, and the rename follows when it is back.
+        // Until then every rename copied the whole vault on the main thread and the app stood
+        // still for that long (the daily and the before-sync copies were moved off it in
+        // builds 281 and 307; this one was left).
+        let root = vault.rootURL
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            _ = await self.backUpOffMain(reason: "rename")
+            guard let vault = self.vault, vault.rootURL == root else { return }
+            self.finishRename(note, to: clean, from: oldTitle, in: vault)
+        }
+    }
+
+    /// The rename itself, after its copy (build 414). Everything is asked again here: the
+    /// copy took a moment, and the app was live meanwhile.
+    private func finishRename(_ note: Note, to clean: String, from oldTitle: String, in vault: Vault) {
+        flushPendingEdits()
+        if let reason = partVaultReason(for: "nothing was renamed") {
+            errorMessage = reason
+            return
+        }
         // Build 330: the copy as it is now, not as the screen that asked last saw it.
         let note = newestCopy(of: note)
+        guard note.displayTitle != clean else { return }
         do {
             let result = try vault.rename(note, to: clean, updating: notes)
             reload()
@@ -3722,7 +3750,13 @@ final class AppModel: ObservableObject {
             flash("#\(clean) already exists")
             return
         }
-        vault.rememberTag(clean)
+        // Build 414: said, not swallowed — the list may still be coming from iCloud.
+        do {
+            try vault.rememberTag(clean)
+        } catch {
+            errorMessage = "#\(clean) was not made: \(error.localizedDescription)"
+            return
+        }
         refreshSnippets()
         flash("Made #\(clean)")
     }
@@ -3757,10 +3791,23 @@ final class AppModel: ObservableObject {
         if new != nil, target == nil { return }
         do {
             let result = try vault.changeTag(old, to: target)
-            vault.forgetTag(old)
-            // Only worth remembering when nothing carried the old name: if notes were
-            // written, the new name is in the vault already and needs no bookkeeping.
-            if let target, result.saved.isEmpty { vault.rememberTag(target) }
+            // Build 414: the list of tags made and not used yet is bookkeeping beside the
+            // change itself. When it cannot be written (still coming from iCloud) the notes
+            // are changed all the same, and he is told below instead of nothing being said.
+            var listProblem: String?
+            do {
+                try vault.forgetTag(old)
+                // Only worth remembering when nothing carried the old name: if notes were
+                // written, the new name is in the vault already and needs no bookkeeping.
+                if let target, result.saved.isEmpty { try vault.rememberTag(target) }
+            } catch {
+                listProblem = error.localizedDescription
+            }
+            defer {
+                if let listProblem, errorMessage == nil {
+                    errorMessage = "The notes are changed, but the list of unused tags is not: \(listProblem)"
+                }
+            }
             reload()
             if result.isComplete {
                 let where_ = result.saved.count == 1 ? "1 note" : "\(result.saved.count) notes"
@@ -4293,10 +4340,12 @@ final class AppModel: ObservableObject {
     /// Marks or unmarks one action for a day, and forgets the days that are over.
     func toggleFirst(_ ref: TaskRef, on day: DateOnly) {
         guard let vault else { return }
-        var picks = vault.firstPicks()
-        picks.toggle(ref, on: day)
-        picks.dropDays(before: DateOnly.today())
         do {
+            // Build 414: from the list as it is on disk; refused while it is still coming
+            // from iCloud, so the other device's marks are not written over.
+            var picks = try vault.firstPicksForChange()
+            picks.toggle(ref, on: day)
+            picks.dropDays(before: DateOnly.today())
             try vault.saveFirstPicks(picks)
             firstPicks = picks
         } catch {
@@ -5339,7 +5388,7 @@ final class AppModel: ObservableObject {
 
     func capture(_ item: CaptureItem) {
         guard let vault else {
-            try? CaptureOutbox(fileURL: Self.outboxURL).append(item)
+            guard keepForLater(item) else { return }
             lastCaptureMessage = "Saved, will be filed when a notes folder is open"
             return
         }
@@ -5351,12 +5400,27 @@ final class AppModel: ObservableObject {
         } catch VaultError.notDownloadedYet {
             // Not a failure to report as one (build 261): the note it belongs in is still coming
             // from iCloud, and the line is filed the moment it arrives.
-            try? CaptureOutbox(fileURL: Self.outboxURL).append(item)
+            guard keepForLater(item) else { return }
             lastCaptureMessage = "Saved. It goes into its note as soon as that note has come from iCloud."
         } catch {
             // Keep it for later rather than lose it.
-            try? CaptureOutbox(fileURL: Self.outboxURL).append(item)
+            guard keepForLater(item) else { return }
             errorMessage = "Could not file the capture now (\(error.localizedDescription)). It is kept and will be filed later."
+        }
+    }
+
+    /// Puts a capture into the waiting file. Build 414: **"Saved" is only said when it is.**
+    /// Until then a failed write here was swallowed and the message said "Saved" all the same.
+    /// False when it could not be kept; the message then carries the words themselves, so
+    /// they can still be copied.
+    private func keepForLater(_ item: CaptureItem) -> Bool {
+        do {
+            try CaptureOutbox(fileURL: Self.outboxURL).append(item)
+            return true
+        } catch {
+            log("capture not kept: \(error.localizedDescription)")
+            errorMessage = "NOT saved: \u{201C}\(item.text)\u{201D} could not be kept (\(error.localizedDescription)). Copy it somewhere safe and try again."
+            return false
         }
     }
 
@@ -6331,6 +6395,8 @@ final class AppModel: ObservableObject {
         // this again when notes arrive.
         if notes.isEmpty, !notesWaitingForCloud.isEmpty { return }
         guard !dailyBackupRunning else { return }
+        // Build 414: after a failed copy, not again before a quarter of an hour has gone.
+        if let failed = dailyBackupFailed, failed.day == today, Date().timeIntervalSince(failed.at) < 900 { return }
         dailyBackupRunning = true
         flushPendingEdits()
         // A file iCloud has not sent is a file that cannot be copied, and a backup missing
@@ -6345,14 +6411,22 @@ final class AppModel: ObservableObject {
             guard let self else { return }
             self.dailyBackupRunning = false
             guard self.vault?.rootURL == root else { return }
-            self.defaults.set(today, forKey: self.lastBackupDayKey)
             switch outcome {
             case .success(let made):
+                // Build 414: the day is marked done here, when there is a copy (or nothing
+                // changed) — no longer "whatever it found".
+                self.defaults.set(today, forKey: self.lastBackupDayKey)
+                self.dailyBackupFailed = nil
                 if let made { self.log("backup saved: \(made.folderName)") }
                 self.refreshBackups()
             case .failure(let error):
+                // Build 414: a copy that failed leaves the day open and is tried again in a
+                // quarter of an hour. He is told once a day, not at every try.
                 self.log("backup failed: \(error.localizedDescription)")
-                self.errorMessage = "The backup could not be saved: \(error.localizedDescription)"
+                if self.dailyBackupFailed?.day != today {
+                    self.errorMessage = "The backup could not be saved: \(error.localizedDescription) PARAGON tries again in a quarter of an hour."
+                }
+                self.dailyBackupFailed = (today, Date())
             }
             self.backUpOutside(reason: "daily")
         }
@@ -6361,6 +6435,9 @@ final class AppModel: ObservableObject {
     /// Whether the day's copy is being made on its thread, so a second call while it runs (the
     /// background pass, a vault opened twice) does not start a second copy.
     private var dailyBackupRunning = false
+    /// Build 414: the day and the moment the day's copy last failed, so it is tried again —
+    /// but not at every look, and he is told only once that day.
+    private var dailyBackupFailed: (day: String, at: Date)?
 
     func restore(_ backup: VaultBackup) {
         guard let vault else { return }

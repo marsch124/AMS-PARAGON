@@ -17,8 +17,12 @@ extension AppModel {
     func applyWidgetTicks() {
         guard vault != nil, let container = Self.widgetContainerURL else { return }
         let queue = WidgetTickQueue(container: container)
-        let ticks = queue.drain()
-        guard !ticks.isEmpty else { return }
+        // Build 414: the ticks stay in their file until they are in the notes (`take`, then
+        // `finish`). Until then the file was emptied first, and an app closed in that moment
+        // lost every tick it had taken.
+        let taken = queue.take()
+        let ticks = taken.ticks
+        guard !ticks.isEmpty else { return queue.finish(taken, waiting: []) }
         // Review of build 317: what is being typed is written before a task is looked for. He
         // may have ticked the same task in the editor a moment ago; found "open" in the copy
         // from before that, a repeating task would get a second next copy.
@@ -70,7 +74,7 @@ extension AppModel {
                 log("widget tick dropped, task not found open: \(tick.notePath)")
             }
         }
-        queue.requeue(waiting)
+        queue.finish(taken, waiting: waiting)
         // Only waiting ticks: nothing changed, so the widgets are not redrawn every ten seconds.
         guard !done.isEmpty || dropped > 0 else { return }
         if done.count == 1 {

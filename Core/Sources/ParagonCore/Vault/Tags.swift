@@ -221,30 +221,34 @@ public extension Vault {
     /// been made and not used yet are kept here, beside the vault's other bookkeeping.
     var knownTagsURL: URL { stateFolderURL.appendingPathComponent("tags.json") }
 
+    /// Build 414: never waits for iCloud; a file still coming shows as none.
     func knownTags() -> [String] {
-        guard let data = try? Data(contentsOf: knownTagsURL),
-              let list = try? JSONDecoder().decode([String].self, from: data) else { return [] }
-        return list
+        readStateFile(knownTagsURL, as: [String].self).shown ?? []
     }
 
-    func rememberTag(_ tag: String) {
+    /// Build 414: **throws instead of failing in silence.** While the file is still coming
+    /// from iCloud nothing is written (the other device's list would be replaced by this
+    /// device's empty one), and a write that fails is no longer swallowed.
+    func rememberTag(_ tag: String) throws {
         let clean = tag.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: .init(charactersIn: "#"))
         guard !clean.isEmpty else { return }
-        var list = knownTags()
+        var list = try stateFileForChange(knownTagsURL, as: [String].self, called: "Your tags") ?? []
         guard !list.contains(where: { $0.lowercased() == clean.lowercased() }) else { return }
         list.append(clean)
-        writeKnownTags(list)
+        try writeKnownTags(list)
     }
 
-    func forgetTag(_ tag: String) {
+    /// Takes a tag off the "made, not used yet" list. A tag that is not on it writes nothing.
+    func forgetTag(_ tag: String) throws {
         let wanted = NoteIndex.normalized(tag)
-        let list = knownTags().filter { $0.lowercased() != wanted }
-        writeKnownTags(list)
+        let before = try stateFileForChange(knownTagsURL, as: [String].self, called: "Your tags") ?? []
+        let list = before.filter { $0.lowercased() != wanted }
+        guard list.count != before.count else { return }
+        try writeKnownTags(list)
     }
 
-    private func writeKnownTags(_ list: [String]) {
-        try? FileManager.default.createDirectory(at: stateFolderURL, withIntermediateDirectories: true)
-        guard let data = try? JSONEncoder().encode(list) else { return }
-        try? data.write(to: knownTagsURL, options: .atomic)
+    private func writeKnownTags(_ list: [String]) throws {
+        try FileManager.default.createDirectory(at: stateFolderURL, withIntermediateDirectories: true)
+        try JSONEncoder().encode(list).write(to: knownTagsURL, options: .atomic)
     }
 }

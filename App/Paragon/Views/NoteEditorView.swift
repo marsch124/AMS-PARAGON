@@ -1245,6 +1245,13 @@ struct NoteEditorView: View {
         // on by a reload (`onChange(of: storedText)` leaves a dirty editor alone), so the save
         // can tell that the note changed under him (premium review, hardening-03).
         let outcome = model.saveText(wholeText(from: shown, folded: frontmatterFolded), forNoteAt: path, startedFrom: baseText)
+        // Build 414: a save that wrote nothing leaves the editor unsaved. Until then it was
+        // marked clean all the same, so nothing tried again and leaving the note dropped the
+        // typing after one message. Now the next key, the next flush and leaving all try again.
+        if outcome == .failed {
+            lastWritten = nil
+            return
+        }
         isDirty = false
         baseText = model.note(at: path)?.text ?? baseText
         if outcome == .replaced, let now = model.note(at: path)?.text {

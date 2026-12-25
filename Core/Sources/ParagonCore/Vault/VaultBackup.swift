@@ -175,6 +175,24 @@ public extension Vault {
         copies(in: folder, subfolder: nil)
     }
 
+    /// Build 414: the file a copy holds while it is being made, taken off when it is whole.
+    static let unfinishedFileName = "being-copied.txt"
+
+    /// Build 414: removes copies that were cut off half-way **more than a day ago**. A day,
+    /// because inside copies travel by iCloud: another device may be in the middle of making
+    /// one, and its mark arrives here before its last file does.
+    func clearUnfinishedCopies(in home: URL, now: Date, sparing spared: String) {
+        let fm = FileManager.default
+        guard let entries = try? fm.contentsOfDirectory(at: home, includingPropertiesForKeys: nil) else { return }
+        for url in entries where url.lastPathComponent != spared {
+            guard fm.fileExists(atPath: url.appendingPathComponent(Self.unfinishedFileName).path),
+                  let part = url.lastPathComponent.split(separator: "~", maxSplits: 1).first,
+                  let date = VaultBackup.date(fromFolderPart: String(part)),
+                  now.timeIntervalSince(date) > 86_400 else { continue }
+            try? fm.removeItem(at: url)
+        }
+    }
+
     /// The copies straight inside one folder. `subfolder` is only written into each result.
     private func copies(in folder: URL?, subfolder: String?) -> [VaultBackup] {
         let fm = FileManager.default
@@ -184,6 +202,10 @@ public extension Vault {
             var isDir: ObjCBool = false
             guard fm.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue else { return nil }
             if folder != nil, !fm.fileExists(atPath: url.appendingPathComponent("signature.txt").path) { return nil }
+            // Build 414: a copy that was cut off half-way (the app closed, the disk full) still
+            // carries its "being copied" mark. It is not a backup: never listed, never offered
+            // for a restore, never the one kept for its day.
+            if CloudFiles.exists(url.appendingPathComponent(Self.unfinishedFileName)) { return nil }
             let name = url.lastPathComponent
             let parts = name.split(separator: "~", maxSplits: 1).map(String.init)
             guard let date = VaultBackup.date(fromFolderPart: parts[0]) else { return nil }
@@ -481,6 +503,10 @@ public extension Vault {
             n += 1
         }
         try fm.createDirectory(at: target, withIntermediateDirectories: true)
+        // Build 414: marked "being copied" until the last file is in (see `copies(in:)`).
+        let unfinished = target.appendingPathComponent(Self.unfinishedFileName)
+        try Data().write(to: unfinished)
+        clearUnfinishedCopies(in: home, now: now, sparing: name)
 
         var copied = 0
         var skipped: [String] = []
@@ -532,6 +558,9 @@ public extension Vault {
             try? skipped.joined(separator: "\n").write(to: target.appendingPathComponent("skipped.txt"),
                                                        atomically: true, encoding: .utf8)
         }
+        // The copy is whole: the mark comes off. A mark that cannot be taken off leaves the
+        // copy unlisted, which is the safe side, so this is not swallowed.
+        try fm.removeItem(at: unfinished)
 
         if prune {
             if let place {

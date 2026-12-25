@@ -75,13 +75,13 @@ final class TagTests: XCTestCase {
         XCTAssertEqual(reread.tasksTagged("trips").count, 1)
     }
 
-    func testATagMadeButNotUsedIsRemembered() {
+    func testATagMadeButNotUsedIsRemembered() throws {
         XCTAssertTrue(vault.knownTags().isEmpty)
-        vault.rememberTag("#someday")
-        vault.rememberTag("someday")
-        vault.rememberTag("Waiting")
+        try vault.rememberTag("#someday")
+        try vault.rememberTag("someday")
+        try vault.rememberTag("Waiting")
         XCTAssertEqual(vault.knownTags(), ["someday", "Waiting"])
-        vault.forgetTag("SOMEDAY")
+        try vault.forgetTag("SOMEDAY")
         XCTAssertEqual(vault.knownTags(), ["Waiting"])
     }
 

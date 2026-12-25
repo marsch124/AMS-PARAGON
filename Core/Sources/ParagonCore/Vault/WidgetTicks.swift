@@ -136,6 +136,66 @@ public struct WidgetTickQueue: Sendable {
         for tick in ticks { try? append(tick) }
     }
 
+    /// Build 414: hands the waiting ticks to `apply` and **keeps them on disk until it is
+    /// done**, the way the capture outbox has done since build 318.
+    ///
+    /// `drain()` empties the file before a single tick is written into its note, so an app
+    /// that was closed in that moment lost every tick it had taken. Here the taken lines stay
+    /// in their own file (`widget-ticks.<id>.jsonl`) until `apply` has returned and the ticks
+    /// it hands back — the ones that must wait — are in the queue again. A file like that left
+    /// by a run that was stopped is picked up first by the next run. A tick applied twice does
+    /// no harm: it only ever lands on its own task while that task is open
+    /// (`WidgetTick.outcome`).
+    ///
+    /// `apply` is not called when nothing waits. A tick that can neither be applied nor put
+    /// back stays in its taken file for the next run.
+    public func drain(applying apply: ([WidgetTick]) -> [WidgetTick]) {
+        let taken = take()
+        guard !taken.ticks.isEmpty else { return finish(taken, waiting: []) }
+        finish(taken, waiting: apply(taken.ticks))
+    }
+
+    /// Ticks taken out of the queue and still on disk, in `files`, until `finish`.
+    public struct Taken: Sendable {
+        public let ticks: [WidgetTick]
+        let files: [URL]
+    }
+
+    /// The first half of `drain(applying:)`, for a caller that cannot hand its work over as a
+    /// closure (the app's is bound to the main actor): the waiting ticks, with the files they
+    /// stay in. **Always followed by `finish`**, also when there are none.
+    public func take() -> Taken {
+        let fm = FileManager.default
+        let folder = fileURL.deletingLastPathComponent()
+        // A file left by a run that was stopped comes first.
+        var batches = ((try? fm.contentsOfDirectory(atPath: folder.path)) ?? [])
+            .filter { Self.isTakenFile($0) }.sorted()
+            .map { folder.appendingPathComponent($0) }
+        if fm.fileExists(atPath: fileURL.path) {
+            let taken = folder.appendingPathComponent("widget-ticks.\(UUID().uuidString).jsonl")
+            if (try? fm.moveItem(at: fileURL, to: taken)) != nil { batches.append(taken) }
+        }
+        var ticks: [WidgetTick] = []
+        for batch in batches {
+            if let data = try? Data(contentsOf: batch) { ticks += Self.lines(in: data) }
+        }
+        return Taken(ticks: Self.settle(ticks), files: batches)
+    }
+
+    /// The second half: `waiting` goes back into the queue, and only then are the taken files
+    /// removed. A tick that cannot be put back leaves them standing for the next run.
+    public func finish(_ taken: Taken, waiting: [WidgetTick]) {
+        var stuck = false
+        for tick in waiting where (try? append(tick)) == nil { stuck = true }
+        guard !stuck else { return }
+        for file in taken.files { try? FileManager.default.removeItem(at: file) }
+    }
+
+    /// `widget-ticks.<id>.jsonl`: lines a run took out of the queue and has not finished.
+    static func isTakenFile(_ name: String) -> Bool {
+        name.hasPrefix("widget-ticks.") && name.hasSuffix(".jsonl") && name != fileName
+    }
+
     private static func lines(in data: Data) -> [WidgetTick] {
         data.split(separator: 0x0A).compactMap { try? decoder.decode(WidgetTick.self, from: $0) }
     }
