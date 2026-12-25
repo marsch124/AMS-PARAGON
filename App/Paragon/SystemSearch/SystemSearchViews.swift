@@ -25,16 +25,41 @@ enum SystemSearchOpening {
         let path = String(identifier.dropFirst(SystemSearchIndexer.identifierPrefix.count))
         // `afterUpdate`: the press may arrive while the window it opened is still being drawn.
         model.afterUpdate {
-            guard model.vault != nil else { return }
-            #if os(macOS)
-            model.showMainWindowForShortcut()
-            #endif
-            if let note = model.index.note(path: path) {
-                // The link path: the section first, the note on the next turn.
-                model.show(note)
-            } else {
-                model.flash("PARAGON could not find that note. It may have been moved or deleted.")
+            guard model.vault != nil else {
+                openOnceThereIsAVault(path, in: model)
+                return
             }
+            show(path, in: model)
+        }
+    }
+
+    /// The press that starts the app comes before the notes folder is open. It waits for it, 15
+    /// seconds at most, and then says so (audit finding 43; it was dropped without a word).
+    private static func openOnceThereIsAVault(_ path: String, in model: AppModel) {
+        let press = last?.at
+        Task { @MainActor in
+            for _ in 0..<60 where model.vault == nil {
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+            // Another result was pressed meanwhile: that one counts.
+            guard last?.at == press else { return }
+            guard model.vault != nil else {
+                model.flash("The notes folder is not open yet. Press the note again in a moment.")
+                return
+            }
+            model.afterUpdate { show(path, in: model) }
+        }
+    }
+
+    private static func show(_ path: String, in model: AppModel) {
+        #if os(macOS)
+        model.showMainWindowForShortcut()
+        #endif
+        if let note = model.index.note(path: path) {
+            // The link path: the section first, the note on the next turn.
+            model.show(note)
+        } else {
+            model.flash("PARAGON could not find that note. It may have been moved or deleted.")
         }
     }
 }

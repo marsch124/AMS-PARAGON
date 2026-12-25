@@ -432,7 +432,10 @@ final class AppModel: ObservableObject {
     private static let recentLimit = 40
 
     /// The recent paths that still lead to a note, in the order they were opened.
-    var recentNotes: [Note] { recentNotePaths.compactMap { note(at: $0) } }
+    /// Work notes are among them only while Work is shown (audit finding 43).
+    var recentNotes: [Note] {
+        recentNotePaths.compactMap { note(at: $0) }.filter { workRevealed || !isWorkNote($0) }
+    }
 
     private func rememberOpened(_ path: String) {
         var listed = recentNotePaths.filter { $0 != path }
@@ -648,6 +651,8 @@ final class AppModel: ObservableObject {
     /// before every change the model makes to notes, before a sync, and when the app quits, so
     /// an editor's text and the model's copy never overwrite each other.
     let openEditors = OpenEditors()
+    /// Where notes went that were renamed or archived, for a screen that holds the old path.
+    var noteMoves = NoteMoves()
     /// Typing whose editor closed while its save was refused: notes by path, templates by name.
     private var unsavedNotes = UnsavedWordsShelf()
     private var unsavedTemplates = UnsavedWordsShelf()
@@ -1492,6 +1497,7 @@ final class AppModel: ObservableObject {
         clearHistory()
         syncStoppedToAsk = false
         reminderQuestions = .init()
+        noteMoves = NoteMoves()
         vault = opened
         // A different vault is a different picture: nothing written for the old one may decide
         // that this one needs no new file (build 271).
@@ -3052,6 +3058,7 @@ final class AppModel: ObservableObject {
         }
         do {
             let result = try vault.rename(note, to: clean, updating: notes)
+            noteMoves.record(from: note.relativePath, to: result.renamed.relativePath)
             reload()
             if selectedNotePath == note.relativePath { selectedNotePath = result.renamed.relativePath }
             // Review of 408: the running clock follows its note.
@@ -3150,6 +3157,7 @@ final class AppModel: ObservableObject {
         if stopsWhileUpdating(note, "was not archived") { return }
         do {
             let archived = try vault.archive(note)
+            noteMoves.record(from: note.relativePath, to: archived.relativePath)
             logPutAway(.archived, title: note.displayTitle, notePath: archived.relativePath, noteTitle: note.displayTitle,
                        originalPath: note.relativePath, originalKind: note.kind.rawValue,
                        originalStatus: note.frontmatter.string("status"),
@@ -3280,15 +3288,18 @@ final class AppModel: ObservableObject {
 
     static let deletedKeptForDays = 30
 
-    func putBack(_ deleted: DeletedNote) {
-        guard let vault else { return }
+    @discardableResult
+    func putBack(_ deleted: DeletedNote) -> Bool {
+        guard let vault else { return false }
         do {
             let restored = try vault.restore(deleted)
             reload()
             flash("\u{201C}\(restored.displayTitle)\u{201D} is back")
             show(restored)
+            return true
         } catch {
             errorMessage = error.localizedDescription
+            return false
         }
     }
 
@@ -3335,38 +3346,42 @@ final class AppModel: ObservableObject {
         withAnimation(Motion.settle) { reload() }
     }
 
-    func toggle(_ ref: TaskRef) {
+    /// True when it was written. What is said about it is said only then.
+    @discardableResult
+    func toggle(_ ref: TaskRef) -> Bool {
         flushPendingEdits()
-        guard var note = note(at: ref.notePath) else { return }
+        guard var note = note(at: ref.notePath) else { return false }
         var completing = false
+        var said: [String] = []
         if ref.task.isDone {
-            var task = ref.task
-            task.markOpen()
-            note.replace(task: task)
+            // The line for next time that ticking had made goes again when it is untouched.
+            guard let tookNextOut = note.reopen(task: ref.task) else { return false }
+            if tookNextOut { said.append("Open again. The line for next time is removed.") }
         } else {
             // Build 318 (review): a second press on a row that is still fading away finds the
             // task ticked already and does nothing — no second "next time" for a repeat.
-            guard !note.holdsDone(ref.task) else { return }
+            guard !note.holdsDone(ref.task), let live = note.liveTask(for: ref.task) else { return false }
             completing = true
             // Build 303: a gentle tap you can feel (iPhone and iPad only).
             Haptics.done()
-            var said: [String] = []
-            if let next = note.complete(task: ref.task) {
+            if let next = note.complete(task: live) {
                 // Build 316: a repeat with only a deadline has no do-day to name.
                 said.append("Done. Next time: \((next.dueDate ?? next.deadline)?.description ?? "")")
             }
             // Round 352: ticking the last small step ticks the task above it too (Core rule).
-            let parents: [TaskItem] = note.tickParentsWhenStepsDone(afterTicking: ref.task)
+            let parents: [TaskItem] = note.tickParentsWhenStepsDone(afterTicking: live)
             if let message = SmallSteps.parentsDoneMessage(parents.map { $0.title }) {
                 said.append(message)
             }
-            if !said.isEmpty { flash(said.joined(separator: " ")) }
         }
+        guard saveSettling(note) else { return false }
+        if !said.isEmpty { flash(said.joined(separator: " ")) }
         // Build 393 (pick 24): a task ticked is put away; the log keeps where it was.
-        if saveSettling(note), completing {
+        if completing {
             logPutAway(.done, title: ref.task.title, notePath: note.relativePath, noteTitle: note.displayTitle,
                        taskID: ref.task.id)
         }
+        return true
     }
 
     /// Finds a dragged task again in its note (by line, then by title).
@@ -3384,9 +3399,8 @@ final class AppModel: ObservableObject {
     /// Setting the time itself is `setDue(_:date:time:)`.
     func setDueDate(_ ref: TaskRef, _ date: DateOnly?) {
         flushPendingEdits()
-        guard var note = note(at: ref.notePath) else { return }
-        let task = ref.task.settingDueDate(date)
-        guard note.replace(task: task) else { return }
+        guard var note = note(at: ref.notePath), let live = note.liveTask(for: ref.task) else { return }
+        guard note.replace(task: live.settingDueDate(date)) else { return }
         saveSettling(note)
     }
 
@@ -3462,10 +3476,12 @@ final class AppModel: ObservableObject {
             for ref in wanted {
                 // Round 350: through `settingDueDate`, which counts a move to a later day
                 // (`@moved(N)`) and keeps the time of day, as `task.dueDate = date` did.
-                let task = ref.task.settingDueDate(date)
-                if updated.replace(task: task) {
+                // On the task as the note holds it now, not as the row was drawn.
+                guard let live = updated.liveTask(for: ref.task) else { continue }
+                if updated.replace(task: live.settingDueDate(date)) {
                     changed = true
-                    moved.append(MovedTask(ref: ref, to: date))
+                    moved.append(MovedTask(ref: TaskRef(notePath: ref.notePath, noteTitle: ref.noteTitle, task: live),
+                                           to: date))
                 }
             }
             movedByNote[note.relativePath] = moved
@@ -3497,17 +3513,16 @@ final class AppModel: ObservableObject {
     /// How long a task takes, written as `~45m` on its line (build 248). Nil removes it.
     func setMinutes(_ ref: TaskRef, _ minutes: Int?) {
         flushPendingEdits()
-        guard var note = note(at: ref.notePath) else { return }
-        var task = ref.task
+        guard var note = note(at: ref.notePath), let live = note.liveTask(for: ref.task) else { return }
+        var task = live
         task.minutes = minutes
-        guard task.minutes != ref.task.minutes, note.replace(task: task) else { return }
+        guard task.minutes != live.minutes, note.replace(task: task) else { return }
         save(note)
     }
 
     func setRepeat(_ ref: TaskRef, _ rule: RepeatRule?) {
         flushPendingEdits()
-        guard var note = note(at: ref.notePath) else { return }
-        var task = ref.task
+        guard var note = note(at: ref.notePath), var task = note.liveTask(for: ref.task) else { return }
         task.repeatRule = rule
         // Build 316: a repeat that build 315 cannot read is written together with the task's
         // id, so a device still on 315 has no reason to rewrite the line and drop the repeat.
@@ -3529,24 +3544,26 @@ final class AppModel: ObservableObject {
     }
 
     /// Build 330: puts one task aside for someday (`#someday`), or takes it back.
-    func setSomeday(_ ref: TaskRef, _ on: Bool) {
+    @discardableResult
+    func setSomeday(_ ref: TaskRef, _ on: Bool) -> Bool {
         flushPendingEdits()
-        guard var note = note(at: ref.notePath) else { return }
-        let task = ref.task.settingSomeday(on)
-        guard task != ref.task, note.replace(task: task, previousTitle: ref.task.title) else { return }
-        if saveSettling(note), on {
+        guard var note = note(at: ref.notePath), let live = note.liveTask(for: ref.task) else { return false }
+        let task = live.settingSomeday(on)
+        guard task != live, note.replace(task: task, previousTitle: live.title) else { return false }
+        guard saveSettling(note) else { return false }
+        if on {
             flash("Put aside for someday.", showing: .section(.allActions))
             logPutAway(.someday, title: ref.task.title, notePath: note.relativePath, noteTitle: note.displayTitle,
                        taskID: ref.task.id)
         }
+        return true
     }
 
     /// Build 330: drops one task from a row (the Weekly review's loose tasks): the line stays in
     /// the note, crossed out, as **Cancel task** in the editor leaves it.
     func dropTask(_ ref: TaskRef) {
         flushPendingEdits()
-        guard var note = note(at: ref.notePath) else { return }
-        var task = ref.task
+        guard var note = note(at: ref.notePath), var task = note.liveTask(for: ref.task) else { return }
         task.status = .cancelled
         guard note.replace(task: task) else { return }
         if saveSettling(note) {
@@ -3557,16 +3574,17 @@ final class AppModel: ObservableObject {
 
     func makeNextAction(_ ref: TaskRef) {
         flushPendingEdits()
-        guard var note = note(at: ref.notePath), note.setNextAction(ref.task) else { return }
+        guard var note = note(at: ref.notePath), let live = note.liveTask(for: ref.task),
+              note.setNextAction(live) else { return }
         saveSettling(note)
     }
 
     func clearNextAction(_ ref: TaskRef) {
         flushPendingEdits()
-        guard var note = note(at: ref.notePath) else { return }
-        var task = ref.task
+        guard var note = note(at: ref.notePath), let live = note.liveTask(for: ref.task) else { return }
+        var task = live
         task.title = Note.removingTag(Note.nextActionTag, from: task.title)
-        guard note.replace(task: task, previousTitle: ref.task.title) else { return }
+        guard note.replace(task: task, previousTitle: live.title) else { return }
         saveSettling(note)
     }
 
@@ -3579,7 +3597,7 @@ final class AppModel: ObservableObject {
         do {
             // The target is written first, so a failure can leave the task in two places but
             // never in none. See Vault.move.
-            let move = try vault.move(task: ref.task, from: source, to: target)
+            let move = try vault.move(task: source.liveTask(for: ref.task) ?? ref.task, from: source, to: target)
             reloadSettling()
             log("moved task \"\(ref.task.title)\" \(ref.notePath) -> \(path)")
             rememberFiledPlace(path)
@@ -3708,7 +3726,11 @@ final class AppModel: ObservableObject {
         flushPendingEdits()
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, var note = note(at: parent.notePath) else { return }
-        note.appendSubtask(TaskParser.normalized(TaskItem(title: trimmed)), to: parent.task)
+        guard let live = note.liveTask(for: parent.task) else {
+            errorMessage = VaultError.taskNotFound(parent.task.title).localizedDescription
+            return
+        }
+        note.appendSubtask(TaskParser.normalized(TaskItem(title: trimmed)), to: live)
         saveSettling(note)
     }
 
@@ -3723,10 +3745,11 @@ final class AppModel: ObservableObject {
            !trimmed.localizedCaseInsensitiveContains("#" + Note.nextActionTag) {
             trimmed += " #" + Note.nextActionTag
         }
-        guard trimmed != ref.task.title, var note = note(at: ref.notePath) else { return }
-        var task = ref.task
+        guard trimmed != ref.task.title, var note = note(at: ref.notePath),
+              let live = note.liveTask(for: ref.task) else { return }
+        var task = live
         task.title = trimmed
-        guard note.replace(task: task, previousTitle: ref.task.title) else { return }
+        guard note.replace(task: task, previousTitle: live.title) else { return }
         _ = save(note)
     }
 
@@ -3736,7 +3759,8 @@ final class AppModel: ObservableObject {
     func deleteTask(_ ref: TaskRef) {
         flushPendingEdits()
         guard let current = note(at: ref.notePath),
-              let removal = current.removingTaskBlock(for: ref.task) else { return }
+              let live = current.liveTask(for: ref.task),
+              let removal = current.removingTaskBlock(for: live) else { return }
         if saveSettling(removal.note) {
             log("deleted task \"\(ref.task.title)\" from \(ref.notePath)")
             flash("Deleted \u{201C}\(ref.task.title)\u{201D}", offering: .deletion(removal.record))
@@ -3824,7 +3848,7 @@ final class AppModel: ObservableObject {
             guard let order = wanted[note.relativePath] else { return nil }
             var updated = note
             updated.frontmatter.set("order", "\(order)")
-            return updated
+            return updated.markingArranged()
         }
         reload()
         // One message for the lot: a failed save used to raise its own, so a shaky folder
@@ -4013,7 +4037,7 @@ final class AppModel: ObservableObject {
             guard updated.mapPosition != nil else { return }
             updated.frontmatter.remove("map")
         }
-        guard save(updated) else { return }
+        guard save(updated.markingArranged()) else { return }
         reload()
     }
 
@@ -4023,7 +4047,7 @@ final class AppModel: ObservableObject {
         for note in notes where note.mapPosition != nil {
             guard var updated = self.note(at: note.relativePath) else { continue }
             updated.frontmatter.remove("map")
-            _ = save(updated)
+            _ = save(updated.markingArranged())
         }
         reload()
     }
@@ -5004,16 +5028,14 @@ final class AppModel: ObservableObject {
     /// that holds it, by the same start and the same busy list **Start the day** uses. Answers
     /// the slot, or nil when the day has no room left — then nothing is written.
     /// Round 352: looked for inside Settings › **Working day ends** first (`DayPlan.nextFreeSlot`),
-    /// and the slot says when it runs past it.
-    @discardableResult
-    func planAtNextFreeTime(_ ref: TaskRef, on day: DateOnly) -> DayPlan.FreeSlot? {
+    /// and the slot says when it runs past it. `written` is false when the plan could not be saved.
+    func planAtNextFreeTime(_ ref: TaskRef, on day: DateOnly) -> (slot: DayPlan.FreeSlot?, written: Bool) {
         let title = planBlockTitle(from: ref.task)
-        guard !title.isEmpty else { return nil }
+        guard !title.isEmpty else { return (nil, false) }
         let length = planLength(of: ref.task)
         guard let slot = DayPlan.nextFreeSlot(length: length, from: planningStart(on: day), workdayEnds: workdayEnds,
-                                              busy: planningBusy(on: day, excluding: [ref])) else { return nil }
-        addPlanBlock(PlanBlock(start: slot.start, end: slot.start + length, title: title), on: day)
-        return slot
+                                              busy: planningBusy(on: day, excluding: [ref])) else { return (nil, false) }
+        return (slot, addPlanBlock(PlanBlock(start: slot.start, end: slot.start + length, title: title), on: day))
     }
 
     func show(section target: SidebarSection, notePath: String?) {

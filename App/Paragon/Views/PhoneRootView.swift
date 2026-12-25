@@ -425,9 +425,26 @@ struct PhoneStack<Content: View>: View {
     /// This stack's name among the tabs' stacks (round 9, build 316).
     private var stackKey: String { section?.key ?? "browse" }
     /// The note on top of this stack, or nil when its top screen is not a note.
-    private var shownNote: String? {
+    private var shownNote: String? { Self.note(onTopOf: path) }
+
+    private static func note(onTopOf path: [PhoneRoute]) -> String? {
         if case .note(let notePath)? = path.last { return notePath }
         return nil
+    }
+
+    /// This stack with every note under the path it has now: a renamed or archived note keeps
+    /// its own page, and Back never shows an empty one (audit finding 43).
+    private func followMoves() -> [PhoneRoute] {
+        var now: [PhoneRoute] = []
+        for route in path {
+            var kept = route
+            if case .note(let old) = route {
+                kept = .note(model.noteMoves.current(old) { model.note(at: $0) != nil })
+            }
+            if now.last != kept { now.append(kept) }
+        }
+        if now != path { path = now }
+        return now
     }
 
     var body: some View {
@@ -480,12 +497,13 @@ struct PhoneStack<Content: View>: View {
             // Round 9 (build 316): a note that is open on another tab stays on that tab.
             // Before, the tab that came to the front pushed whatever note was open, so
             // Today could show a note that had been opened in Browse.
-            let mine = shownNote
+            let followed = followMoves()
+            let mine = Self.note(onTopOf: followed)
             if let selected = model.selectedNotePath, selected != mine {
                 if PhoneStackNotes.isShown(selected, besides: stackKey) {
                     model.afterUpdate { model.selectedNotePath = mine }
-                } else if path.last != .note(selected) {
-                    path.append(.note(selected))
+                } else if followed.last != .note(selected) {
+                    path = followed + [.note(selected)]
                 }
             } else if model.selectedNotePath == nil, let mine {
                 // Back on a tab that has a note open: the model follows what is on screen.
@@ -546,7 +564,8 @@ struct PhoneStack<Content: View>: View {
         .onChange(of: model.selectedNotePath) { _, selected in
             guard isActive else { return }
             if let selected {
-                if path.last != .note(selected) { path.append(.note(selected)) }
+                let followed = followMoves()
+                if followed.last != .note(selected) { path = followed + [.note(selected)] }
             } else if case .note = path.last {
                 path.removeLast()
             }

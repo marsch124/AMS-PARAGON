@@ -8,14 +8,40 @@ public enum FrontmatterValue: Equatable, Sendable {
 /// A small, order-preserving YAML subset: `key: value`, `key: [a, b]` and block lists.
 /// Lines it does not understand (comments, nested blocks, keys with spaces) are kept
 /// verbatim and written back in place, so saving never loses what another editor wrote.
+///
+/// A value nobody changed is written back with the very lines it was read from (audit finding
+/// 46): quotes, block lists, comments inside a list and a text over several lines
+/// (`key: |`) stay as they were typed. Only a changed value gets this app's own form.
 public struct Frontmatter: Equatable, Sendable {
     enum Entry: Equatable, Sendable {
         case key(String)
         case raw(String)
+        /// An earlier line of a key that is written again further down. The last one counts;
+        /// this one is only kept, and goes when the key is removed.
+        case shadowed(String, [String])
+    }
+
+    /// The lines a value was read from.
+    private struct Source: Sendable {
+        var lines: [String]
+        /// The lines among them that are not the value (comments, blank lines, nested blocks):
+        /// they stay in the note when the value is changed.
+        var notValue: [String] = []
     }
 
     private var order: [Entry] = []
     private var storage: [String: FrontmatterValue] = [:]
+    private var sources: [String: Source] = [:]
+    /// The two `---` lines as they were written.
+    private var opening = "---"
+    private var closing = "---"
+    /// `---` straight after `---`: nothing in it, but it is the note's own text.
+    private var isEmptyBlock = false
+
+    /// Two are equal when they say the same, however it is written.
+    public static func == (a: Frontmatter, b: Frontmatter) -> Bool {
+        a.order == b.order && a.storage == b.storage && a.isEmptyBlock == b.isEmptyBlock
+    }
 
     public init() {}
 
@@ -28,18 +54,46 @@ public struct Frontmatter: Equatable, Sendable {
     public subscript(key: String) -> FrontmatterValue? {
         get { storage[key] }
         set {
+            guard newValue != storage[key] else { return }
+            keepWhatIsNotTheValue(of: key)
             if let newValue {
                 if storage[key] == nil { order.append(.key(key)) }
                 storage[key] = newValue
+                isEmptyBlock = false
             } else {
                 storage[key] = nil
-                order.removeAll { $0 == .key(key) }
+                order.removeAll { entry in
+                    if case .shadowed(key, _) = entry { return true }
+                    return entry == .key(key)
+                }
             }
         }
     }
 
     private mutating func appendRaw(_ line: String) {
         order.append(.raw(line))
+    }
+
+    /// The value is about to change: comments that stood between its lines stay, below it.
+    private mutating func keepWhatIsNotTheValue(of key: String) {
+        guard let source = sources.removeValue(forKey: key), !source.notValue.isEmpty,
+              let at = order.firstIndex(of: .key(key)) else { return }
+        order.insert(contentsOf: source.notValue.map(Entry.raw), at: at + 1)
+    }
+
+    /// A key read from the text. Written a second time, the earlier line is kept as it was.
+    private mutating func read(_ key: String, _ value: FrontmatterValue, from lines: [String]) {
+        if storage[key] != nil, let at = order.firstIndex(of: .key(key)) {
+            order[at] = .shadowed(key, sources[key]?.lines ?? [])
+        }
+        order.append(.key(key))
+        storage[key] = value
+        sources[key] = Source(lines: lines)
+    }
+
+    /// `|`, `>`, `|-`, `>2` …: the text stands on the indented lines that follow.
+    private static func startsTextBlock(_ rest: String) -> Bool {
+        rest.range(of: #"^[|>][-+0-9]{0,2}(\s+#.*)?$"#, options: .regularExpression) != nil
     }
 
     public func string(_ key: String) -> String? {
@@ -97,21 +151,38 @@ public struct Frontmatter: Equatable, Sendable {
             return (Frontmatter(), cleaned)
         }
         var fm = Frontmatter()
+        fm.opening = lines[0]
+        fm.closing = lines[closing]
+        fm.isEmptyBlock = closing == 1
         var pendingListKey: String?
-        for raw in lines[1..<closing] {
-            let line = raw.trimmingCharacters(in: .init(charactersIn: "\r"))
+        // Lines since the last item of that list. They are part of it only when another item
+        // follows.
+        var held: [String] = []
+        func letGo() {
+            held.forEach { fm.appendRaw($0) }
+            held = []
+        }
+        var at = 1
+        while at < closing {
+            let line = lines[at].trimmingCharacters(in: .init(charactersIn: "\r"))
+            at += 1
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             if trimmed.isEmpty || trimmed.hasPrefix("#") {
-                fm.appendRaw(line)
+                if pendingListKey != nil { held.append(line) } else { fm.appendRaw(line) }
                 continue
             }
             if let key = pendingListKey, let item = listItem(line) {
-                var items = fm.list(key)
-                items.append(item)
-                fm.set(key, list: items)
+                fm.storage[key] = .list(fm.list(key) + [item])
+                fm.sources[key]?.lines += held + [line]
+                fm.sources[key]?.notValue += held
+                held = []
                 continue
             }
             let indented = line.first?.isWhitespace == true
+            if indented, pendingListKey != nil {
+                held.append(line)
+                continue
+            }
             guard let colon = line.firstIndex(of: ":"), !indented else {
                 // An indented line belongs to a nested block we keep as written; an
                 // unindented line without a colon is prose, so this is not frontmatter.
@@ -119,6 +190,7 @@ public struct Frontmatter: Equatable, Sendable {
                 return (Frontmatter(), cleaned)
             }
             pendingListKey = nil
+            letGo()
             let key = String(line[..<colon]).trimmingCharacters(in: .whitespaces)
             guard !key.isEmpty, !key.contains(" "), !key.contains("\t") else {
                 fm.appendRaw(line)
@@ -126,14 +198,26 @@ public struct Frontmatter: Equatable, Sendable {
             }
             let rest = String(line[line.index(after: colon)...]).trimmingCharacters(in: .whitespaces)
             if rest.isEmpty {
-                fm.set(key, list: [])
+                fm.read(key, .list([]), from: [line])
                 pendingListKey = key
             } else if rest.hasPrefix("[") && rest.hasSuffix("]") {
-                fm.set(key, list: splitInlineList(String(rest.dropFirst().dropLast())))
+                let items = splitInlineList(String(rest.dropFirst().dropLast()))
+                // `tags: []` becomes `tags:`, as always (see `serialized`).
+                fm.read(key, .list(items), from: [items.isEmpty ? "\(key):" : line])
+            } else if startsTextBlock(rest) {
+                var block: [String] = []
+                while at < closing, lines[at].first?.isWhitespace == true
+                        || lines[at].trimmingCharacters(in: .whitespaces).isEmpty {
+                    block.append(lines[at].trimmingCharacters(in: .init(charactersIn: "\r")))
+                    at += 1
+                }
+                let words = block.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+                fm.read(key, .string(words.joined(separator: " ")), from: [line] + block)
             } else {
-                fm.set(key, unquote(rest))
+                fm.read(key, .string(unquote(rest)), from: [line])
             }
         }
+        letGo()
         let body = lines[(closing + 1)...].joined(separator: "\n")
         return (fm, body)
     }
@@ -182,13 +266,19 @@ public struct Frontmatter: Equatable, Sendable {
 
     /// Returns the `---` fenced block including the trailing newline, or an empty string.
     public func serialized() -> String {
-        guard !isEmpty else { return "" }
-        var out = "---\n"
+        guard !isEmpty || isEmptyBlock else { return "" }
+        var out = opening + "\n"
         for entry in order {
             switch entry {
             case .raw(let line):
                 out += line + "\n"
+            case .shadowed(_, let lines):
+                lines.forEach { out += $0 + "\n" }
             case .key(let key):
+                if let source = sources[key] {
+                    source.lines.forEach { out += $0 + "\n" }
+                    continue
+                }
                 switch storage[key] {
                 case .string(let s):
                     out += "\(key): \(Self.quoteIfNeeded(s))\n"
@@ -200,7 +290,7 @@ public struct Frontmatter: Equatable, Sendable {
                 }
             }
         }
-        out += "---\n"
+        out += closing + "\n"
         return out
     }
 

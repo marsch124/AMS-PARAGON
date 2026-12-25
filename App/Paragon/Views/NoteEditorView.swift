@@ -56,7 +56,12 @@ struct NoteEditorView: View {
     @State private var lastWritten: String?
     /// Build 288: the sketch being drawn or looked at.
     @State private var sketch: SketchRequest?
-    @AppStorage("editorMode") private var mode: EditorMode = .edit
+    @AppStorage("editorMode") private var chosenMode: EditorMode = .edit
+    /// Read, whatever was chosen, for a file that is only shown (`Note.isOnlyForReading`).
+    private var mode: EditorMode {
+        get { note?.isOnlyForReading == true ? .preview : chosenMode }
+        nonmutating set { chosenMode = newValue }
+    }
     /// The settings block at the top folded out of the editor (build 246). One setting for
     /// every note: he asked to compress "this area of each note", not one at a time.
     /// **Build 312 (flow-02): folded to begin with.** A fresh install starts folded, and an
@@ -750,7 +755,12 @@ struct NoteEditorView: View {
                             open: { pictureHooks?.open($0) },
                             copyWords: { model.copyPictureWords($0) },
                             move: { moving, onto in
-                                text = Pictures.reordering(text, notePath: path, moving: moving, onto: onto)
+                                guard !note.isOnlyForReading else { return }
+                                let reordered = Pictures.reordering(text, notePath: path, moving: moving, onto: onto)
+                                text = reordered
+                                // In Read there is no editor on the page to hear the change and
+                                // save it (audit finding 48).
+                                if mode == .preview { scheduleSave(reordered) }
                             })
                     .panel(note.tint)
                     .padding(.horizontal, Theme.gutter)
@@ -1034,6 +1044,21 @@ struct NoteEditorView: View {
     }
 
     private func editorColumns(scrolls: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let note, note.isOnlyForReading {
+                Text(VaultError.onlyForReading(note.displayTitle).localizedDescription)
+                    .font(Txt.label)
+                    .foregroundStyle(Theme.attention.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, Theme.gutter)
+                    .padding(.vertical, 6)
+                    .accessibilityIdentifier("note.onlyForReading")
+            }
+            editorOrPreview(scrolls: scrolls)
+        }
+    }
+
+    private func editorOrPreview(scrolls: Bool) -> some View {
         HStack(spacing: 0) {
             if mode != .preview {
                 MarkdownSyntaxEditor(text: $text, tint: note?.tint ?? Theme.fallbackTint,
@@ -2087,7 +2112,8 @@ struct TaskChecklist: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            ForEach(visibleTasks, id: \.lineIndex) { task in
+            ForEach(visibleTasks.map { TaskRef(notePath: note.relativePath, noteTitle: note.title, task: $0) }) { ref in
+                let task = ref.task
                 TaskRow(ref: TaskRef(notePath: note.relativePath, noteTitle: note.title, task: task), showNote: false,
                         onAddSubtask: { subtaskTitle = ""; subtaskParent = task }) {
                     beforeToggle()

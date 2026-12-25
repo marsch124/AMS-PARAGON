@@ -25,8 +25,17 @@ public struct TaskItem: Equatable, Sendable {
     public var tags: [String]
     /// `@repeat(weekly)`: when the task is completed, a new open copy is created for the next date.
     public var repeatRule: RepeatRule? {
-        didSet { unreadRepeat = nil }
+        didSet {
+            unreadRepeat = nil
+            if repeatRule != oldValue { repeatDay = nil }
+        }
     }
+    /// The day of the month a monthly or yearly repeat really wants, when the month it is in is
+    /// too short for it (audit finding 41): due 28 February, wanted the 31st. Written as a
+    /// second mark behind the rule, `@repeat(monthly) @repeat(day 31)`, so the rule itself stays
+    /// as he typed it, and a build that does not know the second mark reads the first as ever.
+    /// Only true while the date stands on the last day of a too short month (`wantedRepeatDay`).
+    public var repeatDay: Int?
     /// The words inside an `@repeat(…)` this build cannot read (a rule a newer build wrote).
     /// They are written back exactly as they were, so an older build never drops a newer
     /// build's repeat when it rewrites the line (build 316). Choosing a repeat, or
@@ -64,6 +73,9 @@ public struct TaskItem: Equatable, Sendable {
     public var bullet: String
     /// Index of the line inside the note body (0-based).
     public var lineIndex: Int
+    /// How many tasks with the same words stand above this one in its note: 0 for nearly every
+    /// task. It tells two lines with the same words apart (`TaskRef.id`).
+    public var twin = 0
     /// Line index of the parent task when this line is indented below another task.
     public var parentLineIndex: Int?
 
@@ -157,15 +169,26 @@ public struct TaskItem: Equatable, Sendable {
     public func nextOccurrence(completedOn day: DateOnly, calendar: Calendar = .current) -> TaskItem? {
         guard let rule = repeatRule else { return nil }
         func following(_ start: DateOnly) -> DateOnly {
-            var next = rule.next(after: start, calendar: calendar)
+            // Audit finding 41: a month too short for the wanted day does not change the wish.
+            let wanted = rule.keepsDayOfMonth ? (wantedRepeatDay ?? start.day) : nil
+            func step(_ from: DateOnly) -> DateOnly {
+                let next = rule.next(after: from, calendar: calendar)
+                guard let wanted else { return next }
+                return DateOnly(year: next.year, month: next.month,
+                                day: min(wanted, RepeatRule.daysIn(month: next.month, year: next.year)))
+            }
+            var next = step(start)
             var guardCount = 0
             while next <= day && guardCount < 400 {
-                next = rule.next(after: next, calendar: calendar)
+                next = step(next)
                 guardCount += 1
             }
+            wantedDay = wanted
             return next
         }
+        var wantedDay: Int?
         var copy = self
+        copy.twin = 0
         copy.status = .open
         copy.doneStamp = nil
         copy.id = nil
@@ -178,12 +201,33 @@ public struct TaskItem: Equatable, Sendable {
                 copy.deadline = next.adding(days: max(0, dueDate.days(until: deadline, calendar: calendar)), calendar: calendar)
             }
         }
+        // Written only when the new date is too short for it (`wantedRepeatDay`).
+        copy.repeatDay = wantedDay
+        copy.repeatDay = copy.wantedRepeatDay
         // A new copy has not started waiting (build 279).
         copy.since = nil
         copy.moved = nil
         copy.snooze = nil
         copy.lineIndex = -1
         return copy
+    }
+
+    /// True when `line` is the line for next time exactly as ticking this task wrote it.
+    func madeNextTime(_ line: String, calendar: Calendar = .current) -> Bool {
+        guard status == .done, let doneDate, var there = TaskParser.parse(line: line), !there.isDone,
+              var next = nextOccurrence(completedOn: DateOnly(doneDate, calendar: calendar), calendar: calendar) else { return false }
+        there.id = nil
+        next.id = nil
+        return there.serialized == next.serialized
+    }
+
+    /// `repeatDay` while it means something: the rule goes by the day of the month, and the date
+    /// is the last day of a month that does not have that day. A date moved by hand ends it.
+    var wantedRepeatDay: Int? {
+        guard let repeatDay, repeatDay <= 31, let repeatRule, repeatRule.keepsDayOfMonth,
+              let date = dueDate ?? deadline, date.day < repeatDay,
+              date.day == RepeatRule.daysIn(month: date.month, year: date.year) else { return nil }
+        return repeatDay
     }
 
     /// The canonical markdown line for this task.
@@ -194,6 +238,7 @@ public struct TaskItem: Equatable, Sendable {
         if let dueDate { parts.append(">\(dueDate)" + (dueTime.map { "T\($0)" } ?? "")) }
         if let repeatRule {
             parts.append("@repeat(\(repeatRule))")
+            if let day = wantedRepeatDay { parts.append("@repeat(day \(day))") }
         } else if let unreadRepeat {
             parts.append("@repeat(\(unreadRepeat))")
         }
@@ -244,6 +289,13 @@ public struct TaskItem: Equatable, Sendable {
     func keepingUnreadPlace(_ words: String?) -> TaskItem {
         var copy = self
         copy.unreadPlace = words.flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 }
+        return copy
+    }
+
+    func wantingRepeatDay(_ day: Int?) -> TaskItem {
+        var copy = self
+        copy.repeatDay = day
+        copy.repeatDay = copy.wantedRepeatDay
         return copy
     }
 
@@ -330,6 +382,17 @@ public struct RepeatRule: Equatable, Sendable, CustomStringConvertible {
 
     /// True for the every-N rules, the only ones that can count from the day of finishing.
     public var canCountFromDone: Bool { weekdays.isEmpty && !monthEnd }
+
+    /// True for the rules that go by the day of the month: every N months or years.
+    var keepsDayOfMonth: Bool { canCountFromDone && !afterDone && (unit == .month || unit == .year) }
+
+    static func daysIn(month: Int, year: Int) -> Int {
+        switch month {
+        case 2: return (year % 4 == 0 && year % 100 != 0) || year % 400 == 0 ? 29 : 28
+        case 4, 6, 9, 11: return 30
+        default: return 31
+        }
+    }
 
     static let dayNames = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
     /// "Mon" … "Sun", for buttons; index 0 is Monday.
@@ -576,7 +639,10 @@ public enum TaskParser {
         rest = extract(idRegex, from: rest) { id = $0 }
         rest = extract(doneRegex, from: rest) { doneStamp = $0.trimmingCharacters(in: .whitespaces) }
         // The first one written counts. Words this build cannot read are kept as they are.
+        // Behind the rule there may be the day it really wants (audit finding 41).
+        var repeatDay: Int?
         rest = extract(repeatRegex, from: rest) {
+            if repeatDay == nil { repeatDay = wantedDay(in: unreadRepeat) }
             repeatRule = RepeatRule($0)
             unreadRepeat = repeatRule == nil ? $0 : nil
         }
@@ -609,6 +675,13 @@ public enum TaskParser {
                         place: place, person: person, moved: moved, snooze: snooze, who: who)
             .keepingUnreadRepeat(unreadRepeat)
             .keepingUnreadPlace(unreadPlace)
+            .wantingRepeatDay(repeatDay)
+    }
+
+    /// 31 out of "day 31"; nil for any other words.
+    private static func wantedDay(in words: String?) -> Int? {
+        guard let words, words.hasPrefix("day "), let day = Int(words.dropFirst(4)), (29...31).contains(day) else { return nil }
+        return day
     }
 
     /// Parses every task line in a body, ignoring fenced code blocks. Indented tasks below another
@@ -617,6 +690,7 @@ public enum TaskParser {
         var result: [TaskItem] = []
         var inFence = false
         var stack: [(level: Int, lineIndex: Int)] = []
+        var sameWords: [String: Int] = [:]
         for (i, line) in text.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             if trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") {
@@ -633,6 +707,8 @@ public enum TaskParser {
             while let top = stack.last, top.level >= level { stack.removeLast() }
             task.parentLineIndex = stack.last?.lineIndex
             stack.append((level, i))
+            task.twin = sameWords[task.title, default: 0]
+            sameWords[task.title] = task.twin + 1
             result.append(task)
         }
         return result

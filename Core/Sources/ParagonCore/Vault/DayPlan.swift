@@ -324,6 +324,12 @@ public enum DayPlan {
         return FreeSlot(start: start, endsAfterWorkday: start + length > workdayEnds)
     }
 
+    /// The same, asked after the write: with a free slot whose block could not be written there is
+    /// nothing to say here (nil), because the message with the reason is already up.
+    public static func nextFreeMessage(_ slot: FreeSlot?, written: Bool, workdayEnds: Int) -> String? {
+        slot != nil && !written ? nil : nextFreeMessage(slot, workdayEnds: workdayEnds)
+    }
+
     /// The message after **Next free time** placed a block (or found no room).
     public static func nextFreeMessage(_ slot: FreeSlot?, workdayEnds: Int) -> String {
         guard let slot else { return "No free time left on this day. Pick a time instead." }

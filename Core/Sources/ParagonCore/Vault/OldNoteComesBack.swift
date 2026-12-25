@@ -20,7 +20,7 @@ public enum OldNoteComesBack {
     public static func candidates(in index: NoteIndex, today: DateOnly,
                                   calendar: Calendar = .current) -> [Note] {
         index.notes.filter { note in
-            guard note.declaredKind == .resource, !note.isArchived, let changed = note.modifiedAt else { return false }
+            guard note.declaredKind == .resource, !note.isArchived, let changed = note.contentChangedAt else { return false }
             let days = today.days(since: DateOnly(changed, calendar: calendar), calendar: calendar)
             return days >= minimumAgeDays
         }

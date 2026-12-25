@@ -61,8 +61,8 @@ enum InboxItems {
 }
 
 extension TaskRef {
-    /// Identifies a line while it sits in the list: the note and the line it is on.
-    var triageID: String { "\(notePath)#\(task.lineIndex)" }
+    /// Identifies a line while it sits in the list, also when a line is added above it.
+    var triageID: String { id }
 }
 
 /// The Inbox section's middle column. There is only ever one inbox note, so a list of notes
@@ -73,6 +73,8 @@ struct InboxTriageView: View {
     @State private var newItem = ""
     /// Build 316: date words in the capture field that he took away with the chip's x.
     @State private var ignoredDateWords: String?
+    /// How many lines are waiting for the place name (audit finding 48).
+    @State private var findingPlace = 0
     @State private var pickingDateFor: TaskRef?
     @FocusState private var captureFocused: Bool
     @Environment(\.phoneLook) private var phoneLook
@@ -323,6 +325,12 @@ struct InboxTriageView: View {
                     .frame(height: 1)
                     .accessibilityHidden(true)
                 PlainDateChip(text: newItem, ignored: $ignoredDateWords, tint: SidebarSection.inbox.tint)
+                if findingPlace > 0 {
+                    Text("Saving\u{2026}")
+                        .font(Txt.label)
+                        .foregroundStyle(SidebarSection.inbox.tint.ink)
+                        .accessibilityIdentifier("inbox.saving")
+                }
             }
         }
         .padding(.horizontal, 12)
@@ -399,8 +407,9 @@ struct InboxTriageView: View {
             // found. A line that was refused comes back in front of what was typed since.
             newItem = ""
             ignoredDateWords = nil
-            Task { @MainActor in
-                let place: String? = await CapturePlace.shared.name()
+            findingPlace += 1
+            CapturePlace.shared.wait(in: model) { place in
+                findingPlace -= 1
                 if !model.addTask(CaptureLines.placed(line, at: place), to: path) {
                     newItem = TypedField.puttingBack([text], typedSince: newItem, separator: " ")
                 }
