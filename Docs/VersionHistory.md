@@ -1,6 +1,31 @@
 # Version history
 
-The version is shown as 1.0 (413) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (414) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 414 · 25 December 2026
+
+**Ten repairs behind the scenes, so that nothing you write or save gets lost between your devices.** Nothing looks different; a few messages are new.
+
+### Fixed
+- **Saved searches, unused tags and "first" marks could be wiped by another device.** Before: a device that had not yet received these small lists from iCloud (a new iPhone, or an iPad not opened for days) read them as empty. The next time you saved a search, made a tag or marked an action as first there, the empty list — plus your one new row — replaced what the other devices had. Now: while a list is still coming from iCloud, nothing is written over it. You read **"Your saved searches are still coming from iCloud, so nothing was changed. Try again in a moment."** (the same for tags and for the marks of the day), and PARAGON asks iCloud for the list at once.
+- **The settings of the notes folder could be replaced by the standard ones.** Before: when the folder's settings had not arrived on a device yet, PARAGON quietly used the standard settings — and the first setting you changed there wrote those standard settings over your own folder names and sync choices on every device. It could also make empty "Projects", "Areas" … folders beside your real ones. Now: the standard settings only stand in until the real ones arrive, nothing is written over them, no folders are made, and a change made in that moment says **"… are still coming from iCloud, so the change was not saved. Try again in a moment."**
+- **A note changed on another device could be written over when that device's clock ran behind.** Before: a save was only stopped when the file was *newer* than what PARAGON had open. A version from a device whose clock is a minute behind (or a note put back from a backup) carries an *older* date and was written over in the seconds before PARAGON read it. Now: any other date counts as another version. Your change and the other one are put together, or yours is kept as a copy beside the note, as it always was for newer files.
+- **Renaming, archiving and deleting a note could bring the old note back as a second one.** Before: PARAGON wrote a new file and removed the old one. To iCloud that is "a note deleted, an unrelated note made" — so a change made to the note on another device while it was offline brought the old note back, and an app closed between the two steps left the note twice. Now: the note is *moved*, and stays one file all the way. The same for **Put back** from Deleted.
+- **Renaming a note made the app stand still.** Before: every rename first made a safety copy of all your notes while everything waited — seconds with many notes. Now: the copy is made in the background and the rename follows the moment it is done; the app stays usable.
+- **Put back could land on a note that was still arriving.** Before: Put back only looked for a note that was fully on the device; a note of the same name still on its way from iCloud was missed, and the two collided. Now: a note on its way counts too, and the one you put back is named **"… (restored)"**.
+- **A backup that was cut off half-way was offered like a whole one.** Before: when the app closed (or the disk filled) in the middle of a safety copy, the half copy stood in **Settings › Backups** like any other and could be chosen for a restore. Now: a copy carries a mark until its last file is in; a marked copy is never listed or offered, and is cleared away after a day.
+- **A failed daily backup still counted as "done for today".** Before: when the day's copy failed, the day was ticked off anyway and nothing was tried again until tomorrow. Now: the day stays open, PARAGON tries again after a quarter of an hour, and tells you once: **"The backup could not be saved: … PARAGON tries again in a quarter of an hour."**
+- **"Saved" was said for a capture that was not saved.** Before: when a line you captured could not be put into the waiting list (no notes folder open, or its note still coming from iCloud), a failure there was swallowed and the message still read "Saved". Now: "Saved" only shows when it is; otherwise you read **"NOT saved: "…" could not be kept. Copy it somewhere safe and try again."** — with your words in the message.
+- **After a save that failed, the editor thought everything was saved.** Before: the error showed once, the note counted as saved, nothing tried again, and leaving the note dropped what you had typed. Now: the note stays unsaved; the next key, the next pause and leaving the note all try again.
+- **Tasks ticked on a widget could be lost when PARAGON was closed in that second.** Before: PARAGON emptied the widget's list of ticks first and wrote them into your notes afterwards. Now: the ticks stay on disk until they are in the notes; a tick from a run that was stopped is finished at the next start.
+- **A tag that could not be remembered said nothing.** Before: making a tag, or renaming one, could fail to update the list of tags not used yet, without a word. Now: it says so.
+
+### Changed
+- **Start never waits for iCloud any more.** Three more places that could wait for a file from iCloud while PARAGON opened (the folder's settings, the small lists, notes in Deleted) now ask iCloud and go on. What is not here yet shows up when it arrives.
+
+### Not changed
+- **PARAGON still reads all your notes before it shows the first screen.** With very many notes that can take a moment. Reading them in the background is a bigger change to how the app opens and is left for the code check that follows this build.
+- The iPad closing once right at opening on 24 December is still not explained (no report at Apple). The start changes above take away three possible waits, but nothing proves they were the cause.
 
 ## Build 413 · 24 December 2026
 

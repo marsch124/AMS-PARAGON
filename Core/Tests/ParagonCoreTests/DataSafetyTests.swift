@@ -187,6 +187,38 @@ final class DataSafetyTests: XCTestCase {
                       "the note on its way was left alone")
     }
 
+    func testADeletedNoteWithoutItsLineCountsFromTheDayInItsName() throws {
+        // The app was stopped at the wrong moment, or the name reached this device before
+        // the words: a file in Deleted without `deleted:`. Last edited two years ago.
+        try fm.createDirectory(at: vault.deletedFolderURL, withIntermediateDirectories: true)
+        let name = "2026-12-20 0915 Knots.md"
+        let url = vault.deletedFolderURL.appendingPathComponent(name)
+        try "---\ntitle: Knots\ntype: resource\n---\nBowline\n".write(to: url, atomically: true, encoding: .utf8)
+        try fm.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -2 * 365 * 86_400)], ofItemAtPath: url.path)
+
+        let stamp = try XCTUnwrap(Vault.deletedStamp(inFileName: name))
+        XCTAssertEqual(try XCTUnwrap(vault.deletedNotes().first).deletedAt, stamp)
+        // Ten days after it was deleted, the 30-day clear-out leaves it alone.
+        vault.purgeDeleted(olderThan: 30, now: stamp.addingTimeInterval(10 * 86_400))
+        XCTAssertTrue(fm.fileExists(atPath: url.path))
+        XCTAssertNil(Vault.deletedStamp(inFileName: "Knots.md"))
+        // And a note deleted the ordinary way carries its two lines before it is moved.
+        let note = try vault.createNote(kind: .resource, title: "Splices")
+        try vault.moveToDeleted(note)
+        let moved = try XCTUnwrap(vault.deletedNotes().first { $0.title == "Splices" })
+        XCTAssertEqual(moved.originalPath, note.relativePath)
+    }
+
+    func testPutBackFromArchiveKeepsOneFile() throws {
+        let note = try vault.createNote(kind: .project, title: "Regatta")
+        let archived = try vault.archive(note)
+        let back = try vault.takeOutOfArchive(try vault.loadNote(relativePath: archived.relativePath),
+                                              backTo: note.relativePath, kind: .project, status: nil, syncWasOff: false)
+        XCTAssertEqual(back.relativePath, note.relativePath)
+        XCTAssertFalse(fm.fileExists(atPath: vault.url(for: archived.relativePath).path))
+        XCTAssertTrue(fm.fileExists(atPath: vault.url(for: note.relativePath).path))
+    }
+
     // MARK: Backups
 
     func testACopyCutOffHalfWayIsNotABackup() throws {
@@ -251,6 +283,15 @@ final class DataSafetyTests: XCTestCase {
         var again: [String] = []
         queue.drain { ticks in again = ticks.map(\.title); return [] }
         XCTAssertEqual(again, ["Pack"])
+        XCTAssertEqual(files(), [])
+
+        // A leftover older than a day (builds up to 413 could leave one for good) is cleared
+        // away and never applied: a tick must not land days late.
+        try queue.append(tick("Book the hotel", "a"))
+        let old = folder.appendingPathComponent("widget-ticks.OLD.jsonl")
+        try fm.moveItem(at: folder.appendingPathComponent(WidgetTickQueue.fileName), to: old)
+        try fm.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -3 * 86_400)], ofItemAtPath: old.path)
+        queue.drain { _ in XCTFail("a tick three days old is not applied"); return [] }
         XCTAssertEqual(files(), [])
     }
 }

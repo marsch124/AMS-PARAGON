@@ -36,9 +36,33 @@ public extension Vault {
     /// Build 330 (the advisors' speed finding): the names in Deleted, in order. A file there is
     /// written once and never changed, so the same names mean the same list — the app reads
     /// the files again only when this differs from last time, not at every re-read of the notes.
+    ///
+    /// Build 414: each name with its file's date, and without the files whose contents are
+    /// not on this device — exactly the ones `deletedNotes()` reads. So a file that arrives,
+    /// or whose words arrive after its name, is read; and a file that is not here does not
+    /// make the app read the whole folder again at every look.
     func deletedFileNames() -> [String] {
         ((try? FileManager.default.contentsOfDirectory(atPath: deletedFolderURL.path)) ?? [])
             .filter { $0.hasSuffix(".md") }.sorted()
+            .compactMap { name -> String? in
+                let url = deletedFolderURL.appendingPathComponent(name)
+                guard CloudFiles.presence(of: url) != .away else { return nil }
+                let written = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+                return "\(name)\t\(written?.timeIntervalSince1970 ?? 0)"
+            }
+    }
+
+    /// Build 414: the moment a file went into Deleted, read from its own name
+    /// ("2026-12-25 1731 Title.md"). The name is given once and never changes, so this holds
+    /// even for a file whose `deleted:` line is missing — the app was stopped before it was
+    /// written, or the file's name reached this device before its words. Without it such a
+    /// note counted from the day it was last *edited* and could be cleared out years early.
+    static func deletedStamp(inFileName name: String) -> Date? {
+        guard name.count >= 15 else { return nil }
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd HHmm"
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        return formatter.date(from: String(name.prefix(15)))
     }
 
     /// Deleted notes, most recently deleted first.
@@ -66,7 +90,8 @@ public extension Vault {
                                title: front.string("title") ?? String(name.dropLast(3)),
                                kind: kind,
                                originalPath: path,
-                               deletedAt: front.string("deleted").flatMap { formatter.date(from: $0) } ?? written ?? Date())
+                               deletedAt: front.string("deleted").flatMap { formatter.date(from: $0) }
+                                   ?? Vault.deletedStamp(inFileName: name) ?? written ?? Date())
         }
         .sorted { $0.deletedAt > $1.deletedAt }
     }
@@ -89,17 +114,22 @@ public extension Vault {
             name = "\(stamp) \(note.fileName) \(attempt).md"
             attempt += 1
         }
-        // Build 414: the file is moved into Deleted and the two lines are written into it
-        // there. Until then a new file was written and the note's own removed — which iCloud
-        // sees as a delete, so a change made to the note on another device while it was
-        // offline brought it back. When the write fails the note goes back where it was.
+        // Build 414: one file all the way — the note itself goes into Deleted, by a move.
+        // Until then a new file was written there and the note's own removed, which iCloud
+        // sees as a delete: a change made to the note on another device while it was offline
+        // brought it back.
+        //
+        // **The two lines are written first, where the note is, and then it is moved** (the
+        // review of 414): a file in Deleted without its `deleted:` line must never exist.
+        // Stopped between the two steps, the note is still in its place, whole, carrying two
+        // lines that mean nothing there. When the move fails the note gets its own words back.
         let from = url(for: note.relativePath)
         let to = deletedFolderURL.appendingPathComponent(name)
-        try manager.moveItem(at: from, to: to)
+        try deleted.text.write(to: from, atomically: true, encoding: .utf8)
         do {
-            try deleted.text.write(to: to, atomically: true, encoding: .utf8)
+            try manager.moveItem(at: from, to: to)
         } catch {
-            try? manager.moveItem(at: to, to: from)
+            try? note.text.write(to: from, atomically: true, encoding: .utf8)
             throw error
         }
     }

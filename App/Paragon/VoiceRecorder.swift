@@ -653,7 +653,14 @@ final class VoiceRecorder {
             return .saved(title: title, tasks: tasks)
         }
         // No vault now: the words wait in the outbox, as one note line in the Inbox (or today's note).
-        model.capture(text: "Voice note (\(length)): " + VoiceThought.clean(thought.transcript), target: place, asTask: false)
+        // Build 414: "saved" is only shown when the words are somewhere. When they could not be
+        // kept, the app's own message carries them; the sound itself is still in Kept sounds.
+        if model.capture(text: "Voice note (\(length)): " + VoiceThought.clean(thought.transcript), target: place, asTask: false) == .lost {
+            await showActivity(.init(stage: .saved, words: "", title: "NOT saved. Open PARAGON.", tasksFound: 0, length: length, intoToday: intoToday,
+                                     points: points, summary: VoiceLiveSummary.cardSummary(thought.summary)),
+                               endAfter: VoiceLiveSummary.cardStays)
+            return .kept
+        }
         await showActivity(.init(stage: .saved, words: "", title: thought.finalTitle, tasksFound: 0, length: length, intoToday: intoToday,
                                  points: points, summary: VoiceLiveSummary.cardSummary(thought.summary)),
                            endAfter: VoiceLiveSummary.cardStays)

@@ -6086,3 +6086,13 @@ The shared "All keys" window (AMS-Keys package, fixed-keys form `KeysWindow(grou
 - Recording page: `VoiceLivePageView.pink`, Skip capsule, "Create action/meeting/note" (`VoiceItems.createWords`), made card = kind mark only; `mark(.action)` = `square`. Pink also means Areas elsewhere — his explicit ask; Signs line says so.
 - Training: `TrainingSource.read() -> [Data]`, synchronizable copies read too, `TrainingToday.line(fromCopies:)`. Triathlon side (write a synchronizable copy) is in Triathlon's memory note, NOT done here.
 - Tests: `Build408Tests` (2).
+
+
+## Build 414 — ten data-safety fixes (25 Dec 2026)
+- From the code check of 25 Dec 2026 (points P1–P10; memory note `project_paragon_code_check_25dec`). Spec: HowItWorks.md, the "Build 414 —" line. Tests: `DataSafetyTests` (10), named by what they guard, not by the build.
+- **A small JSON file in `.ams-para` is never read with `Data(contentsOf:)` directly.** Go through `Vault.readStateFile` (to show) or `stateFileForChange` (before a write): a file still coming from iCloud is `coming`, never "empty", and a write over it is refused. A new shared list also goes into `Vault.sharedStateFiles`, or nothing ever asks iCloud for it.
+- **A note's file is moved, never written anew and removed** (`Vault.moveThenWrite`): to iCloud "new file + delete" is two unrelated things, and an offline edit elsewhere brings the old note back.
+- **The save check goes both ways** (`Vault.isAnotherVersion`): a note held in memory must carry the very date of its file. Code that builds a `Note` for an existing file by hand sets `modifiedAt` from the file or leaves it nil — never `Date()` — or its next save is refused as "changed on disk".
+- `rememberTag` / `forgetTag` throw; `renameNote` returns before the rename is done (its backup runs off the main thread first) — nothing may rely on the new path right after the call.
+- The widget-tick queue is used as `take()` … `finish(_:waiting:)`; every `take()` is followed by a `finish`.
+

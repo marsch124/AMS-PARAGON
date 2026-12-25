@@ -81,8 +81,13 @@ enum MailBridge {
             MailSentNotice.show(words, problem: true)
         case .mails(let all):
             let taken = Array(all.prefix(MailMessage.limit))
-            for mail in taken {
-                model.capture(text: mail.inboxLine, target: .inbox, asTask: true)
+            // Build 414: only the mails that are somewhere now are counted as sent.
+            let lost = taken.filter { model.capture(text: $0.inboxLine, target: .inbox, asTask: true) == .lost }.count
+            guard lost == 0 else {
+                MailSentNotice.show(lost == taken.count ? "Not sent: PARAGON could not save the mail. Try again."
+                                                        : "\(lost) of \(taken.count) mails could not be saved. Try those again.",
+                                    problem: true)
+                return
             }
             MailSentNotice.show(MailMessage.message(filed: taken.count, leftOut: all.count - taken.count), problem: false)
         }

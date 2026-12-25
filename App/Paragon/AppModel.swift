@@ -1818,12 +1818,36 @@ final class AppModel: ObservableObject {
             }
         }
         lookForParkedVersionsNowAndThen()
+        takeInSmallFilesThatArrived()
         let signature = currentVaultSignature()
         if vaultSignature == nil { vaultSignature = signature; return }
         guard signature != vaultSignature else { return }
         log("files changed outside the app; reloading")
         reloadInBackground()
     }
+
+    /// Build 414: the folder's settings and the three small lists (saved searches, tags made
+    /// and not used yet, "first" picks) are asked for while they are not on this device, and
+    /// read the moment they have arrived. Nothing else did either: the look for changed notes
+    /// goes by the notes' dates, and these files are not notes. Four file checks every ten
+    /// seconds; nothing is read while nothing arrived.
+    private func takeInSmallFilesThatArrived() {
+        guard let vault else { return }
+        let coming = Set(vault.fetchStateFiles())
+        defer { smallFilesComing = coming }
+        let arrived = smallFilesComing.subtracting(coming)
+        guard !arrived.isEmpty || (vault.configIsStandIn && !coming.contains("config.json")) else { return }
+        log("arrived from iCloud: \(arrived.sorted().joined(separator: ", "))")
+        if vault.reloadConfigIfChanged() {
+            // Other folder names, perhaps: everything is read again.
+            objectWillChange.send()
+            reload()
+        }
+        refreshSavedSearches()
+        refreshSnippets()   // reads the tags made and not used yet
+        firstPicks = vault.firstPicks()
+    }
+    private var smallFilesComing: Set<String> = []
 
     private func watchForExternalChanges() {
         externalChangeTask = Task { [weak self] in
@@ -2529,20 +2553,28 @@ final class AppModel: ObservableObject {
             // The open note left the list while he typed — iCloud took its contents off this
             // device (build 261). Returning in silence would throw the typing away, so it is
             // kept beside the note as a copy and he is told.
-            if CloudFiles.exists(vault.url(for: path)), let kind = vault.kind(forRelativePath: path) {
-                let orphan = Note(relativePath: path, kind: kind, text: text, modifiedAt: Date())
-                do {
-                    let copy = try vault.saveConflictCopy(of: orphan)
-                    reload()
-                    errorMessage = "\"\(orphan.displayTitle)\" is being fetched from iCloud again. What you typed is kept as \"\(copy.displayTitle)\" next to it."
-                } catch {
-                    // Build 414: said, not swallowed. The editor keeps its text and stays
-                    // unsaved (`.failed`), so it is tried again.
-                    log("typing not kept: \(error.localizedDescription)")
-                    errorMessage = "\"\(orphan.displayTitle)\" is being fetched from iCloud again, and what you typed could NOT be saved yet (\(error.localizedDescription)). Keep this note open; PARAGON tries again."
-                }
+            guard let kind = vault.kind(forRelativePath: path) else {
+                errorMessage = "This note is no longer in your notes folder, and what you typed could not be saved. Copy it before you leave this page."
+                return .failed
             }
-            return .failed
+            let orphan = Note(relativePath: path, kind: kind, text: text, modifiedAt: nil)
+            let stillThere = CloudFiles.exists(vault.url(for: path))
+            do {
+                let copy = try vault.saveConflictCopy(of: orphan)
+                reload()
+                errorMessage = stillThere
+                    ? "\"\(orphan.displayTitle)\" is being fetched from iCloud again. What you typed is kept as \"\(copy.displayTitle)\" next to it."
+                    : "\"\(orphan.displayTitle)\" is no longer in your notes folder (it may have been removed or renamed on another device). What you typed is kept as \"\(copy.displayTitle)\"."
+                // Build 414: the typing is safe in the copy, so the editor counts as saved.
+                // `.failed` here made it try again at every key and say the same thing again.
+                return .replaced
+            } catch {
+                // Build 414: said, not swallowed. The editor keeps its text and stays unsaved
+                // (`.failed`), so the next key or leaving the note tries again.
+                log("typing not kept: \(error.localizedDescription)")
+                errorMessage = "What you typed in \"\(orphan.displayTitle)\" could NOT be saved (\(error.localizedDescription)). Keep this note open and copy your text; the next key tries again."
+                return .failed
+            }
         }
         guard note.text != text else { return .saved }
         // Build 332: the task lines his typing took out — what the editor started from against
@@ -2763,7 +2795,11 @@ final class AppModel: ObservableObject {
     /// Renames a note and follows every link to it: `goal:`, `area:`, `parent:`, `related:`
     /// and `[[wikilinks]]` elsewhere are pointed at the new title, so nothing comes loose.
     /// The Reminders list follows on the next sync, which matches lists by their link.
-    func renameNote(_ note: Note, to title: String) {
+    ///
+    /// Build 414: **the rename is not done when this returns** — its safety copy is made off
+    /// the main thread first. Whatever must follow the rename goes into `then`, which is
+    /// handed the renamed note; it is not called when nothing was renamed.
+    func renameNote(_ note: Note, to title: String, then: ((Note) -> Void)? = nil) {
         flushPendingEdits()
         guard let vault else { return }
         let clean = title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -2781,18 +2817,38 @@ final class AppModel: ObservableObject {
         // Until then every rename copied the whole vault on the main thread and the app stood
         // still for that long (the daily and the before-sync copies were moved off it in
         // builds 281 and 307; this one was left).
+        // One rename of a note at a time: a second press while the copy is being made is the
+        // same wish again, not a second rename.
+        guard !renamesUnderWay.contains(note.relativePath) else { return }
+        renamesUnderWay.insert(note.relativePath)
         let root = vault.rootURL
         Task { @MainActor [weak self] in
             guard let self else { return }
+            defer { self.renamesUnderWay.remove(note.relativePath) }
             _ = await self.backUpOffMain(reason: "rename")
+            // Never in the middle of a sync (one may have started while the copy was made):
+            // the sync would write the note back under its old name. Up to a minute.
+            var waited = 0
+            while self.isSyncing, waited < 200 {
+                try? await Task.sleep(for: .milliseconds(300))
+                waited += 1
+            }
             guard let vault = self.vault, vault.rootURL == root else { return }
-            self.finishRename(note, to: clean, from: oldTitle, in: vault)
+            guard !self.isSyncing else {
+                self.errorMessage = "A sync is running, so \"\(oldTitle)\" was not renamed. Try again when it has finished."
+                return
+            }
+            self.finishRename(note, to: clean, from: oldTitle, in: vault, then: then)
         }
     }
 
+    /// Build 414: the notes whose rename is waiting for its safety copy, by path.
+    private var renamesUnderWay: Set<String> = []
+
     /// The rename itself, after its copy (build 414). Everything is asked again here: the
     /// copy took a moment, and the app was live meanwhile.
-    private func finishRename(_ note: Note, to clean: String, from oldTitle: String, in vault: Vault) {
+    private func finishRename(_ note: Note, to clean: String, from oldTitle: String, in vault: Vault,
+                              then: ((Note) -> Void)?) {
         flushPendingEdits()
         if let reason = partVaultReason(for: "nothing was renamed") {
             errorMessage = reason
@@ -2801,6 +2857,12 @@ final class AppModel: ObservableObject {
         // Build 330: the copy as it is now, not as the screen that asked last saw it.
         let note = newestCopy(of: note)
         guard note.displayTitle != clean else { return }
+        // Deleted, archived or moved while the copy was made: there is nothing to rename, and
+        // the system's own "could not be moved" is not a message for a person.
+        guard FileManager.default.fileExists(atPath: vault.url(for: note.relativePath).path) else {
+            errorMessage = "\"\(oldTitle)\" was not renamed: it is no longer where it was."
+            return
+        }
         do {
             let result = try vault.rename(note, to: clean, updating: notes)
             reload()
@@ -2814,6 +2876,7 @@ final class AppModel: ObservableObject {
                 log("renamed \(note.relativePath); still naming the old title: \(result.staleLinks)")
                 errorMessage = staleLinkMessage(count: result.staleLinks.count, oldTitle: oldTitle, newTitle: clean)
             }
+            then?(result.renamed)
         } catch VaultError.modifiedOnDisk {
             readAgainAndSay(note, "was not renamed")
         } catch {
@@ -3800,12 +3863,15 @@ final class AppModel: ObservableObject {
                 // Only worth remembering when nothing carried the old name: if notes were
                 // written, the new name is in the vault already and needs no bookkeeping.
                 if let target, result.saved.isEmpty { try vault.rememberTag(target) }
+            } catch VaultError.listNotHereYet {
+                listProblem = "The list of tags made and not used yet is still coming from iCloud and was left as it is."
             } catch {
-                listProblem = error.localizedDescription
+                listProblem = "The list of tags made and not used yet could not be updated (\(error.localizedDescription))."
             }
             defer {
-                if let listProblem, errorMessage == nil {
-                    errorMessage = "The notes are changed, but the list of unused tags is not: \(listProblem)"
+                if let listProblem {
+                    log("tag list: \(listProblem)")
+                    errorMessage = (errorMessage.map { $0 + " " } ?? "The notes are changed. ") + listProblem
                 }
             }
             reload()
@@ -5386,26 +5452,41 @@ final class AppModel: ObservableObject {
         Task { @MainActor in work() }
     }
 
-    func capture(_ item: CaptureItem) {
+    /// What became of a capture (build 414). Until then nothing was handed back, and every
+    /// caller said "Saved" whatever had happened.
+    enum CaptureResult {
+        /// In its note.
+        case filed
+        /// In the waiting file; filed later.
+        case kept
+        /// Nowhere. The error message carries the words.
+        case lost
+    }
+
+    @discardableResult
+    func capture(_ item: CaptureItem) -> CaptureResult {
         guard let vault else {
-            guard keepForLater(item) else { return }
+            guard keepForLater(item) else { return .lost }
             lastCaptureMessage = "Saved, will be filed when a notes folder is open"
-            return
+            return .kept
         }
         flushPendingEdits()
         do {
             let note = try vault.capture(item)
             reloadSettling()
             lastCaptureMessage = "Saved to \(note.displayTitle)"
+            return .filed
         } catch VaultError.notDownloadedYet {
             // Not a failure to report as one (build 261): the note it belongs in is still coming
             // from iCloud, and the line is filed the moment it arrives.
-            guard keepForLater(item) else { return }
+            guard keepForLater(item) else { return .lost }
             lastCaptureMessage = "Saved. It goes into its note as soon as that note has come from iCloud."
+            return .kept
         } catch {
             // Keep it for later rather than lose it.
-            guard keepForLater(item) else { return }
+            guard keepForLater(item) else { return .lost }
             errorMessage = "Could not file the capture now (\(error.localizedDescription)). It is kept and will be filed later."
+            return .kept
         }
     }
 
@@ -5419,16 +5500,21 @@ final class AppModel: ObservableObject {
             return true
         } catch {
             log("capture not kept: \(error.localizedDescription)")
+            // An older "Saved to …" still standing would be read as the answer to this one.
+            lastCaptureMessage = nil
             errorMessage = "NOT saved: \u{201C}\(item.text)\u{201D} could not be kept (\(error.localizedDescription)). Copy it somewhere safe and try again."
             return false
         }
     }
 
-    func capture(text: String, url: URL? = nil, target: CaptureTarget, asTask: Bool = true) {
+    @discardableResult
+    func capture(text: String, url: URL? = nil, target: CaptureTarget, asTask: Bool = true) -> CaptureResult {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty || url != nil else { return }
-        capture(CaptureItem(text: trimmed, url: url, target: target, asTask: asTask))
-        countCaught()
+        guard !trimmed.isEmpty || url != nil else { return .filed }
+        let result = capture(CaptureItem(text: trimmed, url: url, target: target, asTask: asTask))
+        // Build 414: only what is somewhere counts as caught.
+        if result != .lost { countCaught() }
+        return result
     }
 
     // MARK: How many caught today
@@ -6427,6 +6513,12 @@ final class AppModel: ObservableObject {
                     self.errorMessage = "The backup could not be saved: \(error.localizedDescription) PARAGON tries again in a quarter of an hour."
                 }
                 self.dailyBackupFailed = (today, Date())
+                // Nothing else calls this again on a Mac that is left open.
+                Task { @MainActor [weak self] in
+                    try? await Task.sleep(for: .seconds(905))
+                    guard let self, self.vault?.rootURL == root else { return }
+                    self.backUpDaily()
+                }
             }
             self.backUpOutside(reason: "daily")
         }
@@ -6589,6 +6681,15 @@ final class AppModel: ObservableObject {
             return
         }
         syncWaitsForCloud = false
+        // Build 414: never on the standard settings standing in for the folder's own, which
+        // are still coming from iCloud — other lists, another conflict rule, nothing kept apart.
+        if vault.reloadConfigIfChanged() { objectWillChange.send() }
+        if vault.configIsStandIn {
+            vault.fetchStateFiles()
+            log("sync waits: the folder's settings are still coming from iCloud")
+            if !quietly { flash("Reminders sync waits: this folder's settings are still coming from iCloud.") }
+            return
+        }
         flushPendingEdits()
         // Marked before the copy, which now runs on its own thread (build 307): a second tap
         // while it is being made must not start a second sync.

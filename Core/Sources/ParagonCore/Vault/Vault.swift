@@ -144,6 +144,11 @@ public final class Vault {
             // Gone, or here and not readable at all: there is nothing to protect.
             configIsStandIn = false
         }
+        // An older copy is here and iCloud holds a newer one: never written over it.
+        if fm.fileExists(atPath: configURL.path), CloudFiles.presence(of: configURL) == .stale {
+            CloudFiles.startDownload(configURL)
+            throw VaultError.settingsNotHereYet
+        }
         try fm.createDirectory(at: stateFolderURL, withIntermediateDirectories: true)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]

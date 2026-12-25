@@ -72,6 +72,9 @@ extension AppModel {
                                                            to: changed.listsKeptApart)
         }
         config = changed
+        // Build 414: only when the settings really took it (a save can be refused while the
+        // settings file is still coming from iCloud; the message for that is already up).
+        guard config.listsKeptApart == changed.listsKeptApart else { return }
         let names = summary.listsToJoin.map { "\u{201C}\($0.listName)\u{201D}" }.joined(separator: ", ")
         log("kept apart: \(names)")
         flash(summary.listsToJoin.count == 1 ? "The list \(names) is kept apart" : "\(summary.listsToJoin.count) lists are kept apart")

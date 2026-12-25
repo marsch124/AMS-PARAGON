@@ -164,13 +164,22 @@ public struct WidgetTickQueue: Sendable {
     /// The first half of `drain(applying:)`, for a caller that cannot hand its work over as a
     /// closure (the app's is bound to the main actor): the waiting ticks, with the files they
     /// stay in. **Always followed by `finish`**, also when there are none.
-    public func take() -> Taken {
+    public func take(now: Date = Date()) -> Taken {
         let fm = FileManager.default
         let folder = fileURL.deletingLastPathComponent()
-        // A file left by a run that was stopped comes first.
-        var batches = ((try? fm.contentsOfDirectory(atPath: folder.path)) ?? [])
-            .filter { Self.isTakenFile($0) }.sorted()
-            .map { folder.appendingPathComponent($0) }
+        // A file left by a run that was stopped comes first. One older than a day is cleared
+        // away unapplied: a tick must not land days after it was made (builds up to 413 could
+        // leave such a file behind for good).
+        var batches: [URL] = []
+        for name in ((try? fm.contentsOfDirectory(atPath: folder.path)) ?? []).filter({ Self.isTakenFile($0) }).sorted() {
+            let url = folder.appendingPathComponent(name)
+            let written = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+            if let written, now.timeIntervalSince(written) > 86_400 {
+                try? fm.removeItem(at: url)
+            } else {
+                batches.append(url)
+            }
+        }
         if fm.fileExists(atPath: fileURL.path) {
             let taken = folder.appendingPathComponent("widget-ticks.\(UUID().uuidString).jsonl")
             if (try? fm.moveItem(at: fileURL, to: taken)) != nil { batches.append(taken) }
@@ -179,7 +188,9 @@ public struct WidgetTickQueue: Sendable {
         for batch in batches {
             if let data = try? Data(contentsOf: batch) { ticks += Self.lines(in: data) }
         }
-        return Taken(ticks: Self.settle(ticks), files: batches)
+        // By the moment of the press, whatever file it came from: `settle` lets the last
+        // press on a line count, and the files' names say nothing about time.
+        return Taken(ticks: Self.settle(ticks.sorted { $0.at < $1.at }), files: batches)
     }
 
     /// The second half: `waiting` goes back into the queue, and only then are the taken files

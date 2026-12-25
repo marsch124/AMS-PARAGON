@@ -208,7 +208,8 @@ public extension Vault {
     }
 
     func snippets() -> [Snippet] {
-        guard let text = try? String(contentsOf: snippetsURL, encoding: .utf8) else { return [] }
+        // Build 414: read with every re-read of the vault, so never a wait for iCloud.
+        guard let text = textIfHere(snippetsURL) else { return [] }
         return Snippets.parse(text)
     }
 
@@ -226,7 +227,8 @@ public extension Vault {
     }
 
     func templateText(named name: String) -> String? {
-        try? String(contentsOf: templatesURL.appendingPathComponent("\(name).md"), encoding: .utf8)
+        // Build 414: `templates()` asks this for every template at every re-read of the vault.
+        textIfHere(templatesURL.appendingPathComponent("\(name).md"))
     }
 
     func saveTemplate(named name: String, text: String) throws {

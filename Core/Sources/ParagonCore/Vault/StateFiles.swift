@@ -63,9 +63,35 @@ public extension Vault {
                                               decoder: JSONDecoder = JSONDecoder()) throws -> Value? {
         switch readStateFile(url, as: type, decoder: decoder) {
         case .coming: throw VaultError.listNotHereYet(name)
-        case .value(let value): return value
-        case .none, .unreadable: return nil
+        case .value(let value):
+            // An older copy is here and iCloud holds a newer one: what would be written is
+            // the old list plus this change, over the newer list that is on its way.
+            if CloudFiles.presence(of: url) == .stale {
+                CloudFiles.startDownload(url)
+                throw VaultError.listNotHereYet(name)
+            }
+            return value
+        case .none: return nil
+        case .unreadable:
+            // Here, but not readable as what it should be — damaged, or written by a newer
+            // PARAGON. The change starts from nothing, as it always did; the file is set
+            // aside first, so nothing is destroyed ("set aside, never delete").
+            let aside = url.deletingLastPathComponent()
+                .appendingPathComponent("\(url.lastPathComponent).unreadable-\(Int(Date().timeIntervalSince1970))")
+            try? FileManager.default.copyItem(at: url, to: aside)
+            return nil
         }
+    }
+
+    /// A text file's words when they are on this device, nil otherwise — **never a wait**
+    /// (build 414). A file still with iCloud is asked for. For reads that run with every
+    /// re-read of the vault, on the main thread: the snippets and the list of templates.
+    func textIfHere(_ url: URL) -> String? {
+        if Vault.contentsNotHere(url) {
+            CloudFiles.startDownload(url)
+            return nil
+        }
+        return try? String(contentsOf: url, encoding: .utf8)
     }
 
     /// The small files every device shares. `downloadCloudFiles()` leaves the state folder

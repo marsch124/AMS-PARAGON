@@ -478,7 +478,14 @@ struct QuickCaptureView: View {
     }
 
     private func file(_ lines: [String]) {
-        for line in lines { model.capture(text: line, target: target, asTask: !asNote) }
+        // Build 414: a line that could be put nowhere stays in the field, and nothing says
+        // "Saved". (The message with the reason stands behind this sheet until it closes.)
+        let lost = lines.filter { model.capture(text: $0, target: target, asTask: !asNote) == .lost }
+        guard lost.isEmpty else {
+            text = lost.joined(separator: "\n")
+            withAnimation(Motion.arrive) { confirmation = "NOT saved. Your words are still here." }
+            return
+        }
         text = ""
         ignoredDateWords = nil
         savedCount += 1

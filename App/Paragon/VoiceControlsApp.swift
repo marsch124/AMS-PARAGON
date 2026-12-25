@@ -142,17 +142,19 @@ extension AppModel {
     /// it is pointed at the new name) and keeps the list of filed thoughts in step.
     func renameVoiceNote(path: String, to title: String) {
         guard let note = self.note(at: path) else { return }
-        renameNote(note, to: title)
-        let moved: Note? = index.notesTagged(VoiceThought.tag).first { $0.displayTitle == title }
-        // Build 366: a summary that is still to come follows the note to its new place.
-        if let moved, #available(iOS 26.0, macOS 26.0, *) {
-            VoiceRecorder.lateSummaryMoved(from: path, to: moved.relativePath)
+        // Build 414: the rename is finished a moment later (its safety copy is made in the
+        // background first), so what follows it is handed over instead of run right here.
+        renameNote(note, to: title) { moved in
+            // Build 366: a summary that is still to come follows the note to its new place.
+            if #available(iOS 26.0, macOS 26.0, *) {
+                VoiceRecorder.lateSummaryMoved(from: path, to: moved.relativePath)
+            }
+            guard var entry = VoiceHistoryStore.entry(path: path) else { return }
+            entry.path = moved.relativePath
+            entry.title = moved.displayTitle
+            VoiceHistoryStore.replace(oldPath: path, with: entry)
+            self.voiceHistoryStamp += 1
         }
-        guard let moved, var entry = VoiceHistoryStore.entry(path: path) else { return }
-        entry.path = moved.relativePath
-        entry.title = moved.displayTitle
-        VoiceHistoryStore.replace(oldPath: path, with: entry)
-        voiceHistoryStamp += 1
     }
 
     /// **Throw away**: the note goes to Deleted (30 days to put it back) and its open tasks and

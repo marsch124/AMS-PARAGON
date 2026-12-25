@@ -33,7 +33,12 @@ extension AppModel {
         // older one that is still on screen.
         let problemBefore = errorMessage
         errorMessage = nil
-        capture(text: item.text, url: nil, target: item.target, asTask: item.asTask)
+        // Build 414: `capture` says itself when the words are nowhere. Until then that was read
+        // from its messages, and an older "Saved to …" still on screen passed for this one.
+        if capture(text: item.text, url: nil, target: item.target, asTask: item.asTask) == .lost {
+            errorMessage = problemBefore
+            throw ShortcutProblem.notSaved
+        }
         let waiting = CaptureOutbox(fileURL: Self.outboxURL).peek()
         let kept = waiting.contains { $0.text == item.text && $0.createdAt >= asked }
         // `capture` reports its own failure with these words (and then tries the outbox).

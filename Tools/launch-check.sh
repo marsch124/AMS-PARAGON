@@ -43,7 +43,14 @@ judge() { # name pid
 
 if [ "$WHICH" != mac ]; then
   echo "== iPhone simulator"
-  UDID=$(xcrun simctl list devices booted | grep -E "^ +iPhone" | head -1 | sed -E 's/.*\(([0-9A-Fa-f-]{36})\).*/\1/')
+  # 25 Dec 2026: LAUNCH_CHECK_UDID names the simulator to use. Without it the first booted
+  # iPhone was taken — which, with several conversations building at once, was another app's.
+  UDID=${LAUNCH_CHECK_UDID:-}
+  if [ -n "$UDID" ]; then
+    xcrun simctl boot "$UDID" >/dev/null 2>&1 || true
+  else
+    UDID=$(xcrun simctl list devices booted | grep -E "^ +iPhone" | head -1 | sed -E 's/.*\(([0-9A-Fa-f-]{36})\).*/\1/')
+  fi
   if [ -z "$UDID" ]; then
     UDID=$(xcrun simctl list devices available | grep -E "^ +iPhone" | head -1 | sed -E 's/.*\(([0-9A-Fa-f-]{36})\).*/\1/')
     xcrun simctl boot "$UDID" >/dev/null 2>&1 || true
