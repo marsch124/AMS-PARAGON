@@ -1907,7 +1907,9 @@ final class ScreenTests: XCTestCase {
         var clear = CGRect(x: room.minX, y: room.minY + 60, width: room.width, height: max(room.height - 74, 40))
         // Build 335: while something is picked, Today has a foot (does it fit, the plan button)
         // over the end of the window; a row under it cannot be clicked.
-        for name in ["startDay.fit", "picking.plan"] {
+        // 25 Dec 2026: the running clock's bar lies over the foot of the window as well; a press
+        // on step 8's heading landed on it and the step stayed folded (Mac run of 21 Dec).
+        for name in ["startDay.fit", "picking.plan", "focus.bar"] {
             let foot = element(name)
             if foot.exists, !foot.frame.isEmpty, foot.frame.minY - 6 > clear.minY + 40 {
                 clear.size.height = min(clear.height, foot.frame.minY - 6 - clear.minY)
@@ -3317,7 +3319,9 @@ final class ScreenTests: XCTestCase {
     private func spokenText(of element: XCUIElement) -> String {
         if !element.label.isEmpty { return element.label }
         if let value = element.value as? String, !value.isEmpty { return value }
-        return element.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: " ")
+        // 25 Dec 2026 (Mac runs since 410): the line is now a group, and the text inside it keeps
+        // its words in its value too, so `label` alone read nothing.
+        return element.staticTexts.allElementsBoundByIndex.map { words(of: $0) }.joined(separator: " ")
     }
 
     func testAProjectShowsItsTimeSpent() {
@@ -3358,7 +3362,13 @@ final class ScreenTests: XCTestCase {
         XCTAssertTrue(spokenText(of: line).contains("2 h 10 min of 5 h this week"), "The line says: \(spokenText(of: line))")
         // Build 410 (S3): the line itself sets the goal, so there is no separate chip; (S2) the
         // chips not set yet wait behind More….
-        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Change")).firstMatch.exists, "The line does not say it can be tapped. On screen: \(visibleTexts())")
+        #if os(macOS)
+        // On the Mac the word is a menu of its own, and a menu may keep its words in its title.
+        let change = element("page.timeSpent.goal")
+        #else
+        let change = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Change")).firstMatch
+        #endif
+        XCTAssertTrue(change.exists, "The line does not say it can be tapped. On screen: \(visibleTexts())")
         XCTAssertFalse(element("page.weeklyGoal").exists, "The weekly goal chip is still there. On screen: \(visibleTexts())")
         XCTAssertTrue(element("page.more").exists, "No More… on the project page. On screen: \(visibleTexts())")
         let clock = element("page.clock")
@@ -3383,7 +3393,7 @@ final class ScreenTests: XCTestCase {
         if later.exists && later.isEnabled { later.press() }
         let box = reveal("review.timeWent", tries: 14)
         XCTAssertTrue(box.exists, "Step 8 shows no Where my time went. On screen: \(visibleTexts())")
-        let goalRow = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "of 5 h")).firstMatch
+        let goalRow = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR title CONTAINS %@", "of 5 h", "of 5 h")).firstMatch
         XCTAssertTrue(reveal(goalRow, tries: 6).exists,
                       "The weekly time goal is not listed. On screen: \(visibleTexts())")
         let went = XCTAttachment(screenshot: app.screenshot())
