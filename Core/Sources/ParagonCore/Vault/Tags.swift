@@ -59,7 +59,15 @@ public extension NoteIndex {
     ///
     /// One pass over the notes rather than one pass per tag: a vault with 60 tags and 400
     /// notes would otherwise be 24,000 scans every time the list is drawn.
+    ///
+    /// Audit finding 39: kept per index. The Tags screen asked at every redraw, also per
+    /// letter typed into its filter.
     func tagUses() -> [TagUse] {
+        guard let kept else { return tagUsesWorkedOut() }
+        return kept.answer(.tagUses) { tagUsesWorkedOut() }
+    }
+
+    private func tagUsesWorkedOut() -> [TagUse] {
         var notesFor: [String: Int] = [:]
         var openFor: [String: Int] = [:]
         var finishedFor: [String: Int] = [:]

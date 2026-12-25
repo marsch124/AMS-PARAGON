@@ -183,17 +183,34 @@ public extension NoteIndex {
 
     /// Finds the goal a `goal:` line points at: exact title or file name first, then either
     /// one containing the other, ignoring case and punctuation.
+    ///
+    /// Audit findings 38 and 39: the answer for a name is kept. The Projects list and the Goals
+    /// rooms ask this for every note with a `goal:` line, for every goal, and each asking put
+    /// every goal's three names into small letters again.
     func goal(matching reference: String) -> Note? {
-        func fold(_ s: String) -> String {
-            s.lowercased().filter { $0.isLetter || $0.isNumber || $0 == " " }
-                .split(separator: " ").joined(separator: " ")
+        guard let kept else { return goalWorkedOut(matching: reference, among: goalNames()) }
+        return kept.answer(.goal(reference)) {
+            goalWorkedOut(matching: reference, among: kept.answer(.goalNames) { goalNames() })
         }
-        let wanted = fold(reference)
+    }
+
+    private static func folded(_ s: String) -> String {
+        s.lowercased().filter { $0.isLetter || $0.isNumber || $0 == " " }
+            .split(separator: " ").joined(separator: " ")
+    }
+
+    /// Every goal with its title, shown title and file name, folded for comparing.
+    private func goalNames() -> [GoalNames] {
+        notes(kind: .goal).map {
+            GoalNames(goal: $0, names: [Self.folded($0.title), Self.folded($0.displayTitle), Self.folded($0.fileName)])
+        }
+    }
+
+    private func goalWorkedOut(matching reference: String, among names: [GoalNames]) -> Note? {
+        let wanted = Self.folded(reference)
         guard !wanted.isEmpty else { return nil }
-        let goals = notes(kind: .goal)
-        let names: [(Note, [String])] = goals.map { ($0, [fold($0.title), fold($0.displayTitle), fold($0.fileName)]) }
-        if let exact = names.first(where: { $0.1.contains(wanted) }) { return exact.0 }
-        return names.first { $0.1.contains { !$0.isEmpty && ($0.contains(wanted) || wanted.contains($0)) } }?.0
+        if let exact = names.first(where: { $0.names.contains(wanted) }) { return exact.goal }
+        return names.first { $0.names.contains { !$0.isEmpty && ($0.contains(wanted) || wanted.contains($0)) } }?.goal
     }
 
     /// Builds the link map. Calendar notes stay out; they belong to days, not goals.

@@ -495,7 +495,7 @@ final class AppModel: ObservableObject {
     var openMapWindow: (() -> Void)?
     #endif
     /// The full-text search query (Search section), separate from the list filter.
-    @Published var queryText = ""
+    @Published var queryText = "" { didSet { if queryText != oldValue { queryTextChanged() } } }
     @Published private(set) var isSyncing = false
     @Published private(set) var lastReport: SyncReport?
     @Published var errorMessage: String?
@@ -582,6 +582,8 @@ final class AppModel: ObservableObject {
 
     let remindersStore = EventKitRemindersStore()
     let calendarStore = EventKitCalendarStore()
+    /// A reading after Calendar's notice is already on its way (`calendarChangedSoon`).
+    private var calendarReadWaiting = false
     /// Apple Calendar events per day, loaded when a day is shown.
     ///
     /// **A change to today's events asks for a new widget summary** (build 273): the **Today's
@@ -838,9 +840,7 @@ final class AppModel: ObservableObject {
         // The day's backup and the clearing of old deleted notes run a few seconds after launch,
         // from `restoreVault` (build 261): both walk the whole vault, and the first screen needs
         // neither.
-        calendarStore.onChange = { [weak self] in
-            Task { await self?.refreshEvents() }
-        }
+        calendarStore.onChange = { [weak self] in self?.calendarChangedSoon() }
         if calendarStore.hasAccess {
             calendarAccessGranted = true
             calendars = calendarStore.calendars()
@@ -1016,7 +1016,11 @@ final class AppModel: ObservableObject {
         // Work notes are not in `notes` — that is what keeps them out of Today, the Map, the
         // search and Reminders — but the editor and the row actions look a note up by path,
         // so they are found here and nowhere else.
-        return notes.first { $0.relativePath == path } ?? workNotes.first { $0.relativePath == path }
+        //
+        // Audit finding 37: by the index's own table, not a walk down the whole list — some
+        // fifty places ask this, several of them for every row drawn. The index is made anew
+        // in `notes.didSet`, before anything else there, so it always holds these very notes.
+        return index.note(path: path) ?? workNotes.first { $0.relativePath == path }
     }
 
     // MARK: Work notes
@@ -1108,14 +1112,10 @@ final class AppModel: ObservableObject {
                     && WikiLinks.titles(in: candidate.text).contains { $0.localizedCaseInsensitiveCompare(title) == .orderedSame }
             }
         }
-        var result = index.backlinks(to: note)
-        for candidate in notes where !result.contains(where: { $0.relativePath == candidate.relativePath }) {
-            guard candidate.relativePath != note.relativePath,
-                  WikiLinks.titles(in: candidate.text).contains(where: { $0.localizedCaseInsensitiveCompare(title) == .orderedSame })
-            else { continue }
-            result.append(candidate)
-        }
-        return result
+        // Audit finding 37: the note page asks this at every redraw, so with every letter
+        // typed, and it read every note's links twice each time. `NoteIndex.linkedFrom` gives
+        // the same list from links read once per change of the notes.
+        return index.linkedFrom(note)
     }
 
     // MARK: Where you have been
@@ -1810,12 +1810,6 @@ final class AppModel: ObservableObject {
 
     // MARK: Changes made outside the app
 
-    /// A cheap fingerprint of every note file's path and modification date.
-    private func currentVaultSignature() -> String? {
-        guard let vault else { return nil }
-        return Self.signature(of: vault, notes: notes, fromFiles: true)
-    }
-
     /// The fingerprint. `fromFiles` asks each note's file for its date; false takes the date the
     /// note was read with, which is what a re-read uses (review round 2): a file changed between
     /// that read and this line then still differs from the fingerprint, and the next check reads
@@ -2097,11 +2091,76 @@ final class AppModel: ObservableObject {
         }
         lookForParkedVersionsNowAndThen()
         takeInSmallFilesThatArrived()
-        let signature = currentVaultSignature()
-        if vaultSignature == nil { vaultSignature = signature; return }
-        guard signature != vaultSignature else { return }
-        log("files changed outside the app; reloading")
-        reloadInBackground()
+        lookForOutsideChanges()
+    }
+
+    /// One look at a time, numbered like the background re-read: one that has not come back
+    /// after a minute is taken as stuck, a new one may start, and the old answer is ignored.
+    private var outsideLookStarted: Date?
+    private var outsideLookNumber = 0
+    /// Asked for again while one was under way (iCloud's own notice comes in bursts): a file
+    /// changed after the look had passed it would otherwise wait for the next 10 s check.
+    private var outsideLookWantedAgain = false
+
+    /// The last step of the 10 s check: has a note's file another date than the one it was read
+    /// with? **Asked on another thread** (audit finding 38). Every note's file is asked for its
+    /// date, and done here it held the screen every ten seconds for as long as that took — on a
+    /// phone, in an iCloud folder, with a few thousand notes, long enough to feel while typing.
+    ///
+    /// The look works on a `Vault` of its own and the notes held when it started, and its
+    /// answer is read by `OutsideLook.answer`: it is compared with the fingerprint held at the
+    /// start, never with a newer one, and it only ever asks for a re-read. It writes nothing,
+    /// and nothing at all when the folder was closed or changed, or a sync began, meanwhile.
+    private func lookForOutsideChanges() {
+        guard let vault else { return }
+        let now = Date()
+        if let started = outsideLookStarted, now.timeIntervalSince(started) < 60 {
+            outsideLookWantedAgain = true
+            return
+        }
+        if outsideLookStarted != nil { log("a look for outside changes has not come back; starting another") }
+        outsideLookNumber += 1
+        outsideLookStarted = now
+        outsideLookWantedAgain = false
+        let number: Int = outsideLookNumber
+        let root: URL = vault.rootURL
+        let config: VaultConfig = vault.config
+        let known: [Note] = notes
+        let held: String? = vaultSignature
+        let generation: Int = stateGeneration
+        Task { [weak self] in
+            let found: String? = await AppModel.offMain { () -> String? in
+                guard let own = try? Vault(rootURL: root, config: config) else { return nil }
+                return AppModel.signature(of: own, notes: known, fromFiles: true)
+            }
+            self?.outsideLookFinished(found, number: number, root: root, config: config, held: held, generation: generation)
+        }
+    }
+
+    private func outsideLookFinished(_ found: String?, number: Int, root: URL, config: VaultConfig,
+                                     held: String?, generation: Int) {
+        guard number == outsideLookNumber else { return }
+        outsideLookStarted = nil
+        let again = outsideLookWantedAgain
+        outsideLookWantedAgain = false
+        // Another folder, other folder names, or a sync: each of them reads the notes itself.
+        guard let vault, vault.rootURL == root, vault.config == config, !isSyncing else { return }
+        defer { if again { lookForOutsideChanges() } }
+        guard let found else {
+            // The folder could not be opened. As before: the re-read finds out and says why.
+            log("the folder could not be looked at; reloading")
+            reloadInBackground()
+            return
+        }
+        switch OutsideLook.answer(found: found, heldAtStart: held, heldNow: vaultSignature) {
+        case .keep:
+            if generation == stateGeneration { vaultSignature = found }
+        case .nothing:
+            break
+        case .readAgain:
+            log("files changed outside the app; reloading")
+            reloadInBackground()
+        }
     }
 
     /// Build 414: the folder's settings and the three small lists (saved searches, tags made
@@ -4012,7 +4071,10 @@ final class AppModel: ObservableObject {
 
     private func refreshProjectGroups() {
         projectGroupsDay = DateOnly.today()
-        projectGroups = index.projectGroups(notes.filter { $0.kind == .project }, today: projectGroupsDay)
+        // Audit finding 38: said only when it differs. Every save and every tick came through
+        // here, and each one redrew every screen for a list that was the same as before.
+        let groups = index.projectGroups(notes.filter { $0.kind == .project }, today: projectGroupsDay)
+        if groups != projectGroups { projectGroups = groups }
     }
 
     /// Writes `order:` in tens down `listed`, into every note whose number changes.
@@ -6203,16 +6265,59 @@ final class AppModel: ObservableObject {
     /// **Kept until the words or the notes change** (build 330, the advisors' speed finding).
     /// This was worked out anew at every redraw of the Search page: every note's words put in
     /// small letters and looked through again, whatever had made the page redraw.
+    ///
+    /// Audit finding 37: for `searchedText`, which follows a typed letter after a fifth of a
+    /// second (`SearchPause`), so a word typed quickly is looked for once, not once per letter.
     var searchHits: [SearchHit] {
-        let stamp = SearchStamp(words: queryText, notes: stateGeneration, pictures: pictureGeneration,
+        let stamp = SearchStamp(words: searchedText, notes: stateGeneration, pictures: pictureGeneration,
                                 day: DateOnly.today())
         if let kept = searchKept, kept.stamp == stamp { return kept.hits }
-        let hits = index.search(searchQuery, pictureText: pictureText)
+        let hits = index.search(searchedQuery, pictureText: pictureText)
         searchKept = (stamp, hits)
         return hits
     }
     private struct SearchStamp: Equatable { var words: String; var notes: Int; var pictures: Int; var day: DateOnly }
     private var searchKept: (stamp: SearchStamp, hits: [SearchHit])?
+
+    /// The query text the results are for. `queryText` itself is always what was typed or
+    /// ticked, to the last letter: the field, the boxes, Save this search and the line that
+    /// says what is being looked for all read that one. **Only the list of results reads this.**
+    @Published private(set) var searchedText = ""
+    private var searchPause = SearchPause()
+
+    /// What the results on screen answer: `searchedText`, read as a query.
+    var searchedQuery: SearchQuery { SearchQuery.parse(searchedText) }
+
+    private func queryTextChanged() {
+        switch searchPause.take(queryText, onSearchPage: section == .search) {
+        case .now:
+            if searchedText != searchPause.searched { searchedText = searchPause.searched }
+        case .wait(let number):
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .milliseconds(Int(SearchPause.seconds * 1000)))
+                guard let self, self.searchPause.waitEnded(number) else { return }
+                self.searchedText = self.searchPause.searched
+            }
+        }
+    }
+
+    /// Return in the search field, or anything else that needs the results for every letter
+    /// typed: the wait ends here.
+    func searchNow() {
+        if searchPause.catchUp() { searchedText = searchPause.searched }
+    }
+
+    /// How many notes hold these words, whatever the boxes say: for "Nothing matches", which
+    /// asked at every redraw (audit finding 37). Kept like `searchHits`.
+    func notesHolding(_ words: SearchQuery) -> Int {
+        let stamp = SearchStamp(words: words.terms.joined(separator: "\n"), notes: stateGeneration,
+                                pictures: pictureGeneration, day: DateOnly.today())
+        if let kept = wordsKept, kept.stamp == stamp { return kept.count }
+        let count = index.search(words, pictureText: pictureText).count
+        wordsKept = (stamp, count)
+        return count
+    }
+    private var wordsKept: (stamp: SearchStamp, count: Int)?
     private var pictureGeneration = 0
 
     /// Jumps to the Search section with a query, e.g. from a tag or a saved search.
@@ -6323,6 +6428,21 @@ final class AppModel: ObservableObject {
         guard showsCalendarEvents, await ensureCalendarAccess() else { return }
         let events = calendarStore.events(on: day, calendarIDs: visibleCalendarIDs)
         if eventsByDay[day] != events { eventsByDay[day] = events }
+    }
+
+    /// Calendar said something changed. Audit finding 39: its notices come in bursts, several
+    /// within a moment for one change, and each one read every shown day and 67 days of time
+    /// blocks again. Now the first notice starts a half-second wait and the ones that follow
+    /// within it are answered by the same reading, which happens after the last of them was
+    /// written. What the app changes itself is still read at once, by the code that changed it.
+    private func calendarChangedSoon() {
+        guard !calendarReadWaiting else { return }
+        calendarReadWaiting = true
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(500))
+            self?.calendarReadWaiting = false
+            await self?.refreshEvents()
+        }
     }
 
     /// Reloads every day shown so far and the time blocks, e.g. after Calendar reported a change.
@@ -7292,7 +7412,24 @@ final class AppModel: ObservableObject {
                 errorMessage = "PARAGON needs full access to Reminders. You can grant it in \(DeviceWords.systemSettings) › Privacy & Security › Reminders."
                 return
             }
-            try vault.copyContents(to: temporary)
+            // Audit finding 39: every note is copied on another thread. Here it held the whole
+            // app until the last file was written. It is a rehearsal on a copy: a note saved
+            // while the copy runs is in it as it was before or after that save.
+            let root: URL = vault.rootURL
+            let config: VaultConfig = vault.config
+            let failed: String? = await AppModel.offMain { () -> String? in
+                do {
+                    try Vault(rootURL: root, config: config).copyContents(to: temporary)
+                    return nil
+                } catch {
+                    return error.localizedDescription
+                }
+            }
+            if let failed {
+                errorMessage = failed
+                return
+            }
+            guard self.vault?.rootURL == root else { return }
             let rehearsal = try Vault(rootURL: temporary)
             let store = InMemoryRemindersStore()
             let lists = try await remindersStore.listNames()
