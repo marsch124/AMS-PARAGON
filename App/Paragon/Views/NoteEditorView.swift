@@ -117,6 +117,10 @@ struct NoteEditorView: View {
         return TaskIDMasking.restored(unfolded, from: baseText)
     }
 
+    private func unsavedWords(_ whole: String) -> UnsavedWords {
+        UnsavedWords(place: path, text: whole, startedFrom: baseText, root: vaultPath ?? "")
+    }
+
     /// Puts text on screen that is not saved, and marks it so.
     private func showUnsaved(_ whole: String, startedFrom: String) {
         lastWritten = nil
@@ -135,7 +139,7 @@ struct NoteEditorView: View {
         }
         .onAppear {
             vaultPath = model.vaultPath
-            if let unsaved = model.takeUnsaved(forNoteAt: path) {
+            if let unsaved = model.takeUnsaved(forNoteAt: path, by: editorID) {
                 // Typed here before, and its save was refused: the words come back, unsaved.
                 showUnsaved(unsaved.text, startedFrom: unsaved.startedFrom)
             } else if !isDirty {
@@ -144,7 +148,7 @@ struct NoteEditorView: View {
                 lastWritten = nil
                 text = displayText
             }
-            model.openEditors.open(editorID, flush: flushSave)
+            model.openEditors.open(editorID, flush: flushSave, unsavedPlace: { isDirty ? path : nil })
         }
         .onDisappear {
             // Only this editor's entry: the next one may be open already.
@@ -157,11 +161,13 @@ struct NoteEditorView: View {
                 // The model has the words from here, for the vault the note was opened from: it
                 // saves them, or keeps them when that is refused, and this editor asks for them
                 // when it is back on screen.
-                model.keepUnsaved(unsaved, forNoteAt: path, startedFrom: baseText, root: vaultPath ?? "")
+                model.keepUnsaved(unsavedWords(unsaved), forNoteBy: editorID)
                 isDirty = false
                 unsavedWhole = nil
                 let closing = path
                 model.afterUpdate { model.saveUnsavedWords(closing: closing) }
+            } else {
+                model.releaseUnsaved(by: editorID)
             }
         }
         .onChange(of: storedText) { _, newValue in
@@ -201,8 +207,10 @@ struct NoteEditorView: View {
                 if model.saveText(whole, forNoteAt: path, startedFrom: baseText) == .failed {
                     // Folded or unfolded, the typing stays on screen and stays unsaved.
                     showUnsaved(whole, startedFrom: baseText)
+                    model.holdUnsaved(unsavedWords(whole), forNoteBy: editorID)
                     return
                 }
+                model.releaseUnsaved(by: editorID)
                 isDirty = false
                 unsavedWhole = nil
                 baseText = model.note(at: path)?.text ?? baseText
@@ -219,6 +227,7 @@ struct NoteEditorView: View {
             pendingSave = nil
             isDirty = false
             unsavedWhole = nil
+            model.releaseUnsaved(by: editorID)
             model.trash(note)
         }
         .alert("Rename \u{201C}\(note?.displayTitle ?? "")\u{201D}", isPresented: $renamingNote) {
@@ -1277,6 +1286,7 @@ struct NoteEditorView: View {
             // (build 252).
             pendingSave?.cancel()
             pendingSave = nil
+            if isDirty { model.releaseUnsaved(by: editorID) }
             isDirty = false
             return
         }
@@ -1301,14 +1311,17 @@ struct NoteEditorView: View {
         // `baseText` is the version this typing started from. While he types it is not moved
         // on by a reload (`onChange(of: storedText)` leaves a dirty editor alone), so the save
         // can tell that the note changed under him (premium review, hardening-03).
-        let outcome = model.saveText(wholeText(from: shown, folded: frontmatterFolded), forNoteAt: path, startedFrom: baseText)
+        let whole = wholeText(from: shown, folded: frontmatterFolded)
+        let outcome = model.saveText(whole, forNoteAt: path, startedFrom: baseText)
         // Build 414: a save that wrote nothing leaves the editor unsaved. Until then it was
         // marked clean all the same, so nothing tried again and leaving the note dropped the
         // typing after one message. Now the next key, the next flush and leaving all try again.
         if outcome == .failed {
             lastWritten = nil
+            model.holdUnsaved(unsavedWords(whole), forNoteBy: editorID)
             return
         }
+        model.releaseUnsaved(by: editorID)
         isDirty = false
         unsavedWhole = nil
         baseText = model.note(at: path)?.text ?? baseText

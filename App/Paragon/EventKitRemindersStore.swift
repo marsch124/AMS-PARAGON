@@ -43,7 +43,17 @@ final class EventKitRemindersStore: RemindersStore {
             throw RemindersStoreError.underlying("No Reminders account is available to create the list \"\(name)\".")
         }
         calendar.source = source
-        try eventStore.saveCalendar(calendar, commit: true)
+        try orForget { try eventStore.saveCalendar(calendar, commit: true) }
+    }
+
+    /// A write Reminders refused must not stay behind in this store: the next write that is
+    /// committed would take it along, and a read would show it as if it had been made. This store
+    /// is used by the sync only, which keeps no EventKit object from one call to the next.
+    private func orForget(_ write: () throws -> Void) throws {
+        do { try write() } catch {
+            eventStore.reset()
+            throw error
+        }
     }
 
     /// Audit 23: the list keeps its identity, its reminders and the people it is shared with.
@@ -51,11 +61,7 @@ final class EventKitRemindersStore: RemindersStore {
         guard let list = eventStore.calendars(for: .reminder).first(where: { $0.calendarIdentifier == id && $0.title == old }),
               !list.isImmutable else { throw RemindersStoreError.listNotFound(old) }
         list.title = new
-        do { try eventStore.saveCalendar(list, commit: true) } catch {
-            // Or this store would go on saying the new name that Reminders never took.
-            list.rollback()
-            throw error
-        }
+        try orForget { try eventStore.saveCalendar(list, commit: true) }
     }
 
     /// Every list with this name: two lists may share one, and the reminders may be in either.
@@ -109,7 +115,7 @@ final class EventKitRemindersStore: RemindersStore {
         let reminder = EKReminder(eventStore: eventStore)
         reminder.calendar = calendar
         apply(draft, to: reminder)
-        try eventStore.save(reminder, commit: true)
+        try orForget { try eventStore.save(reminder, commit: true) }
         return record(from: reminder)
     }
 
@@ -124,17 +130,12 @@ final class EventKitRemindersStore: RemindersStore {
             }
         }
         apply(record, to: reminder)
-        do { try eventStore.save(reminder, commit: true) } catch {
-            // Audit 22: the run goes on after a refused write; the change must not stay behind
-            // in this store and be read as if it had been made.
-            reminder.rollback()
-            throw error
-        }
+        try orForget { try eventStore.save(reminder, commit: true) }
     }
 
     func delete(identifier: String) async throws {
         guard let reminder = eventStore.calendarItem(withIdentifier: identifier) as? EKReminder else { return }
-        try eventStore.remove(reminder, commit: true)
+        try orForget { try eventStore.remove(reminder, commit: true) }
     }
 
     // MARK: Mapping

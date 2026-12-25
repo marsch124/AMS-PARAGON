@@ -50,6 +50,11 @@ public final class SyncEngine {
         return now().timeIntervalSince(since) >= goneGrace
     }
 
+    /// How long a device whose Reminders has shown nothing yet waits before it makes the lists
+    /// other devices have synced (a new phone gets its notes and its lists separately).
+    public static let standardListsWait: TimeInterval = 60 * 60
+    public var listsWait: TimeInterval = SyncEngine.standardListsWait
+
     /// Audit 49: the time zone of this device, for a due time that was set in another one.
     public var timeZone: TimeZone = .current
 
@@ -73,8 +78,11 @@ public final class SyncEngine {
         var oldList: String
         var newList: String
         /// The old list's identity when the list itself can be renamed; nil: it keeps its name
-        /// and the note says so (`reminders-list:`).
+        /// (see `pinsOldName`).
         var renameListID: String?
+        /// The old name is there to stay (the note is shared, or the new name is taken) and the
+        /// note says so (`reminders-list:`). Otherwise a later sync tries the rename again.
+        var pinsOldName = false
     }
 
     /// Audit 23: the notes that were renamed (here or on another device) while their reminders
@@ -100,7 +108,8 @@ public final class SyncEngine {
             guard let old = own.first?.listName, old != new, own.allSatisfy({ $0.listName == old }),
                   !chosenByHim.contains(old) else { continue }
             let formerNames = (own.map(\.notePath) + note.formerPaths).map(fileName)
-            guard formerNames.contains(Vault.sanitizeFileName(old).lowercased()) else { continue }
+            let keptBefore = (own.map(\.notePath) + [path]).contains { state.renamedNoteLists[$0] == old }
+            guard keptBefore || formerNames.contains(Vault.sanitizeFileName(old).lowercased()) else { continue }
             let named = storeLists.filter { $0.name == old }
             guard !named.isEmpty, !notes.contains(where: { $0.relativePath != path && listName(for: $0) == old }) else { continue }
             let found = try await store.findReminders(own.map { ReminderLookup(taskID: $0.taskID, identifier: $0.reminderID) })
@@ -111,7 +120,8 @@ public final class SyncEngine {
                 || notes.contains { $0.relativePath != path && listName(for: $0) == new }
             let isOurs = named.count == 1 && !named[0].id.isEmpty && (state.listIDs[old] ?? named[0].id) == named[0].id
             result.append(RenamedNote(path: path, oldList: old, newList: new,
-                                      renameListID: isOurs && !newIsTaken && !note.isShared ? named[0].id : nil))
+                                      renameListID: isOurs && !newIsTaken && !note.isShared ? named[0].id : nil,
+                                      pinsOldName: newIsTaken || note.isShared))
         }
         return result
     }
@@ -324,10 +334,6 @@ public final class SyncEngine {
                 report.warnings.append("\(path) changed while syncing; the sync's changes were added to the new version.")
             }
         }
-        func persistNotes() throws {
-            for path in dirtyPaths.sorted() { try persist(path) }
-            dirtyPaths = []
-        }
 
         var handledReminderIDs = Set<String>()
         /// Marker writes for imported reminders, done after the notes and state are saved.
@@ -357,12 +363,14 @@ public final class SyncEngine {
 
         // Audit 20: a mark made up in this run is worked out from the note's place and the task's
         // words, so a task typed anew can come out with the mark of an old, completed reminder.
-        // Linked to it, the new task would be ticked at once. A reminder that was completed
+        // Linked to it, the new task would be ticked at once. A reminder completed at least a day
         // before the note was last written is such an old one: it stays as it is, and the task
-        // gets another mark (the same one on every device).
+        // gets another mark (the same one on every device). Anything nearer may be this very
+        // task, done a moment ago while another line of the note was typed: it counts as done.
         for (id, path) in madeNow.sorted(by: { $0.key < $1.key }) {
             guard let old = remindersByMarker[id], old.isCompleted, var note = notesByPath[path],
-                  (old.completedAt ?? .distantPast) < ((writtenAt[path] ?? nil) ?? .distantFuture),
+                  let completed = old.completedAt, let written = writtenAt[path] ?? nil,
+                  written.timeIntervalSince(completed) >= 86_400,
                   var task = note.tasks.first(where: { $0.id == id }), !task.isDone else { continue }
             let key = "\(path)\n\(Self.reminderTitle(for: task.title, parentPrefix: note.parentPrefix(for: task)))"
             task.id = TaskItem.steadyID(for: key, avoiding: allTaskIDs.union(remindersByMarker.keys))
@@ -401,6 +409,20 @@ public final class SyncEngine {
                 remindersByID[record.identifier] = record
                 remindersByMarker[taskID] = record
             }
+        }
+
+        // The list a link was last seen in was renamed (by another device, after its note): the
+        // reminders came along, but a link whose reminder is gone went on naming a list that is
+        // not there, and nothing was ever decided about it. The note's present list takes over
+        // when it is surely the same one: its identity, or another reminder of the note in it.
+        // Without that proof (an account that is switched off, say) the link is left alone.
+        for (taskID, link) in state.links where !existingLists.contains(link.listName) {
+            guard let path = taskLocations[taskID]?.path, let list = listForPath[path], existingLists.contains(list) else { continue }
+            let sameList = state.listIDs[link.listName].map { id in storeLists.contains { $0.id == id && $0.name == list } } ?? false
+            guard sameList || state.links.values.contains(where: { other in
+                other.taskID != taskID && taskLocations[other.taskID]?.path == path && remindersByID[other.reminderID]?.listName == list
+            }) else { continue }
+            state.links[taskID]?.listName = list
         }
 
         // 2b-2. Two reminders with the same mark (hardening-10): two devices each made one for
@@ -495,28 +517,46 @@ public final class SyncEngine {
         // one other list that no note uses, the list was renamed in Reminders: the note follows it
         // (`reminders-list:` in its frontmatter) and no empty list is made under the old name.
         var listsToCreate: [String] = []
+        var renamesSeen: [String: SyncState.SeenRename] = [:]
         /// Audit 49: lists this device does not make in its first sync, because other devices
         /// have synced these notes: the list is most likely on its way to this device's
-        /// Reminders, and a second one with the same name would stay. The next sync makes it.
+        /// Reminders, and a second one with the same name would stay. A later sync makes it: once
+        /// Reminders has shown anything of PARAGON's, or after `listsWait`.
         var listsNotMadeYet = Set<String>()
         let otherDevicesSynced = notesByPath.values.contains { $0.tasks.contains { !assignedNow.contains($0.id ?? "") } }
+        let remindersHasShown = !remindersByMarker.isEmpty
+            || notesByPath.values.contains { $0.kind != .inbox && $0.kind != .daily && existingLists.contains(listForPath[$0.relativePath] ?? "") }
+        let holdsLists = emptyMemory || state.listsHeldSince.map { !remindersHasShown && now().timeIntervalSince($0) < listsWait } ?? false
         for list in Set(pathForList.keys).subtracting(existingLists).sorted() {
             guard let path = pathForList[list] else { continue }
             let links = state.links.filter { taskLocations[$0.key]?.path == path }
-            let homes = Set(links.keys.compactMap { foundElsewhere[$0]?.listName })
+            var homes = Set(links.keys.compactMap { foundElsewhere[$0]?.listName })
+            // Seen at an earlier sync: its reminders are no longer "elsewhere" but in a list this
+            // run has read, and the links name that list.
+            if homes.isEmpty, let seen = state.listRenameSeen[path]?.name {
+                homes = Set(links.compactMap { (remindersByID[$0.value.reminderID] ?? remindersByMarker[$0.key])?.listName })
+                if homes != [seen] { homes = [] }
+            }
             if let home = homes.first, homes.count == 1, existingLists.contains(home), pathForList[home] == nil,
                notesByPath[path] != nil, notesByPath[path]?.kind != .daily,
-               links.values.allSatisfy({ $0.listName == list }) {
+               links.values.allSatisfy({ $0.listName == list || $0.listName == state.listRenameSeen[path]?.name }) {
                 pathForList[list] = nil
                 pathForList[home] = path
                 listForPath[path] = home
                 for taskID in links.keys { state.links[taskID]?.listName = home }
+                try await fetch(home)
+                // Another device may have renamed the note, and the list after it, and only the
+                // list has arrived here. Followed at once, but written into the note only when a
+                // later sync still finds the note under its old name.
+                let seen = state.listRenameSeen[path].flatMap { $0.name == home ? $0 : nil } ?? .init(name: home, since: now())
+                renamesSeen[path] = seen
+                guard state.listRenameSeen[path] == seen, now().timeIntervalSince(seen.since) >= goneGrace else { continue }
+                renamesSeen[path] = nil
                 notesByPath[path]?.frontmatter.set("reminders-list", home)
                 dirtyPaths.insert(path)
                 record(path) { $0.frontmatter.set("reminders-list", home); return true }
                 report.warnings.append("\(path): the Reminders list \"\(list)\" is now called \"\(home)\"; the note follows it.")
-                try await fetch(home)
-            } else if emptyMemory, otherDevicesSynced, !notesByPath.values.contains(where: { note in
+            } else if holdsLists, otherDevicesSynced, !notesByPath.values.contains(where: { note in
                 listForPath[note.relativePath] == list && !note.tasks.isEmpty
                     && note.tasks.allSatisfy { assignedNow.contains($0.id ?? "") }
             }) {
@@ -527,6 +567,10 @@ public final class SyncEngine {
             }
         }
 
+        if !listsNotMadeYet.isEmpty, !emptyMemory {
+            report.warnings.append("\(listsNotMadeYet.count) Reminders list\(listsNotMadeYet.count == 1 ? " has" : "s have") not arrived on this device yet. If nothing comes within an hour, PARAGON makes \(listsNotMadeYet.count == 1 ? "it" : "them").")
+        }
+
         /// Audit 23: the renamed note keeps the list under its old name, and says so.
         func keepOldListName(_ item: RenamedNote) {
             notesByPath[item.path]?.frontmatter.set("reminders-list", item.oldList)
@@ -534,7 +578,7 @@ public final class SyncEngine {
             record(item.path) { $0.frontmatter.set("reminders-list", item.oldList); return true }
             report.warnings.append("\(item.path) was renamed; its tasks stay in the Reminders list \"\(item.oldList)\".")
         }
-        for item in renamed where item.renameListID == nil && notesByPath[item.path] != nil { keepOldListName(item) }
+        for item in renamed where item.pinsOldName && notesByPath[item.path] != nil { keepOldListName(item) }
 
         // 2d. The brake: count what this run would cancel or delete, with the same tests as
         // step 3 uses, and stop before anything is written when that is more than a handful.
@@ -590,8 +634,26 @@ public final class SyncEngine {
 
         // Ids are written before Reminders is changed, so a failure later cannot leave
         // reminders carrying ids no note knows about.
-        try persistNotes()
+        // A note that was renamed or removed since it was read is left out of this run whole; its
+        // links and reminders stay, and the next sync finds it at its new place.
+        var vanishedPaths = Set<String>()
+        for path in dirtyPaths.sorted() {
+            do { try persist(path) } catch {
+                guard !CloudFiles.exists(vault.url(for: path)) || CloudFiles.presence(of: vault.url(for: path)) == .away else { throw error }
+                vanishedPaths.insert(path)
+                notesByPath[path] = nil
+                listForPath[path] = nil
+                pathForList = pathForList.filter { $0.value != path }
+                mutations[path] = nil
+                report.notesSynced -= 1
+                report.warnings.append("\(path) was renamed or removed while syncing and was left alone.")
+            }
+        }
+        dirtyPaths = []
+        listsToCreate.removeAll { pathForList[$0] == nil }
         indexTasks()
+        // Which list a renamed note is still in, until that list has the new name.
+        state.renamedNoteLists = Dictionary(renamed.filter { !$0.pinsOldName }.map { ($0.path, $0.oldList) }, uniquingKeysWith: { a, _ in a })
         // A task that got its id in this run is from this device: it never waits for a reminder,
         // also not when this run fails before making one.
         state.waitingForReminder.formUnion(assignedNow)
@@ -688,6 +750,14 @@ public final class SyncEngine {
                 record(path, mutate)
             }
 
+            /// Audit 20: a link made for the first time has no "last time" to compare with. A
+            /// reminder changed after the note was last written is the newer of the two. Anything
+            /// else cannot be told (the note may have been written for another line).
+            func isNewer(_ reminder: ReminderRecord, than path: String) -> Bool {
+                guard let changed = reminder.lastModified, let written = writtenAt[path] ?? nil else { return false }
+                return changed > written
+            }
+
             /// Open reminders left behind by notes that are gone for good, per note.
             var leftByGoneNotes: [String: Int] = [:]
             let deletedNotesComing = deletedNotesStillComing()
@@ -697,6 +767,10 @@ public final class SyncEngine {
             for (taskID, link) in state.links.sorted(by: { $0.key < $1.key }) {
                 let location = taskLocations[taskID]
                 let reminder = remindersByID[link.reminderID] ?? remindersByMarker[taskID]
+                if location == nil, vanishedPaths.contains(link.notePath) {
+                    if let reminder { handledReminderIDs.insert(reminder.identifier) }
+                    continue
+                }
 
                 switch (location, reminder) {
                 case let (location?, reminder?):
@@ -706,7 +780,7 @@ public final class SyncEngine {
                     do {
                         state.links[taskID] = try await reconcile(task: location.task, at: location.path, listName: listName,
                                                                   parentPrefix: parentPrefix(location.path, location.task),
-                                                                  reminder: reminder, link: link, firstLink: false,
+                                                                  reminder: reminder, link: link,
                                                                   report: &report, updateNote: updateNote)
                     } catch {
                         try couldNotWrite(location.task.title, error)
@@ -714,7 +788,9 @@ public final class SyncEngine {
                 case let (location?, nil):
                     guard fetchedLists.contains(link.listName) else {
                         // The list it lived in was not looked at (it is gone, or not readable now):
-                        // that is not evidence the reminder was deleted. Leave the task and the link.
+                        // that is not evidence the reminder was deleted. Leave the task and the link,
+                        // and a wait that had begun starts afresh when the list is back.
+                        state.reminderGoneSince[taskID] = nil
                         report.warnings.append("\(location.path): \"\(location.task.title)\" was last seen in the Reminders list \"\(link.listName)\", which is not available; left unchanged.")
                         continue
                     }
@@ -812,19 +888,13 @@ public final class SyncEngine {
                     handledReminderIDs.insert(reminder.identifier)
                     // Its own list has not arrived here yet: nothing is moved meanwhile.
                     if listsNotMade.contains(listName) { listName = reminder.listName }
-                    // Audit 20: a link made for the first time has no "last time" to compare with,
-                    // whichever sync of this device it is: what was ticked, renamed or given
-                    // another date in Apple Reminders is taken over. Only for a line this run
-                    // gave its mark, a reminder untouched since the note was written is the
-                    // older of the two.
-                    let firstLink = firstSync || !assignedNow.contains(taskID)
-                        || (reminder.lastModified ?? .distantPast) > ((writtenAt[location.path] ?? nil) ?? .distantFuture)
                     let provisional = TaskLink(taskID: taskID, reminderID: reminder.identifier, notePath: location.path, listName: listName,
                                                lastTaskFingerprint: "", lastReminderFingerprint: "", lastSyncedAt: now())
                     do {
                         state.links[taskID] = try await reconcile(task: location.task, at: location.path, listName: listName,
                                                                   parentPrefix: parentPrefix(location.path, location.task),
-                                                                  reminder: reminder, link: provisional, firstLink: firstLink,
+                                                                  reminder: reminder, link: provisional,
+                                                                  remindersIsNewer: isNewer(reminder, than: location.path),
                                                                   report: &report, updateNote: updateNote)
                     } catch {
                         try couldNotWrite(location.task.title, error)
@@ -909,7 +979,7 @@ public final class SyncEngine {
                     do {
                         state.links[twinID] = try await reconcile(task: twin, at: path, listName: reminder.listName,
                                                                   parentPrefix: nil, reminder: found, link: provisional,
-                                                                  firstLink: true, report: &report, updateNote: updateNote)
+                                                                  remindersIsNewer: isNewer(reminder, than: path), report: &report, updateNote: updateNote)
                     } catch {
                         try couldNotWrite(reminder.title, error)
                     }
@@ -951,10 +1021,12 @@ public final class SyncEngine {
                 guard let listID = item.renameListID, notesByPath[item.path] != nil else { continue }
                 do { try await store.renameList(id: listID, from: item.oldList, to: item.newList) } catch {
                     if error is CancellationError { throw error }
-                    keepOldListName(item)
+                    // Not for good: the tasks stay in the old list and the next sync tries again.
+                    report.warnings.append("The Reminders list \"\(item.oldList)\" could not be renamed to \"\(item.newList)\" (\(error.localizedDescription)). Its tasks stay where they are; the next sync tries it again.")
                     continue
                 }
                 for id in state.links.keys where state.links[id]?.listName == item.oldList { state.links[id]?.listName = item.newList }
+                state.renamedNoteLists[item.path] = nil
                 state.listIDs[item.oldList] = nil
                 state.listIDs[item.newList] = listID
                 listForPath[item.path] = item.newList
@@ -975,6 +1047,10 @@ public final class SyncEngine {
         persistNotesOrForget()
         if report.writesFailed > 10 { report.warnings.append("\(report.writesFailed) changes in all could not be written this time.") }
         state.lastRun = now()
+        state.listRenameSeen = renamesSeen
+        state.listsHeldSince = listsNotMadeYet.isEmpty ? nil : (state.listsHeldSince ?? now())
+        // What he removed himself and Reminders refused to give up is still his own removal.
+        report.removalsNotDone = removedHere.filter { state.links[$0] != nil && !allTaskIDs.contains($0) }
         indexTasks()
         state.waitingForReminder = state.waitingForReminder.filter { taskID in
             state.links[taskID] == nil && taskLocations[taskID].map { !$0.task.isDone } ?? false
@@ -1066,8 +1142,27 @@ public final class SyncEngine {
     // MARK: Reconciliation
 
     private func reconcile(task: TaskItem, at path: String, listName: String, parentPrefix: String?,
-                           reminder: ReminderRecord, link: TaskLink, firstLink: Bool,
+                           reminder: ReminderRecord, link: TaskLink, remindersIsNewer: Bool = false,
                            report: inout SyncReport, updateNote: (String, @escaping (inout Note) -> Bool) -> Void) async throws -> TaskLink {
+        var task = task
+        let firstLink = link.lastTaskFingerprint.isEmpty
+        if firstLink, !remindersIsNewer, reminder.isCompleted, !task.isDone {
+            // A tick on either side is kept, whichever words win below.
+            let open = task
+            task.markDone(at: reminder.completedAt ?? now())
+            task = TaskParser.normalized(task)
+            let ticked = task
+            let next = open.nextOccurrence(completedOn: DateOnly(reminder.completedAt ?? now()))
+            updateNote(path) { note in
+                guard note.replace(task: ticked) else { return false }
+                if let next {
+                    let line = note.tasks.first { $0.id != nil && $0.id == ticked.id }?.lineIndex ?? ticked.lineIndex
+                    note.insert(task: next, afterLine: line)
+                }
+                return true
+            }
+            report.tasksUpdated += 1
+        }
         let taskFP = Self.fingerprint(task, parentPrefix: parentPrefix)
         let reminderFP = Self.fingerprint(reminder)
         let taskChanged = taskFP != link.lastTaskFingerprint
@@ -1084,13 +1179,12 @@ public final class SyncEngine {
         }
 
         let noteWins: Bool
-        if firstLink && taskFP != reminderFP {
-            // This device's first sync, linked through the mark: there is no "last time" to
-            // compare with. Take over what Reminders has (a tick, a new title) and call nothing
+        if firstLink && remindersIsNewer && taskFP != reminderFP {
+            // Linked for the first time, through the mark, and Reminders was changed last: take over what Reminders has (a tick, a new title) and call nothing
             // a conflict. Only a task already finished in the note stays finished.
             noteWins = task.isDone && !reminder.isCompleted
         } else if taskChanged && reminderChanged && taskFP != reminderFP {
-            noteWins = config.conflictPolicy == .noteWins
+            noteWins = config.conflictPolicy == .noteWins || (firstLink && task.isDone && !reminder.isCompleted)
             report.conflicts.append("\(path): \"\(task.title)\" changed in both places; kept the \(noteWins ? "note" : "reminder") version.")
         } else if taskFP == reminderFP {
             noteWins = true // same content on both sides, only refresh the marker / list

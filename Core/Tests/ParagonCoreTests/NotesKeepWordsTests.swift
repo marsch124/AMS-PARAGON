@@ -205,4 +205,78 @@ final class NotesKeepWordsTests: XCTestCase {
         later.at = noon.addingTimeInterval(600)
         guard case .tick = later.outcome(in: after, notesStillArriving: false) else { return XCTFail("the next time can be ticked") }
     }
+
+    // MARK: Second review of 416
+
+    func testALineWithATagIsNoHeading() throws {
+        let note = project("- [ ] Fence\n  #idea think\n  # not a heading here\n  - [ ] Posts\n# Later\n  - [ ] Other\n")
+        XCTAssertEqual(note.taskBlock(for: note.tasks[0]),
+                       ["- [ ] Fence", "  #idea think", "  # not a heading here", "  - [ ] Posts"])
+        XCTAssertEqual(note.subtasks(of: note.tasks[0]).map(\.title), ["Posts"])
+        XCTAssertNil(try task("Other", in: note).parentLineIndex, "a real heading still ends it")
+    }
+
+    func testHisOwnLinesWithATimeStayHisText() {
+        let start = daily("""
+        ## Plan
+        - 09:00-10:00 Dig
+        Bring the spade
+            - 09:30-09:45 Tea
+        13:00 - 14:00 Plant
+
+        - [ ] Call
+            - 10:00-11:00 Anna
+        - 16:00-17:00 Talked to Ben
+        ### Journal
+        - 14:00-15:00 Lunch
+        TB: 18:00-19:00 Rake
+        """)
+        XCTAssertEqual(start.planBlocks.map(\.title), ["Dig", "Plant", "Rake"])
+        let his = ["Bring the spade", "    - 09:30-09:45 Tea", "- [ ] Call", "    - 10:00-11:00 Anna",
+                   "- 16:00-17:00 Talked to Ben", "### Journal", "- 14:00-15:00 Lunch"]
+        // Every kind of plan write: what is read back is what was asked for, and his lines are
+        // there once, whatever moves or goes.
+        let dig = block(9, 10, "Dig"), plant = block(13, 14, "Plant"), rake = block(18, 19, "Rake")
+        for wanted in [[dig, plant, rake], [dig, plant], [plant, rake], [dig], [], [dig, block(20, 21, "Plant"), rake],
+                       [block(22, 23, "Dig"), plant, rake], [dig, plant, rake, block(7, 8, "New")]] {
+            var note = start
+            for _ in 0..<2 {
+                note = note.settingPlanBlocks(wanted)
+                XCTAssertEqual(note.planBlocks.map(\.title), wanted.sorted { $0.start < $1.start }.map(\.title))
+                let text = note.lines.filter { !$0.isEmpty && $0 != "## Plan" && !$0.hasPrefix("TB:") }
+                XCTAssertEqual(text.sorted(), his.sorted())
+            }
+            // And when the plan is emptied after that, no line of his turns into a block.
+            XCTAssertEqual(note.settingPlanBlocks([]).planBlocks, [])
+        }
+    }
+
+    func testATickOnABrokenNoteGivesUpAfterADayAndAnArrivingOneWaits() {
+        let press = tick("Rake")
+        let late = noon.addingTimeInterval(5 * 86_400)
+        XCTAssertEqual(press.outcome(in: nil, notesStillArriving: false, noteUnreadable: true, now: late), .wait,
+                       "the day counts from the first failed read, not from the press")
+        let marked = press.markingUnreadable(true, now: late).markingUnreadable(true, now: late.addingTimeInterval(90_000))
+        XCTAssertEqual(marked.unreadableSince, late)
+        XCTAssertEqual(marked.outcome(in: nil, notesStillArriving: true, noteUnreadable: true, now: late.addingTimeInterval(80_000)), .wait)
+        XCTAssertEqual(marked.outcome(in: nil, notesStillArriving: true, noteUnreadable: true, now: late.addingTimeInterval(90_000)), .gone)
+        XCTAssertEqual(marked.outcome(in: nil, notesStillArriving: true, now: late.addingTimeInterval(90_000)), .wait)
+        XCTAssertNil(marked.markingUnreadable(false).unreadableSince)
+    }
+
+    func testUndoOfANewNoteSeesWordsThatAreNotSaved() {
+        let editors = OpenEditors()
+        var unsaved = true
+        editors.open(UUID(), flush: {}, unsavedPlace: { unsaved ? "Projects/Pond.md" : nil })
+        XCTAssertTrue(editors.holdsUnsaved("Projects/Pond.md"))
+        XCTAssertFalse(editors.holdsUnsaved("Projects/Other.md"))
+        unsaved = false
+        XCTAssertFalse(editors.holdsUnsaved("Projects/Pond.md"))
+        var shelf = UnsavedWordsShelf()
+        shelf.keep(UnsavedWords(place: "Projects/Pond.md", text: "a", startedFrom: "", root: "/notes"))
+        XCTAssertTrue(shelf.holds("Projects/Pond.md", in: "/notes"))
+        XCTAssertFalse(shelf.holds("Projects/Pond.md", in: "/other"))
+        XCTAssertEqual(UndoWording.noteUnmade(title: "Pond", backIn: "Inbox"),
+                       "\u{201C}Pond\u{201D} is back in \u{201C}Inbox\u{201D}, and its own note is removed.")
+    }
 }

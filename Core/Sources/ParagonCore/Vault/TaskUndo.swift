@@ -434,8 +434,8 @@ public enum UndoWording {
 
     /// Undo after a line was turned into a note of its own (audit finding 6): the line is back
     /// and the note is gone again.
-    public static func noteUnmade(title: String) -> String {
-        "\(quoted(title)) is a line again."
+    public static func noteUnmade(title: String, backIn place: String) -> String {
+        "\(quoted(title)) is back in \(quoted(place)), and its own note is removed."
     }
 
     /// The note was written in since, so taking it away would lose words, and putting the line
@@ -445,8 +445,8 @@ public enum UndoWording {
     }
 
     /// The line is back, but the note could not be taken away.
-    public static func madeNoteStays(title: String) -> String {
-        "\(quoted(title)) is a line again, but its note could not be removed and is still there."
+    public static func madeNoteStays(title: String, backIn place: String) -> String {
+        "\(quoted(title)) is back in \(quoted(place)), but its own note could not be removed and is still there."
     }
 
     /// The note is being updated from iCloud, so a write now could be over a stale copy.

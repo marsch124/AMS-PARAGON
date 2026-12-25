@@ -178,6 +178,17 @@ final class AppModel: ObservableObject {
         didSet {
             guard vault !== oldValue else { return }
             typingCopies = [:]
+            vaultOpenedAt = Date()
+            if let root = vault?.rootURL.path {
+                if cloudReportedRoot != root { cloudReportedRoot = nil }
+                // Only a folder inside the app's own storage changes its address with an update.
+                // Any other that cannot be seen may just not be open: its words wait for it.
+                let isOldAppFolder: (String) -> Bool = {
+                    $0.contains("/Containers/Data/Application/") && !FileManager.default.fileExists(atPath: $0)
+                }
+                unsavedNotes.moveIn(to: root, isGone: isOldAppFolder)
+                unsavedTemplates.moveIn(to: root, isGone: isOldAppFolder)
+            }
             smallFilesComing = []
             smallFilesFetch.started = nil
         }
@@ -656,6 +667,17 @@ final class AppModel: ObservableObject {
     /// Typing whose editor closed while its save was refused: notes by path, templates by name.
     private var unsavedNotes = UnsavedWordsShelf()
     private var unsavedTemplates = UnsavedWordsShelf()
+    private var unsavedOnDisk = UnsavedWordsFile.Contents()
+    /// When the folder was opened, and the folder iCloud has reported on since: together they
+    /// say whether a file that is not there may only not be listed yet.
+    private var vaultOpenedAt = Date()
+    private var cloudReportedRoot: String?
+    private var filesMayStillBeListed: Bool {
+        guard let vault else { return false }
+        return FirstListing.mayStillCome(inCloud: FileManager.default.isUbiquitousItem(at: vault.rootURL),
+                                         reported: cloudReportedRoot == vaultPath,
+                                         openFor: Date().timeIntervalSince(vaultOpenedAt))
+    }
     private var externalChangeTask: Task<Void, Never>?
     private var vaultSignature: String?
     private var terminationObserver: NSObjectProtocol?
@@ -690,7 +712,11 @@ final class AppModel: ObservableObject {
         HelpDesk.shared.screenName = section?.title
         loadCaughtToday()
         // Before the vault is opened: opening it is what starts the watch.
-        cloudWatcher.onChange = { [weak self] in self?.cloudFilesChanged() }
+        cloudWatcher.onChange = { [weak self] in
+            self?.cloudReportedRoot = self?.vaultPath
+            self?.cloudFilesChanged()
+        }
+        loadUnsavedWords()
         devicesWatcher.onChange = { [weak self] gone in self?.devicesMayHaveChanged(folderGone: gone) }
         #if os(macOS)
         // Round 8 (build 315): the key that opens quick capture from any app, when he chose one.
@@ -1498,6 +1524,7 @@ final class AppModel: ObservableObject {
         syncStoppedToAsk = false
         reminderQuestions = .init()
         noteMoves = NoteMoves()
+        forgetRemovedHere(ifOtherFolderThan: opened.rootURL)
         vault = opened
         // A different vault is a different picture: nothing written for the old one may decide
         // that this one needs no new file (build 271).
@@ -1617,50 +1644,144 @@ final class AppModel: ObservableObject {
         saveUnsavedWords()
     }
 
-    /// The editor of this note is closing with unsaved text. Nothing is written yet (SwiftUI is
-    /// swapping views); `saveUnsavedWords` does it right after.
-    func keepUnsaved(_ text: String, forNoteAt path: String, startedFrom: String, root: String) {
-        unsavedNotes.keep(UnsavedWords(place: path, text: text, startedFrom: startedFrom, root: root))
+    /// The editor of this note is closing with unsaved text. Nothing is written into the note yet
+    /// (SwiftUI is swapping views); `saveUnsavedWords` does it right after.
+    func keepUnsaved(_ words: UnsavedWords, forNoteBy editor: UUID) {
+        unsavedNotes.release(editor)
+        unsavedNotes.keep(words)
+        storeUnsavedWords()
+    }
+
+    /// An open editor's save was refused. It tries again itself; this is for the file.
+    func holdUnsaved(_ words: UnsavedWords, forNoteBy editor: UUID) {
+        unsavedNotes.hold(words, by: editor)
+        storeUnsavedWords()
+    }
+
+    func holdUnsaved(_ words: UnsavedWords, forTemplateBy editor: UUID) {
+        unsavedTemplates.hold(words, by: editor)
+        storeUnsavedWords()
+    }
+
+    /// The editor holds nothing unsaved any more.
+    func releaseUnsaved(by editor: UUID) {
+        unsavedNotes.release(editor)
+        unsavedTemplates.release(editor)
+        storeUnsavedWords()
+    }
+
+    /// Whether words typed in this note are still not in its file, in an open editor or kept
+    /// from a closed one. Asked right after `flushPendingEdits`: these were refused.
+    func hasUnsavedWords(forNoteAt path: String) -> Bool {
+        openEditors.holdsUnsaved(path) || unsavedNotes.holds(path, in: vaultPath ?? "")
     }
 
     /// What was typed in this note and could not be saved, handed back to its editor.
-    func takeUnsaved(forNoteAt path: String) -> UnsavedWords? {
+    func takeUnsaved(forNoteAt path: String, by editor: UUID) -> UnsavedWords? {
         guard let root = vaultPath else { return nil }
-        return unsavedNotes.take(path, in: root)
+        return unsavedNotes.take(path, in: root, by: editor)
     }
 
-    func takeUnsaved(forTemplate name: String) -> UnsavedWords? {
+    func takeUnsaved(forTemplate name: String, by editor: UUID) -> UnsavedWords? {
         guard let root = vaultPath else { return nil }
-        return unsavedTemplates.take(name, in: root)
+        return unsavedTemplates.take(name, in: root, by: editor)
+    }
+
+    /// For the question before a template is removed.
+    func hasUnsavedWords(inTemplate name: String) -> Bool {
+        vaultPath.map { unsavedTemplates.has(name, in: $0) } ?? false
     }
 
     /// Saves what closed editors left. What is refused is kept, and said once: `closing` is the
     /// note that was closed just now. A later try that is refused again says nothing new.
     func saveUnsavedWords(closing: String? = nil) {
-        guard let root = vaultPath, !(unsavedNotes.isEmpty && unsavedTemplates.isEmpty) else { return }
+        guard let vault, let root = vaultPath, !(unsavedNotes.isEmpty && unsavedTemplates.isEmpty) else { return }
+        var refusedNow: String?
         for words in unsavedNotes.takeAll(in: root) {
-            let said = errorMessage
-            guard saveText(words.text, forNoteAt: words.place, startedFrom: words.startedFrom) == .failed else { continue }
-            unsavedNotes.keep(words)
-            if words.place == closing {
-                sayKept(note(at: words.place)?.displayTitle ?? words.place)
-            } else {
-                errorMessage = said
+            // A note that is only on its way from iCloud is waited for, not given a copy.
+            if words.place != closing, note(at: words.place) == nil,
+               notesWaitingForCloud.contains(words.place) || Vault.contentsNotHere(vault.url(for: words.place))
+                || filesMayStillBeListed || vault.configIsStandIn {
+                unsavedNotes.keep(words)
+                continue
             }
+            let said = errorMessage
+            if save(unsaved: words, in: vault) { continue }
+            unsavedNotes.keep(words)
+            errorMessage = said
+            if words.place == closing { refusedNow = words.place }
         }
         for words in unsavedTemplates.takeAll(in: root) {
-            let said = errorMessage
-            // Refused again: `saveTemplate` keeps nothing itself.
-            guard saveTemplate(named: words.place, text: words.text, startedFrom: words.startedFrom,
-                               announce: false) == .failed else { continue }
-            unsavedTemplates.keep(words)
-            errorMessage = said
+            guard !filesMayStillBeListed,
+                  !saveTemplate(named: words.place, text: words.text, startedFrom: words.startedFrom,
+                                announce: false).isFailed else {
+                unsavedTemplates.keep(words)
+                continue
+            }
+        }
+        let onDevice = storeUnsavedWords()
+        if let refusedNow { sayKept(note(at: refusedNow)?.displayTitle ?? refusedNow, onDevice: onDevice) }
+    }
+
+    /// True when the words are somewhere in the notes folder now: in the note, or in a copy.
+    private func save(unsaved words: UnsavedWords, in vault: Vault) -> Bool {
+        guard note(at: words.place) == nil else {
+            return saveText(words.text, forNoteAt: words.place, startedFrom: words.startedFrom) != .failed
+        }
+        do {
+            guard let copy = try vault.rescueOutsideFolders(words) else {
+                return saveText(words.text, forNoteAt: words.place, startedFrom: words.startedFrom) != .failed
+            }
+            log("typed words of a note outside every notes folder kept: \(copy.relativePath)")
+            reload()
+            errorMessage = "\u{201C}\(words.place)\u{201D} is in none of your notes folders any more. What you typed in it is saved in Resources as \u{201C}\(copy.displayTitle)\u{201D}."
+            return true
+        } catch {
+            log("typed words not rescued: \(error.localizedDescription)")
+            return false
         }
     }
 
-    private func sayKept(_ name: String) {
-        log("closed with unsaved words, kept: \(name). \(errorMessage ?? "")")
-        errorMessage = "What you typed in \u{201C}\(name)\u{201D} could not be saved yet. PARAGON tries again by itself and keeps your words until then. Do not quit PARAGON before that; open \u{201C}\(name)\u{201D} again to see them."
+    private func sayKept(_ name: String, onDevice: Bool) {
+        let words = "What you typed in \u{201C}\(name)\u{201D} could not be saved yet. "
+        errorMessage = words + (onDevice
+            ? "PARAGON keeps your words on this device and tries again by itself, also after it was closed. Open \u{201C}\(name)\u{201D} again to see them."
+            : "PARAGON tries again by itself while it is open. Do not quit it before that; open \u{201C}\(name)\u{201D} again to see them.")
+    }
+
+    /// The small file of unsaved words: this device's own, outside iCloud and the notes folder.
+    /// None in the screen tests, which must not leave or find anything.
+    private var unsavedWordsFile: UnsavedWordsFile? {
+        #if DEBUG
+        if TestVault.isWanted { return nil }
+        #endif
+        return deviceBackupPlace.map {
+            UnsavedWordsFile(url: $0.appendingPathComponent("AMS PARA", isDirectory: true)
+                .appendingPathComponent("unsaved-words.json"))
+        }
+    }
+
+    private func loadUnsavedWords() {
+        guard let file = unsavedWordsFile else { return }
+        unsavedOnDisk = file.read()
+        unsavedNotes = UnsavedWordsShelf(unsavedOnDisk.notes)
+        unsavedTemplates = UnsavedWordsShelf(unsavedOnDisk.templates)
+    }
+
+    /// Writes the file when something changed; false when the words are not in it.
+    @discardableResult
+    private func storeUnsavedWords() -> Bool {
+        let now = UnsavedWordsFile.Contents(notes: unsavedNotes.all, templates: unsavedTemplates.all)
+        guard now != unsavedOnDisk else { return true }
+        guard let file = unsavedWordsFile else { return false }
+        do {
+            try file.write(now)
+            unsavedOnDisk = now
+            return true
+        } catch {
+            log("unsaved words not written on this device: \(error.localizedDescription)")
+            return false
+        }
     }
 
     // MARK: Changes made outside the app
@@ -1915,6 +2036,8 @@ final class AppModel: ObservableObject {
         guard vault != nil, !isSyncing else { return }
         // Build 317: tasks ticked on a widget while PARAGON is open (the Mac's desktop).
         applyWidgetTicks()
+        // Words a closed editor could not save: tried again here, every ten seconds.
+        saveUnsavedWords()
         fetchCloudFiles()
         // Notes still coming from iCloud need another look even though nothing on disk has
         // changed: materialising a file does not change its date, so the signature below would
@@ -2852,9 +2975,28 @@ final class AppModel: ObservableObject {
     /// sync (`RemovedHere`). The next sync is handed them and deletes their reminders at
     /// once; everything that goes any other way still waits two minutes (build 331). Kept
     /// in the device's settings, so closing the app before the sync does not lose them.
-    private(set) var removedHere: Set<String> =
-        Set(UserDefaults.standard.stringArray(forKey: AppModel.removedHereKey) ?? [])
+    /// Each is remembered for a week at most (`RemovedHere.lasts`), and only for the folder it
+    /// was removed in.
+    var removedHere: Set<String> { Set(RemovedHere.current(removedHereDates).keys) }
+    private var removedHereDates: [String: Date] = {
+        // Until build 417 only the ids were kept: those count from now.
+        let old = Set(UserDefaults.standard.stringArray(forKey: AppModel.removedHereKey) ?? [])
+        let dates = UserDefaults.standard.dictionary(forKey: AppModel.removedHereDatesKey) as? [String: Date] ?? [:]
+        return RemovedHere.dated(old, from: dates)
+    }()
     static let removedHereKey = "sync.removedHere"
+    static let removedHereDatesKey = "sync.removedHere.dates"
+    static let removedHereFolderKey = "sync.removedHere.folder"
+
+    /// A task removed in one folder says nothing about the same mark in another.
+    private func forgetRemovedHere(ifOtherFolderThan root: URL) {
+        let path = root.standardizedFileURL.path
+        if let last = UserDefaults.standard.string(forKey: Self.removedHereFolderKey), last != path {
+            setRemovedHere([])
+            removalSyncDue = nil
+        }
+        UserDefaults.standard.set(path, forKey: Self.removedHereFolderKey)
+    }
 
     /// Called after every save made here, with the note as it was and as it is now. Cheap
     /// when no task line went: the other notes are only looked through when one did.
@@ -2917,9 +3059,10 @@ final class AppModel: ObservableObject {
     }
 
     private func setRemovedHere(_ ids: Set<String>) {
-        guard ids != removedHere else { return }
-        removedHere = ids
+        guard ids != Set(removedHereDates.keys) else { return }
+        removedHereDates = RemovedHere.dated(ids, from: removedHereDates)
         UserDefaults.standard.set(ids.sorted(), forKey: Self.removedHereKey)
+        UserDefaults.standard.set(removedHereDates, forKey: Self.removedHereDatesKey)
     }
 
     /// Puts a saved note in whichever list holds it.
@@ -3905,11 +4048,16 @@ final class AppModel: ObservableObject {
     }
 
     func renameTemplate(named name: String, to newName: String) {
-        // Typed words go into the file before it gets its new name.
+        // Typed words go into the file before it gets its new name. When that is refused they
+        // go with it to the new name, or the closing editor would make the old file again.
         flushPendingEdits()
         guard let vault else { return }
+        openEditors.letGo(name)
         do {
             try vault.renameTemplate(named: name, to: newName)
+            unsavedTemplates.rename(name, to: Vault.sanitizeFileName(newName.trimmingCharacters(in: .whitespacesAndNewlines)),
+                                    in: vault.rootURL.path)
+            storeUnsavedWords()
             refreshSnippets()
             if templateSelection == name {
                 templateSelection = Vault.sanitizeFileName(newName.trimmingCharacters(in: .whitespaces))
@@ -3921,10 +4069,14 @@ final class AppModel: ObservableObject {
 
     func deleteTemplate(named name: String) {
         // Saved first, so the closing editor has nothing left that would make the file anew.
+        // What could not be saved goes with it: the question said so (`hasUnsavedWords`).
         flushPendingEdits()
         guard let vault else { return }
+        openEditors.letGo(name)
         do {
             try vault.deleteTemplate(named: name)
+            unsavedTemplates.drop(name, in: vault.rootURL.path)
+            storeUnsavedWords()
             refreshSnippets()
             if templateSelection == name { templateSelection = templates.first?.name }
         } catch {
@@ -3937,10 +4089,12 @@ final class AppModel: ObservableObject {
         guard let vault else { return .unreadable }
         let root: URL = vault.rootURL
         let config: VaultConfig = vault.config
-        return await AppModel.offMain { () -> TemplateRead in
+        let read = await AppModel.offMain { () -> TemplateRead in
             guard let own = try? Vault(rootURL: root, config: config) else { return .unreadable }
             return own.readTemplate(named: name)
         }
+        // Not there, but iCloud has not said yet what is: never shown as empty.
+        return read == .none && filesMayStillBeListed ? .coming : read
     }
 
     /// What became of a template's save.
@@ -3948,14 +4102,21 @@ final class AppModel: ObservableObject {
         case saved
         /// The file holds these words now; the editor shows them.
         case replaced(String)
-        /// Nothing was written; the editor keeps its text.
-        case failed
+        /// The template was gone; the typed words are in a template of this name now.
+        case movedTo(String)
+        /// Nothing was written, for this reason; the editor keeps its text.
+        case failed(String)
+
+        var isFailed: Bool {
+            if case .failed = self { return true }
+            return false
+        }
     }
 
-    /// `announce` is off while typing is being saved in the background, so the message is
-    /// kept for the times you asked for it.
+    /// `announce` is off while typing is being saved in the background: neither "Saved" nor a
+    /// refusal interrupts him then. The editor shows a refusal as a quiet line.
     func saveTemplate(named name: String, text: String, startedFrom: String, announce: Bool = true) -> TemplateSaved {
-        guard let vault else { return .failed }
+        guard let vault else { return .failed("No folder of notes is open.") }
         do {
             let done = try vault.saveTemplate(named: name, text: text, startedFrom: startedFrom)
             refreshSnippets()
@@ -3969,19 +4130,33 @@ final class AppModel: ObservableObject {
             case .copied(let copy, let now):
                 errorMessage = "The \(name) template was changed outside the app while you were editing it. Your version is saved as \u{201C}\(copy)\u{201D} next to it; the template now shows the other version."
                 return .replaced(now)
+            case .movedTo(let copy):
+                errorMessage = "The \(name) template is no longer in your notes folder (it may have been removed or renamed on another device). What you typed is saved as \u{201C}\(copy)\u{201D}."
+                return .movedTo(copy)
             }
         } catch {
-            errorMessage = "The \(name) template is not saved. \(error.localizedDescription) Your words are kept."
-            return .failed
+            log("template \(name) not saved: \(error.localizedDescription)")
+            if announce { errorMessage = "The \(name) template is not saved. \(error.localizedDescription) Your words are kept." }
+            return .failed(error.localizedDescription)
         }
     }
 
     /// The editor of this template is closing: saved now, or kept for a later try.
-    func saveClosingTemplate(named name: String, text: String, startedFrom: String, root: String) {
-        if root == vaultPath,
-           saveTemplate(named: name, text: text, startedFrom: startedFrom, announce: false) != .failed { return }
-        unsavedTemplates.keep(UnsavedWords(place: name, text: text, startedFrom: startedFrom, root: root))
-        if root == vaultPath { sayKept(name) }
+    func saveClosingTemplate(_ words: UnsavedWords, by editor: UUID) {
+        if words.root == vaultPath,
+           !saveTemplate(named: words.place, text: words.text, startedFrom: words.startedFrom, announce: false).isFailed {
+            releaseUnsaved(by: editor)
+            return
+        }
+        let onDevice = keepUnsaved(words, forTemplateBy: editor)
+        if words.root == vaultPath { sayKept(words.place, onDevice: onDevice) }
+    }
+
+    @discardableResult
+    func keepUnsaved(_ words: UnsavedWords, forTemplateBy editor: UUID) -> Bool {
+        unsavedTemplates.release(editor)
+        unsavedTemplates.keep(words)
+        return storeUnsavedWords()
     }
 
     func refreshSnippets() {
@@ -7198,8 +7373,11 @@ final class AppModel: ObservableObject {
                 report = finished
                 syncStoppedToAsk = false
                 // Handled, whatever became of each: the reminder is gone, or the task was
-                // in a note after all. What he removed while the sync ran stays for the next.
-                setRemovedHere(removedHere.subtracting(toldRemoved))
+                // in a note after all. What he removed while the sync ran stays for the next,
+                // and so does a removal Reminders refused: it is still his own.
+                guard self.vault === vault else { return }
+                if removedHere.isSubset(of: toldRemoved) { removalSyncDue = nil } // no quiet sync of its own for those
+                setRemovedHere(removedHere.subtracting(toldRemoved.subtracting(finished.removalsNotDone)))
                 // Build 334: a delete made while this sync ran gets its own quiet sync.
                 planQuietSyncAfterRemoval(syncRunning: false)
             case .needsConfirmation(let summary):

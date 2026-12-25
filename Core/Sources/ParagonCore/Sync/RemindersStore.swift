@@ -150,6 +150,8 @@ public final class InMemoryRemindersStore: RemindersStore {
     /// Audit 22: writes that fail every time, by the reminder's title.
     public var refusedTitles: Set<String> = []
     public var failRenames = false
+    /// Reminders that cannot be removed, by title.
+    public var undeletableTitles: Set<String> = []
     /// Simulates Apple Reminders failing to answer: every fetch throws while this is set.
     public var failFetches = false
 
@@ -250,6 +252,7 @@ public final class InMemoryRemindersStore: RemindersStore {
     }
 
     public func delete(identifier: String) async throws {
+        if let title = records[identifier]?.title, undeletableTitles.contains(title) { throw RemindersStoreError.underlying("simulated refusal") }
         records[identifier] = nil
     }
 

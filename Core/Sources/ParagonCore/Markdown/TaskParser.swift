@@ -698,7 +698,7 @@ public enum TaskParser {
                 continue
             }
             if inFence { continue }
-            if trimmed.hasPrefix("#") {
+            if trimmed.hasPrefix("#"), Note.isHeading(String(line)) {
                 stack.removeAll()
                 continue
             }
