@@ -18,7 +18,9 @@ public enum WeeklyTimeGoal {
         guard var raw = note.frontmatter.string(key)?.trimmingCharacters(in: .whitespaces).lowercased(),
               !raw.isEmpty else { return nil }
         if raw.hasSuffix("h") { raw = String(raw.dropLast()).trimmingCharacters(in: .whitespaces) }
-        guard let hours = Double(raw.replacingOccurrences(of: ",", with: ".")), hours > 0, hours.isFinite else { return nil }
+        // Audit finding 56: a week has 168 hours; a longer number (twenty digits typed by hand)
+        // is no goal, and would crash the conversion to whole minutes.
+        guard let hours = Double(raw.replacingOccurrences(of: ",", with: ".")), hours > 0, hours <= 168 else { return nil }
         let minutes = Int((hours * 60).rounded())
         return minutes > 0 ? minutes : nil
     }

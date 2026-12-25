@@ -108,7 +108,7 @@ public struct ProjectEnding: Equatable, Sendable {
     /// 60, as in the drawing, because a project of a few weeks is counted in days. Nil when a
     /// date is missing, when it ended on the day it was made, or when the dates are the wrong
     /// way round (a hand-typed line).
-    public func durationText(calendar: Calendar = .current) -> String? {
+    public func durationText(calendar: Calendar = DateOnly.calendar) -> String? {
         guard let ended, let created else { return nil }
         let days = ended.days(since: created, calendar: calendar)
         guard days >= 1 else { return nil }
@@ -133,12 +133,12 @@ public struct ProjectEnding: Equatable, Sendable {
     /// "2026-10-20", the one date style (`DayWords`). The other arguments are kept for the
     /// callers; the wording no longer follows the region or the year.
     public static func dayText(_ day: DateOnly, today: DateOnly,
-                               calendar: Calendar = .current, locale: Locale = .current) -> String {
+                               calendar: Calendar = DateOnly.calendar, locale: Locale = .current) -> String {
         DayWords.plain(day)
     }
 
     /// The whole line, or nil when no end day was written.
-    public func line(today: DateOnly, calendar: Calendar = .current, locale: Locale = .current) -> String? {
+    public func line(today: DateOnly, calendar: Calendar = DateOnly.calendar, locale: Locale = .current) -> String? {
         guard let ended else { return nil }
         var parts = ["\(status.label) on \(Self.dayText(ended, today: today, calendar: calendar, locale: locale))"]
         if let duration = durationText(calendar: calendar) { parts.append(duration) }

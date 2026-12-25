@@ -20,10 +20,10 @@ struct DeletedView: View {
                 CalmEmptyView(text: "Nothing found", tint: SidebarSection.deleted.tint,
                               icon: AnyView(MarkImage("magnifyingglass")))
             } else if listed.isEmpty {
-                EmptyStateView(title: "Nothing deleted",
+                EmptyStateView(title: "Nothing removed",
                                markName: "trash",
-                               message: "Notes you delete wait here for \(AppModel.deletedKeptForDays) days, so a mistake is never final. Tasks are not kept here — only whole notes.",
-                               hint: "A note you delete is kept here for \(AppModel.deletedKeptForDays) days")
+                               message: "Notes you remove wait here for \(AppModel.deletedKeptForDays) days, so a mistake is never final. Tasks are not kept here — only whole notes.",
+                               hint: "A note you remove is kept here for \(AppModel.deletedKeptForDays) days")
             } else {
                 List {
                     Group {
@@ -41,7 +41,7 @@ struct DeletedView: View {
                 }
             }
         }
-        .navigationTitle("Deleted")
+        .navigationTitle("Removed")
         .toolbar {
             if !listed.isEmpty {
                 ToolbarItem {
@@ -74,7 +74,7 @@ struct DeletedView: View {
     private var emptyMessage: String {
         let others = model.deletedNotes.count - emptying.count
         guard others > 0 else { return "This cannot be undone." }
-        return "This cannot be undone. The \(others) not listed here \(others == 1 ? "stays" : "stay") in Deleted."
+        return "This cannot be undone. The \(others) not listed here \(others == 1 ? "stays" : "stay") in Removed."
     }
 }
 
@@ -85,11 +85,11 @@ struct DeletedRow: View {
     let remove: () -> Void
 
     private var when: String {
-        guard deleted.deletedAt != .distantPast else { return "Deleted" }
+        guard deleted.deletedAt != .distantPast else { return "Removed" }
         let formatter = RelativeDateTimeFormatter()
         formatter.unitsStyle = .full
         formatter.locale = Locale(identifier: "en")   // the app is English on every device
-        return "Deleted \(formatter.localizedString(for: deleted.deletedAt, relativeTo: Date()))"
+        return "Removed \(formatter.localizedString(for: deleted.deletedAt, relativeTo: Date()))"
     }
 
     var body: some View {

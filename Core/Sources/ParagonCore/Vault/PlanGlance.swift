@@ -41,7 +41,7 @@ public struct PlanGlance: Equatable, Sendable {
     /// headline's own start when it is still to come. Nil when the headline is the last one.
     public let then: PlanBlock?
 
-    public init(snapshot: WidgetSnapshot, at date: Date, calendar: Calendar = .current) {
+    public init(snapshot: WidgetSnapshot, at date: Date, calendar: Calendar = DateOnly.calendar) {
         let minute = NowAndNext.minute(of: date, calendar: calendar)
         let reading = PlanGlance.read(snapshot, minute: minute,
                                       day: DateOnly(date, calendar: calendar))
@@ -161,7 +161,7 @@ public struct PlanGlance: Equatable, Sendable {
     /// keeps the line and "at 14:00" right if that reload is late; only "in 25 min" can then
     /// be up to a quarter of an hour old.
     public static func entryDates(from date: Date, snapshot: WidgetSnapshot? = nil,
-                                  calendar: Calendar = .current) -> [Date] {
+                                  calendar: Calendar = DateOnly.calendar) -> [Date] {
         let dayStart = calendar.startOfDay(for: date)
         guard let midnight = calendar.date(byAdding: .day, value: 1, to: dayStart),
               midnight > date else { return [date] }

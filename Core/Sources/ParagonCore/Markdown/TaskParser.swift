@@ -135,7 +135,7 @@ public struct TaskItem: Equatable, Sendable {
     }
 
     /// The due moment as a Date, when a date is set.
-    public func dueMoment(calendar: Calendar = .current) -> Date? {
+    public func dueMoment(calendar: Calendar = DateOnly.calendar) -> Date? {
         dueDate?.date(at: dueTime, calendar: calendar)
     }
 
@@ -166,7 +166,7 @@ public struct TaskItem: Equatable, Sendable {
     /// day, whatever date the task had. A **deadline** keeps its distance to the do-day (do on
     /// Tuesday, in by Friday stays so); a task with a deadline and no do-day gets the next
     /// deadline and still no do-day.
-    public func nextOccurrence(completedOn day: DateOnly, calendar: Calendar = .current) -> TaskItem? {
+    public func nextOccurrence(completedOn day: DateOnly, calendar: Calendar = DateOnly.calendar) -> TaskItem? {
         guard let rule = repeatRule else { return nil }
         func following(_ start: DateOnly) -> DateOnly {
             // Audit finding 41: a month too short for the wanted day does not change the wish.
@@ -213,7 +213,7 @@ public struct TaskItem: Equatable, Sendable {
     }
 
     /// True when `line` is the line for next time exactly as ticking this task wrote it.
-    func madeNextTime(_ line: String, calendar: Calendar = .current) -> Bool {
+    func madeNextTime(_ line: String, calendar: Calendar = DateOnly.calendar) -> Bool {
         guard status == .done, let doneDate, var there = TaskParser.parse(line: line), !there.isDone,
               var next = nextOccurrence(completedOn: DateOnly(doneDate, calendar: calendar), calendar: calendar) else { return false }
         there.id = nil
@@ -492,7 +492,7 @@ public struct RepeatRule: Equatable, Sendable, CustomStringConvertible {
         }
     }
 
-    public func next(after date: DateOnly, calendar: Calendar = .current) -> DateOnly {
+    public func next(after date: DateOnly, calendar: Calendar = DateOnly.calendar) -> DateOnly {
         if !weekdays.isEmpty {
             // The next chosen weekday strictly after the date.
             var day = date
@@ -532,12 +532,12 @@ public struct RepeatRule: Equatable, Sendable, CustomStringConvertible {
 /// A task's deadline in words (build 316): how far away it is from a day.
 public enum TaskDeadline {
     /// Days from `today` to the deadline: 0 on the day, negative when it has passed.
-    public static func daysLeft(until deadline: DateOnly, from today: DateOnly, calendar: Calendar = .current) -> Int {
+    public static func daysLeft(until deadline: DateOnly, from today: DateOnly, calendar: Calendar = DateOnly.calendar) -> Int {
         today.days(until: deadline, calendar: calendar)
     }
 
     /// "3 days left", "1 day left", "Due today", "1 day late", "4 days late".
-    public static func words(until deadline: DateOnly, from today: DateOnly, calendar: Calendar = .current) -> String {
+    public static func words(until deadline: DateOnly, from today: DateOnly, calendar: Calendar = DateOnly.calendar) -> String {
         let left = daysLeft(until: deadline, from: today, calendar: calendar)
         if left == 0 { return "Due today" }
         let n = abs(left)
@@ -580,7 +580,7 @@ public extension TaskItem {
 
 public extension DateOnly {
     /// Whole days from this date to `other`; negative when `other` is earlier.
-    func days(until other: DateOnly, calendar: Calendar = .current) -> Int {
+    func days(until other: DateOnly, calendar: Calendar = DateOnly.calendar) -> Int {
         guard let a = date(calendar: calendar), let b = other.date(calendar: calendar) else { return 0 }
         return calendar.dateComponents([.day], from: a, to: b).day ?? 0
     }

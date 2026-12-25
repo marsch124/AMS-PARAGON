@@ -426,7 +426,7 @@ public struct CaptureReading: Equatable, Sendable {
     /// where it can be tested.
     public enum Nearness: Equatable, Sendable { case yesterday, today, tomorrow, other }
 
-    public func nearness(to today: DateOnly, calendar: Calendar = .current) -> Nearness? {
+    public func nearness(to today: DateOnly, calendar: Calendar = DateOnly.calendar) -> Nearness? {
         guard let dueDate else { return nil }
         if dueDate == today { return .today }
         if dueDate == today.adding(days: 1, calendar: calendar) { return .tomorrow }

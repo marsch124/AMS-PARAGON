@@ -25,7 +25,7 @@ public enum TaskBox {
     /// The text with the task on `offset`'s line ticked (or opened again), or nil when that
     /// line is not a task. The same as `tick(_:at:date:calendar:)` without the names.
     public static func toggled(_ text: String, at offset: Int, date: Date = Date(),
-                               calendar: Calendar = .current) -> String? {
+                               calendar: Calendar = DateOnly.calendar) -> String? {
         tick(text, at: offset, date: date, calendar: calendar)?.text
     }
 
@@ -41,7 +41,7 @@ public enum TaskBox {
     /// open small step (`Note.tickParentsWhenStepsDone`), so a box in the text behaves like a
     /// task row. Opening a step again never opens its parent. Nil when that line is not a task.
     public static func tick(_ text: String, at offset: Int, date: Date = Date(),
-                            calendar: Calendar = .current) -> Tick? {
+                            calendar: Calendar = DateOnly.calendar) -> Tick? {
         let ns = text as NSString
         guard ns.length > 0, offset >= 0, offset <= ns.length else { return nil }
         let line = ns.lineRange(for: NSRange(location: min(offset, ns.length - 1), length: 0))

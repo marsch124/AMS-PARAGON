@@ -451,7 +451,7 @@ public enum UndoWording {
 
     /// The note is being updated from iCloud, so a write now could be over a stale copy.
     public static func noteBeingUpdated(title: String) -> String {
-        "\(quoted(title)) could not be put back, because its note is being updated from iCloud. The line stays deleted."
+        "\(quoted(title)) could not be put back, because its note is being updated from iCloud. The line stays removed."
     }
 
     /// The note was there but could not be written.

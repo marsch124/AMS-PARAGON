@@ -56,6 +56,8 @@ enum SidebarSection: Hashable, Identifiable {
         if case .timeBlocks = self { return "Time Blocks" }
         // Build 393 (his pick 12): the screen is called "Actions" everywhere; its key stays.
         if case .allActions = self { return "All actions" }
+        // Audit finding 51: the screen reads "Removed"; its key and identifiers stay.
+        if case .deleted = self { return "Deleted" }
         return title
     }
 
@@ -70,7 +72,7 @@ enum SidebarSection: Hashable, Identifiable {
         case .done: return "Done"
         case .allActions: return "Actions"
         case .recent: return "Recent"
-        case .deleted: return "Deleted"
+        case .deleted: return "Removed"
         case .templates: return "Templates"
         case .snippets: return "Snippets"
         case .tags: return "Tags"
@@ -103,7 +105,7 @@ enum SidebarSection: Hashable, Identifiable {
         case .tags: return "number"
         case .search: return "magnifyingglass"
         case .voiceNotes: return "voice"
-        case .putAway: return "questionmark.folder"
+        case .putAway: return "arrow.turn.left.up"
         // The north star you steer by. `ChainSymbol.aspiration` is the one place it is
         // spelled; this reads it back, so the row and every chip cannot drift (build 168).
         case .aspirations: return ChainSymbol.aspiration
@@ -3411,9 +3413,9 @@ final class AppModel: ObservableObject {
     func trash(_ note: Note) {
         flushPendingEdits()
         guard let vault, note.kind != .inbox else { return }
-        if putOffWhileSyncing(note, "deleted", then: { [weak self] in self?.trash($0) }) { return }
+        if putOffWhileSyncing(note, "removed", then: { [weak self] in self?.trash($0) }) { return }
         let note = newestCopy(of: note)
-        if stopsWhileUpdating(note, "was not deleted") { return }
+        if stopsWhileUpdating(note, "was not removed") { return }
         do {
             try vault.trash(note)
             logPutAway(.deleted, title: note.displayTitle, notePath: note.relativePath, noteTitle: note.displayTitle,
@@ -3421,17 +3423,17 @@ final class AppModel: ObservableObject {
             log("deleted \(note.relativePath)")
             if selectedNotePath == note.relativePath { selectedNotePath = nil }
             reload()
-            flash("\u{201C}\(note.displayTitle)\u{201D} deleted.", showing: .section(.deleted))
+            flash("\u{201C}\(note.displayTitle)\u{201D} removed.", showing: .section(.deleted))
             // Build 307 (hardening-12): its reminders used to stay for ever, with a warning
             // line on every sync. `note` is the note as it was before it moved.
             settleReminders(ofDeleted: note)
         } catch VaultError.modifiedOnDisk {
-            readAgainAndSay(note, "was not deleted")
+            readAgainAndSay(note, "was not removed")
         } catch VaultError.noteNotFound {
             // Build 414: renamed or removed a moment ago. The list is read again, so the row
             // that is no longer true goes.
             reload()
-            errorMessage = "\u{201C}\(note.displayTitle)\u{201D} is no longer where it was (renamed or removed a moment ago), so nothing was deleted."
+            errorMessage = "\u{201C}\(note.displayTitle)\u{201D} is no longer where it was (renamed or removed a moment ago), so nothing was removed."
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -3546,8 +3548,8 @@ final class AppModel: ObservableObject {
         let names = left.prefix(3).map { "\u{201C}\($0.title)\u{201D}" }.joined(separator: ", ")
         let more = left.count > 3 ? " and \(left.count - 3) more" : ""
         errorMessage = list.count == 1
-            ? "\(names) could not be removed. It is still in Deleted."
-            : "\(left.count) of \(list.count) notes could not be removed and are still in Deleted: \(names)\(more)."
+            ? "\(names) could not be removed. It is still in Removed."
+            : "\(left.count) of \(list.count) notes could not be removed and are still in Removed: \(names)\(more)."
     }
 
     /// Notes that can be archived: the working PARA kinds and goals.
@@ -3841,7 +3843,7 @@ final class AppModel: ObservableObject {
             rememberFiledPlace(path)
             if move.leftInSource {
                 errorMessage = "\u{201C}\(ref.task.title)\u{201D} was added to \(move.target.displayTitle), but "
-                    + "\(source.displayTitle) changed at the same moment and still has it. Delete the one you do not want."
+                    + "\(source.displayTitle) changed at the same moment and still has it. Remove the one you do not want."
             } else {
                 flash("Moved to \(move.target.displayTitle)", showing: .note(move.target.relativePath))
             }
@@ -4001,7 +4003,7 @@ final class AppModel: ObservableObject {
               let removal = current.removingTaskBlock(for: live) else { return }
         if saveSettling(removal.note) {
             log("deleted task \"\(ref.task.title)\" from \(ref.notePath)")
-            flash("Deleted \u{201C}\(ref.task.title)\u{201D}", offering: .deletion(removal.record))
+            flash("Removed \u{201C}\(ref.task.title)\u{201D}", offering: .deletion(removal.record))
         }
     }
 

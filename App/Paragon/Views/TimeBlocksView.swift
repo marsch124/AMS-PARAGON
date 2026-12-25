@@ -31,9 +31,9 @@ struct TimeBlocksView: View {
         }
         .onChange(of: model.timeBlockDraft) { _, _ in consumeDraft() }
         .questionCard(isPresented: Binding(get: { blockToDelete != nil }, set: { if !$0 { blockToDelete = nil } }),
-                      title: "Delete \u{201C}\(blockToDelete?.title ?? "")\u{201D} from Apple Calendar?",
+                      title: "Remove \u{201C}\(blockToDelete?.title ?? "")\u{201D} from Apple Calendar?",
                       message: "The event is removed from the calendar on all your devices.",
-                      mainTitle: "Delete", destructive: true,
+                      mainTitle: "Remove", destructive: true,
                       cardID: "timeblock.deleteCard", mainID: "timeblock.deleteConfirm", secondID: "timeblock.deleteCancel") {
             guard let block = blockToDelete else { return }
             Task { await model.deleteTimeBlock(block) }
@@ -159,9 +159,9 @@ struct TimeBlocksView: View {
             Button("Edit") { edit(block) }
             Button("Open in Calendar") { model.openInCalendar(block) }
             Divider()
-            Button("Delete…", role: .destructive) { blockToDelete = block }
+            Button("Remove…", role: .destructive) { blockToDelete = block }
         }
-        .help("Click to edit. Right-click to open in Calendar or delete.")
+        .help("Click to edit. Right-click to open in Calendar or remove.")
     }
 
     // MARK: Actions

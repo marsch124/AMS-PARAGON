@@ -147,7 +147,7 @@ public enum Templates {
     `{{date}}` becomes today, `{{tomorrow}}` tomorrow, `{{week}}` a week from today. Anything
     else in double braces is asked for when you use the snippet.
 
-    Change these, delete the ones you never use, add your own: it is an ordinary markdown file.
+    Change these, remove the ones you never use, add your own: it is an ordinary markdown file.
 
     ## Delegate
 

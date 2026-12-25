@@ -5,7 +5,7 @@ import ParagonCore
 /// Build 307, the review's safety round: the two questions sync now asks before it does
 /// something that cannot be taken back by a tap.
 
-/// "This note is in Deleted. Remove its reminders too?"
+/// "This note is in Removed. Remove its reminders too?"
 struct ReminderQuestion: Identifiable, Equatable {
     let note: Note
     let count: Int
@@ -13,7 +13,7 @@ struct ReminderQuestion: Identifiable, Equatable {
 
     var title: String { "Remove \(count == 1 ? "its reminder" : "its \(count) reminders") too?" }
     var line: String {
-        "\u{201C}\(note.displayTitle)\u{201D} is in Deleted. It still has \(count) open reminder\(count == 1 ? "" : "s") in Apple Reminders. If you put the note back later, kept reminders are linked again."
+        "\u{201C}\(note.displayTitle)\u{201D} is in Removed. It still has \(count) open reminder\(count == 1 ? "" : "s") in Apple Reminders. If you put the note back later, kept reminders are linked again."
     }
 }
 

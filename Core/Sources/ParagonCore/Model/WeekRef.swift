@@ -5,11 +5,12 @@ public struct WeekRef: Hashable, Comparable, Codable, CustomStringConvertible, S
     public var year: Int
     public var week: Int
 
-    public static let calendar: Calendar = {
+    /// Made anew each time, so a journey to another time zone counts (audit finding 56).
+    public static var calendar: Calendar {
         var c = Calendar(identifier: .iso8601)
         c.timeZone = TimeZone.current
         return c
-    }()
+    }
 
     public init(year: Int, week: Int) {
         self.year = year
@@ -88,7 +89,7 @@ public struct MonthRef: Hashable, Comparable, Sendable {
     public var firstDay: DateOnly { DateOnly(year: year, month: month, day: 1) }
 
     public var dayCount: Int {
-        let cal = Calendar.current
+        let cal = DateOnly.calendar
         guard let date = firstDay.date(calendar: cal), let range = cal.range(of: .day, in: .month, for: date) else { return 30 }
         return range.count
     }

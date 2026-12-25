@@ -530,8 +530,12 @@ struct FilterBox: View {
         #else
         Button(action: action) {
             HStack(spacing: 5) {
-                MarkImage(isOn ? "checkmark.square.fill" : "square", text: .footnote)
-                    .foregroundStyle(isOn ? tint : Color.secondary)
+                // Audit finding 54: the ring is an open task and nothing else, so an unticked
+                // box has no mark; its dashed outline says it is a box.
+                if isOn {
+                    MarkImage("checkmark", text: .footnote)
+                        .foregroundStyle(tint)
+                }
                 Text(title)
                     .font(Txt.label)
                     .foregroundStyle(isOn ? Color.primary : Theme.soft)
@@ -675,7 +679,7 @@ struct SavedSearchChip: View {
         .help(search.query)
         .contextMenu {
             Button("Rename\u{2026}", action: rename)
-            Button("Delete", role: .destructive) { model.deleteSavedSearch(search) }
+            Button("Remove", role: .destructive) { model.deleteSavedSearch(search) }
         }
     }
 }

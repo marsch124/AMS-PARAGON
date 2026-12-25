@@ -100,6 +100,7 @@ extension AppModel {
 
     private func handleStewardMessages() {
         let store = stewardState.store
+        setAsideUnreadableMessages(in: store)
         let waiting = store.messages(.toParagon)
         guard !waiting.isEmpty else { return }
         flushPendingEdits()
@@ -123,9 +124,34 @@ extension AppModel {
         }
     }
 
+    /// Audit finding 56: a message that cannot be read was left in the shared keychain for
+    /// ever. After a month it is moved to a short list of this device's own, not thrown away.
+    private func setAsideUnreadableMessages(in store: BridgeStore) {
+        // Only what was really read and then not understood; a locked keychain reads nothing.
+        var unreadable: [String: Data] = [:]
+        for key in store.keys(.toParagon) {
+            if let data = store.read(.toParagon, key),
+               EventBridge.decode(EventBridge.Message.self, from: data) == nil {
+                unreadable[key] = data
+            }
+        }
+        let seenKey = "stewardUnreadableSeen", asideKey = "stewardUnreadableAside"
+        let before = settingsStore.dictionary(forKey: seenKey) as? [String: Date] ?? [:]
+        guard !unreadable.isEmpty || !before.isEmpty else { return }
+        let sorted = StewardLink.sortUnreadable(Array(unreadable.keys), firstSeen: before, now: Date())
+        if !sorted.setAside.isEmpty {
+            var aside = settingsStore.array(forKey: asideKey) as? [Data] ?? []
+            aside += sorted.setAside.compactMap { unreadable[$0] }
+            settingsStore.set(Array(aside.suffix(StewardLink.setAsideKept)), forKey: asideKey)
+            for key in sorted.setAside { store.delete(.toParagon, key) }
+            log("Steward: \(sorted.setAside.count) message(s) that cannot be read set aside")
+        }
+        settingsStore.set(sorted.firstSeen, forKey: seenKey)
+    }
+
     /// Steward's list as it was written last. Kept so the review step and the question can use it.
     func refreshStewardEvents() {
-        let list = stewardState.store.list(EventBridge.EventList.self, .events)
+        let list = StewardLink.readable(stewardState.store.list(EventBridge.EventList.self, .events))
         // Build 407: a changed wish list counts too (an older Steward writes none).
         if list?.written != stewardEvents?.written || list?.events.count != stewardEvents?.events.count
             || list?.wishes != stewardEvents?.wishes {

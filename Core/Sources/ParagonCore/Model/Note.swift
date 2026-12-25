@@ -401,7 +401,7 @@ public struct Note: Equatable, Identifiable, Sendable {
     /// for word what the tick wrote; the `^t` id a sync adds does not count.
     /// Returns nil when the task is not in the note, else whether that line was removed.
     @discardableResult
-    public mutating func reopen(task: TaskItem, calendar: Calendar = .current) -> Bool? {
+    public mutating func reopen(task: TaskItem, calendar: Calendar = DateOnly.calendar) -> Bool? {
         guard let live = liveTask(for: task), live.isDone else { return nil }
         var open = live
         open.markOpen()
@@ -472,7 +472,7 @@ public struct Note: Equatable, Identifiable, Sendable {
     /// Marks a task done and, when it repeats, adds the next occurrence right below it.
     /// Returns the new occurrence, if any.
     @discardableResult
-    public mutating func complete(task: TaskItem, at date: Date = Date(), calendar: Calendar = .current) -> TaskItem? {
+    public mutating func complete(task: TaskItem, at date: Date = Date(), calendar: Calendar = DateOnly.calendar) -> TaskItem? {
         var done = task
         done.markDone(at: date)
         guard replace(task: done) else { return nil }

@@ -63,7 +63,7 @@ public extension Note {
     /// here is called for that.
     @discardableResult
     mutating func tickParentsWhenStepsDone(afterTicking step: TaskItem, at date: Date = Date(),
-                                           calendar: Calendar = .current) -> [TaskItem] {
+                                           calendar: Calendar = DateOnly.calendar) -> [TaskItem] {
         var ticked: [TaskItem] = []
         var current = step
         for _ in 0..<20 {

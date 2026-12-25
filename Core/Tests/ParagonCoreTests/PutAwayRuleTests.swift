@@ -21,7 +21,7 @@ final class PutAwayRuleTests: XCTestCase {
         let deleted = PutAwayEntry(when: moment(5, 8), kind: .deleted, title: "Scrap", notePath: "Resources/Scrap.md", noteTitle: "Scrap")
         let rows = PutAwayRule.rows([deleted, done, archived, someday], now: now, calendar: calendar) { $0.kind != .deleted }
         XCTAssertEqual(rows.map(\.line), ["Done \u{00B7} today 14:20 \u{00B7} in Car", "Someday \u{00B7} yesterday \u{00B7} in Car",
-                                          "Archived \u{00B7} yesterday", "Deleted \u{00B7} Saturday \u{00B7} kept 30 days"])
+                                          "Archived \u{00B7} yesterday", "Removed \u{00B7} Saturday \u{00B7} kept 30 days"])
         XCTAssertEqual(rows.map(\.canPutBack), [true, true, true, false])
 
         var log: [PutAwayEntry] = []

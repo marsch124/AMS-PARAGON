@@ -2864,7 +2864,7 @@ final class ScreenTests: XCTestCase {
         #endif
         let empty = element("deleted.empty")
         guard empty.waitForExistence(timeout: appears) else {
-            throw XCTSkip("Nothing is in Deleted in the test vault. On screen: \(visibleTexts())")
+            throw XCTSkip("Nothing is in Removed in the test vault. On screen: \(visibleTexts())")
         }
         #if os(macOS)
         empty.pressCentre()
@@ -4041,7 +4041,7 @@ final class ScreenTests: XCTestCase {
         XCTAssertTrue(undo.waitForExistence(timeout: 10),
                       "The line was deleted and the message has no Undo. On screen: \(visibleTexts())")
         XCTAssertTrue(becomes(within: 10) { !line.exists },
-                      "Delete showed an Undo and the line is still in the Inbox. On screen: \(visibleTexts())")
+                      "Remove showed an Undo and the line is still in the Inbox. On screen: \(visibleTexts())")
 
         undo.pressCentre()
 

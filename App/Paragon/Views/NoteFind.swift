@@ -16,10 +16,11 @@ enum NoteFind {
     #if os(macOS)
     enum Step { case show, next, previous }
 
-    static func run(_ step: Step) {
-        guard let window = NSApp.keyWindow ?? NSApp.mainWindow else { return }
+    /// False when no editor is on screen yet.
+    @discardableResult static func run(_ step: Step) -> Bool {
+        guard let window = NSApp.keyWindow ?? NSApp.mainWindow else { return false }
         let textView = (window.firstResponder as? LinkingTextView) ?? first(LinkingTextView.self, in: window.contentView)
-        guard let textView else { return }
+        guard let textView else { return false }
         if window.firstResponder !== textView, step == .show { window.makeFirstResponder(textView) }
         let action: NSTextFinder.Action
         switch step {
@@ -31,6 +32,7 @@ enum NoteFind {
         let sender = NSMenuItem()
         sender.tag = action.rawValue
         textView.performTextFinderAction(sender)
+        return true
     }
 
     private static func first<V: NSView>(_ type: V.Type, in view: NSView?) -> V? {
@@ -42,14 +44,15 @@ enum NoteFind {
         return nil
     }
     #else
-    static func show() {
+    @discardableResult static func show() -> Bool {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         let window = scenes.flatMap(\.windows).first(where: \.isKeyWindow) ?? scenes.flatMap(\.windows).first
-        guard let textView = first(PictureTextView.self, in: window) else { return }
+        guard let textView = first(PictureTextView.self, in: window) else { return false }
         textView.findInteraction?.presentFindNavigator(showingReplace: false)
         // The bar's tick and the keyboard's Search key stay Apple's blue: the bar is drawn
         // by the keyboard and takes no colour from the text view or its window (tried in
         // build 315, both ignored).
+        return true
     }
 
     /// True while the find bar is on screen (build 315 polish: the note's own bar at the foot

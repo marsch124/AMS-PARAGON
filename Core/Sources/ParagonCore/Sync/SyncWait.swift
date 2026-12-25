@@ -60,7 +60,7 @@ public enum SyncStatus {
     /// (audit 22 and 25): `SyncReport.toLookAt`.
     public static func line(syncing: Bool, waiting: Bool, finishedAt: Date?, conflicts: Int,
                             stopped: Bool = false, toLookAt: Int = 0,
-                            now: Date = Date(), calendar: Calendar = .current) -> String {
+                            now: Date = Date(), calendar: Calendar = DateOnly.calendar) -> String {
         if syncing { return "Syncing…" }
         if stopped { return "Sync stopped to ask you" }
         if waiting { return SyncWait.waitingLine }
@@ -115,7 +115,7 @@ public enum SyncRing {
 
     /// The small word under the button.
     public static func word(syncing: Bool, waiting: Bool, finishedAt: Date?, conflicts: Int, stopped: Bool = false,
-                            now: Date = Date(), calendar: Calendar = .current) -> String {
+                            now: Date = Date(), calendar: Calendar = DateOnly.calendar) -> String {
         if syncing { return "Syncing" }
         if stopped { return "Stopped to ask" }
         if waiting { return "iCloud" }
@@ -136,7 +136,7 @@ extension SyncRing {
     /// The Mac menu bar keeps the short `word`: it has no room for a sentence.
     public static func caption(syncing: Bool, waiting: Bool, finishedAt: Date?, conflicts: Int,
                                stopped: Bool = false, toLookAt: Int = 0,
-                               now: Date = Date(), calendar: Calendar = .current) -> String {
+                               now: Date = Date(), calendar: Calendar = DateOnly.calendar) -> String {
         if syncing { return "Syncing" }
         if stopped { return "Sync stopped to ask" }
         if waiting { return "iCloud" }
@@ -148,7 +148,7 @@ extension SyncRing {
 
     /// How long ago, in the fewest words: just now (under a minute), minutes, hours, and from
     /// 24 hours on the date in the app's one date style.
-    public static func ago(_ then: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
+    public static func ago(_ then: Date, now: Date = Date(), calendar: Calendar = DateOnly.calendar) -> String {
         let seconds = max(0, now.timeIntervalSince(then))
         if seconds < 60 { return "just now" }
         if seconds < 60 * 60 { return "\(Int(seconds / 60)) min ago" }

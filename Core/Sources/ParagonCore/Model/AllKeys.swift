@@ -55,7 +55,7 @@ public enum AllKeys {
             l("italic", "Italic", "\u{2318}I"),
             l("strike", "Strikethrough", "\u{21E7}\u{2318}X"),
             l("heading", "Heading", "\u{2325}\u{2318}H"),
-            l("delete", "Delete this note", "\u{2318}\u{232B}"),
+            l("delete", "Remove this note", "\u{2318}\u{232B}"),
         ]),
         Card(title: "Projects view", lines: [
             l("by-goal", "By goal", "\u{2325}\u{2318}1"),

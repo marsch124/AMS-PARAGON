@@ -51,12 +51,25 @@ struct OwnFolderState: Equatable {
 
     enum Page: Equatable {
         case offer(Offer)
-        case working(String)
-        case failed(String, String)
-        case done(String, [String])
+        // Audit finding 56: what a page shows is decided by these values, never by its words.
+        case working(String, moving: Moving? = nil)
+        case failed(String, String, holdsOthers: Bool = false)
+        case done(String, [String], parts: DoneParts? = nil)
         case moved(Moved)
         case oldChanges(OldChanges)
         case goBack(GoBack)
+    }
+
+    /// A move of all the notes: to PARAGON's own folder, or back to the old one.
+    enum Moving: Equatable { case copy, back }
+
+    /// The headed parts of "Your notes are in PARAGON's own folder".
+    struct DoneParts: Equatable {
+        var lead: String
+        var place: [String]
+        var oldFolder: [String]
+        var devices: [String]
+        var rest: [String]
     }
 
     enum Banner: Equatable {
@@ -106,7 +119,7 @@ final class MoveCancel: @unchecked Sendable {
 
 private enum MoveResult: Sendable {
     case moved(MoveOutcome, [String])
-    case failed(String)
+    case failed(String, holdsOthers: Bool = false)
 }
 
 private enum FollowResult: Sendable {
@@ -274,7 +287,7 @@ extension AppModel {
                                              movedOn: stamp.at, movedBy: stamp.deviceName)
             if !look.missing.isEmpty {
                 let n = look.missing.count
-                found.caution = "\(n) file\(n == 1 ? "" : "s") from the list made when the notes were copied \(n == 1 ? "is" : "are") not here. \(n == 1 ? "It" : "They") may have been deleted or renamed since."
+                found.caution = "\(n) file\(n == 1 ? "" : "s") from the list made when the notes were copied \(n == 1 ? "is" : "are") not here. \(n == 1 ? "It" : "They") may have been removed or renamed since."
             }
             ownFolder.found = found
             ownFolder.foundNote = nil
@@ -355,10 +368,10 @@ extension AppModel {
             switch step {
             case "offer": self.showMoveOffer(fromSettings: false)
             case "move":
-                self.showOwnFolderPage(.working("Copying your notes"), fromSettings: false)
+                self.showOwnFolderPage(.working("Copying your notes", moving: .copy), fromSettings: false)
                 self.startMove(toOwn: true)
             case "back":
-                self.showOwnFolderPage(.working("Going back to the old folder"), fromSettings: false)
+                self.showOwnFolderPage(.working("Going back to the old folder", moving: .back), fromSettings: false)
                 self.startMove(toOwn: false)
             default: break
             }
@@ -577,7 +590,8 @@ extension AppModel {
         runningMoveCancel = cancel
         holdForMove(true)
         ownFolder.progress = nil
-        ownFolder.page = .working(toOwn ? "Copying your notes" : "Going back to the old folder")
+        ownFolder.page = .working(toOwn ? "Copying your notes" : "Going back to the old folder",
+                                   moving: toOwn ? .copy : .back)
         let root: URL = vault.rootURL
         let config: VaultConfig = vault.config
         let id = deviceID
@@ -643,6 +657,8 @@ extension AppModel {
                                               toOwnFolder: toOwn, placeName: placeName, build: build)
                     let outcome = try VaultMove.run(request, hooks: hooks)
                     return .moved(outcome, notes)
+                } catch MoveError.destinationHoldsOtherThings(let count) {
+                    return .failed(MoveError.destinationHoldsOtherThings(count).localizedDescription, holdsOthers: true)
                 } catch {
                     return .failed(error.localizedDescription)
                 }
@@ -652,9 +668,10 @@ extension AppModel {
             self.holdForMove(false)
             self.ownFolder.progress = nil
             switch result {
-            case .failed(let why):
+            case .failed(let why, let holdsOthers):
                 self.log("move not done: \(why)")
-                self.ownFolder.page = .failed(toOwn ? "Your notes were not copied" : "PARAGON did not go back", why)
+                self.ownFolder.page = .failed(toOwn ? "Your notes were not copied" : "PARAGON did not go back", why,
+                                              holdsOthers: holdsOthers)
             case .moved(let outcome, let notes):
                 self.log("move \(outcome.stamp.generation) done: \(outcome.manifest.fileCount) files, \(outcome.copied) copied")
                 if toOwn { self.rememberVaultAsPrevious() }
@@ -671,19 +688,25 @@ extension AppModel {
                 }
                 let files = outcome.manifest.fileCount
                 var lines = ["Everything was copied and checked: \(outcome.manifest.noteCount == 1 ? "1 note" : "\(outcome.manifest.noteCount) notes"), \(files) files in all (\(MoveError.megabytes(outcome.manifest.byteCount)))."]
+                var parts: OwnFolderState.DoneParts?
                 if toOwn {
-                    lines.append("They are now in \(VaultMove.ownFolderWords). PARAGON opens that folder by itself on every device.")
-                    lines.append("Nothing was deleted. Your old folder \u{201C}\(root.lastPathComponent)\u{201D} is as it was; PARAGON only added one text file that says where the notes went. You decide later when to delete it.")
-                    lines.append("On your other devices PARAGON shows \u{201C}Your notes are in a new place\u{201D}. Open\u{2026} there switches to the new place when iCloud has brought everything.")
+                    parts = OwnFolderState.DoneParts(
+                        lead: lines[0],
+                        place: ["They are now in \(VaultMove.ownFolderWords). PARAGON opens that folder by itself on every device."],
+                        oldFolder: ["Nothing was removed. Your old folder \u{201C}\(root.lastPathComponent)\u{201D} is as it was; PARAGON only added one text file that says where the notes went. You decide later when to remove it."],
+                        devices: ["On your other devices PARAGON shows \u{201C}Your notes are in a new place\u{201D}. Open\u{2026} there switches to the new place when iCloud has brought everything."],
+                        rest: notes + ["Reminders sync goes on as before."])
+                    lines += (parts?.place ?? []) + (parts?.oldFolder ?? []) + (parts?.devices ?? [])
                 } else {
                     lines.append("They are in the folder \u{201C}\(placeName)\u{201D} again.")
                     if outcome.setAside > 0 {
-                        lines.append("\(outcome.setAside == 1 ? "1 older file in that folder was" : "\(outcome.setAside) older files in that folder were") set aside, not deleted. PARAGON keeps \(outcome.setAside == 1 ? "it" : "them") in a hidden part of that folder, under \u{201C}Set aside by a move\u{201D}.")
+                        lines.append("\(outcome.setAside == 1 ? "1 older file in that folder was" : "\(outcome.setAside) older files in that folder were") set aside, not removed. PARAGON keeps \(outcome.setAside == 1 ? "it" : "them") in a hidden part of that folder, under \u{201C}Set aside by a move\u{201D}.")
                     }
                 }
                 lines.append(contentsOf: notes)
                 lines.append("Reminders sync goes on as before.")
-                self.ownFolder.page = .done(toOwn ? "Your notes are in PARAGON\u{2019}s own folder" : "PARAGON is back in the old folder", lines)
+                self.ownFolder.page = .done(toOwn ? "Your notes are in PARAGON\u{2019}s own folder" : "PARAGON is back in the old folder", lines,
+                                            parts: parts)
             }
         }
     }

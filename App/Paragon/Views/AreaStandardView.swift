@@ -133,9 +133,10 @@ struct AreaStandardBox: View {
                     editing = false
                     notice = nil
                 }
+                .keyboardShortcut(.cancelAction)
                 .accessibilityIdentifier("area.standard.cancel")
                 Button("Save", action: save)
-                    .fontWeight(.semibold)
+                    .buttonStyle(.filled(tint))
                     .accessibilityIdentifier("area.standard.save")
             }
             .fixedSize()

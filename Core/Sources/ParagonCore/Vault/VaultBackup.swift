@@ -59,7 +59,7 @@ public struct VaultBackup: Identifiable, Equatable, Sendable {
     /// before-sync copies; of today and yesterday the 5 newest of each other kind; the newest copy of each of the last 14 days; the newest copy of each week of the last two
     /// months; and anything named in `protecting`. Everything else goes.
     public static func toRemove(from backups: [VaultBackup], now: Date,
-                                calendar: Calendar = .current,
+                                calendar: Calendar = DateOnly.calendar,
                                 protecting: Set<String> = []) -> [VaultBackup] {
         let newestFirst = backups.sorted { $0.date > $1.date }
         var keep = protecting

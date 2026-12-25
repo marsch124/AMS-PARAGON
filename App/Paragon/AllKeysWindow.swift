@@ -54,7 +54,7 @@ struct AllKeysWindow: View {
                        #if os(macOS)
                        openWindow(id: "help", value: HelpView.Page.howItWorks)
                        #else
-                       DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { openGuide() }
+                       openGuide()
                        #endif
                    },
                    done: done)
@@ -64,13 +64,17 @@ struct AllKeysWindow: View {
 /// On the main window: the All keys sheet (⇧⌘?), and on iPhone and iPad the guide it can open.
 struct AllKeysHost: ViewModifier {
     @ObservedObject private var desk = KeysDesk.shared
+    @State private var guideWanted = false
     func body(content: Content) -> some View {
         content
             #if os(macOS)
             .onAppear { KeysDesk.installKeyCatcher() }
             #endif
-            .sheet(isPresented: $desk.showKeys) {
-                AllKeysWindow(done: { desk.showKeys = false }, openGuide: { desk.showGuide = true })
+            // Audit finding 56: the guide opens when this sheet has gone, not after a guessed wait.
+            .sheet(isPresented: $desk.showKeys, onDismiss: {
+                if guideWanted { guideWanted = false; desk.showGuide = true }
+            }) {
+                AllKeysWindow(done: { desk.showKeys = false }, openGuide: { guideWanted = true })
             }
             #if !os(macOS)
             .sheet(isPresented: $desk.showGuide) {
@@ -88,12 +92,15 @@ struct AllKeysHost: ViewModifier {
 struct AllKeysRow: View {
     @State private var showKeys = false
     @State private var showGuide = false
+    @State private var guideWanted = false
 
     var body: some View {
         Button("All keys") { showKeys = true }
             .accessibilityIdentifier("settings.allKeys")
-            .sheet(isPresented: $showKeys) {
-                AllKeysWindow(done: { showKeys = false }, openGuide: { showGuide = true })
+            .sheet(isPresented: $showKeys, onDismiss: {
+                if guideWanted { guideWanted = false; showGuide = true }
+            }) {
+                AllKeysWindow(done: { showKeys = false }, openGuide: { guideWanted = true })
             }
             #if !os(macOS)
             .sheet(isPresented: $showGuide) {

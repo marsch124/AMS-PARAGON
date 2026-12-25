@@ -41,7 +41,7 @@ public struct EventDaySpan: Equatable, Sendable {
     /// The minutes in a day, as the grid counts them.
     public static let minutesInDay = 24 * 60
 
-    public init(start: Date, end: Date, on day: DateOnly, calendar: Calendar = .current) {
+    public init(start: Date, end: Date, on day: DateOnly, calendar: Calendar = DateOnly.calendar) {
         let first = day.date(calendar: calendar) ?? calendar.startOfDay(for: start)
         // `byAdding: .day`, not 24 hours: the day of a clock change is 23 or 25 hours long.
         let next = calendar.date(byAdding: .day, value: 1, to: first) ?? first.addingTimeInterval(86_400)

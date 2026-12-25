@@ -151,14 +151,14 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
     /// The snapshot if it is of the day `date` falls on, else nil. `date` is the timeline
     /// entry's moment, not the clock: WidgetKit draws an entry ahead of time.
     public static func current(_ snapshot: WidgetSnapshot?, at date: Date,
-                               calendar: Calendar = .current) -> WidgetSnapshot? {
+                               calendar: Calendar = DateOnly.calendar) -> WidgetSnapshot? {
         guard let snapshot, !snapshot.isStale(on: DateOnly(date, calendar: calendar)) else { return nil }
         return snapshot
     }
 
     /// The moments of a widget that only changes with the day: now, and the next midnight, so
     /// the old list goes away by itself even when the system reloads late.
-    public static func dayEntryDates(from date: Date, calendar: Calendar = .current) -> [Date] {
+    public static func dayEntryDates(from date: Date, calendar: Calendar = DateOnly.calendar) -> [Date] {
         guard let midnight = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: date)),
               midnight > date else { return [date] }
         return [date, midnight]

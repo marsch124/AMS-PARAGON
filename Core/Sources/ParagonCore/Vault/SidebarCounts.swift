@@ -75,7 +75,7 @@ public extension NoteIndex {
     /// One pass over the notes; each note's tasks are read once (`Note.tasks` keeps them).
     /// Every number is the count of the list its screen draws — `SidebarCountsTests` pins each
     /// against that list, so a rule changed there cannot leave the sidebar behind unnoticed.
-    func sidebarCounts(today: DateOnly = .today(), config: VaultConfig, calendar: Calendar = .current) -> SidebarCounts {
+    func sidebarCounts(today: DateOnly = .today(), config: VaultConfig, calendar: Calendar = DateOnly.calendar) -> SidebarCounts {
         var counts = SidebarCounts(day: today)
         var tags = Set<String>()
         for note in notes {

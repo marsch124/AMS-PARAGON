@@ -595,7 +595,7 @@ struct ProjectRow: View {
         typealias Fact = ProjectFacts.Fact
         let running = line.status == .active
         switch line.need {
-        case .next: return [Fact("square", "Next: " + (line.nextTitle ?? ""))]
+        case .next: return [Fact("circle", "Next: " + (line.nextTitle ?? ""))]
         case .allFinished(let count):
             return [Fact("checkmark.square.fill", ProjectLine.finishedText(count: count))]
                 + (running ? [Fact("circle.dashed", "No next action")] : [])

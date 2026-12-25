@@ -7,6 +7,8 @@ import UIKit
 struct SettingsView: View {
     @EnvironmentObject private var model: AppModel
     @State private var showingImporter = false
+    /// Audit finding 52: Close notes folder asks first.
+    @State private var askingToClose = false
     /// About › **Details** is open (round 9, build 316). Closed to begin with.
     @State private var aboutDetailsOpen = false
     @State private var askedAboutFolder = false
@@ -98,9 +100,10 @@ struct SettingsView: View {
                 Text("Work is a part of its own, kept apart on purpose: its notes stay out of Today, the Map, search and Reminders. Off, only its row is hidden; no note is touched.")
                     .font(Txt.label)
                     .foregroundStyle(.soft)
-                // On a line of its own (round 3): the red word sat right beside Choose folder.
+                // On a line of its own (round 3). Not red (audit finding 52): nothing is lost.
                 if model.vault != nil {
-                    Button("Close notes folder", role: .destructive) { model.closeVault() }
+                    Button("Close notes folder\u{2026}") { askingToClose = true }
+                        .accessibilityIdentifier("settings.vault.close")
                 }
             }
             .id("settings.block.folder")
@@ -614,6 +617,12 @@ struct SettingsView: View {
                       cardID: "settings.restoreCard", mainID: "settings.restoreConfirm", secondID: "settings.restoreCancel") {
             if let backup = backupToRestore { model.restore(backup) }
         }
+        .questionCard(isPresented: $askingToClose, title: "Close the notes folder?",
+                      message: "Your notes stay where they are. PARAGON shows none of them until you open the folder again.",
+                      mainTitle: "Close folder", tint: Theme.fallbackTint,
+                      cardID: "settings.closeCard", mainID: "settings.closeConfirm", secondID: "settings.closeCancel") {
+            model.closeVault()
+        }
         .onAppear {
             model.refreshBackups()
             jumpToSync(proxy)
@@ -675,7 +684,7 @@ struct OutsideRestoreView: View {
                 details.append("This copy was made before build 315, so it does not say which notes folder it is of. Check its folders before you restore it.")
             }
             details += ["Restoring puts those notes, pictures and sketches back into the notes folder \(vault), over the versions you have now.",
-                        "What you have now is saved as a backup first, so you can go back. Notes you made since that copy are left alone. Nothing is deleted."]
+                        "What you have now is saved as a backup first, so you can go back. Notes you made since that copy are left alone. Nothing is removed."]
             return ("Restore the outside copy from \(DayWords.plainWithTime(copy.backup.date))?", details, true, false)
         case .restoring(let copy):
             if let stage = model.restoreStage, stage != .copying {

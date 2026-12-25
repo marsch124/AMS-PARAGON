@@ -274,7 +274,7 @@ public enum WorkLog {
     /// minute is no line at all. One that runs past midnight is split there, so each daily note
     /// holds only its own day.
     public static func spans(from runs: [FocusSession.Run], title: String, place: String? = nil,
-                             calendar: Calendar = .current) -> [DatedSpan] {
+                             calendar: Calendar = DateOnly.calendar) -> [DatedSpan] {
         // The words are read the way the line will be read back, so a title that itself ends
         // in a link is one span when written and the same span when found again.
         let (title, place) = place == nil ? splitPlace(title) : (title, place)

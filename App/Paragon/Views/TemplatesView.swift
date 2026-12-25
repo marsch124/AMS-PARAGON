@@ -441,6 +441,7 @@ struct SnippetSheet: View {
                     insert(answers)
                     dismiss()
                 }
+                .buttonStyle(.filled(ParaKind.project.tint))
                 .keyboardShortcut(.defaultAction)
             }
         }
@@ -500,6 +501,7 @@ struct NewTemplateSheet: View {
                     create()
                     dismiss()
                 }
+                .buttonStyle(.filled(kind.tint))
                 .keyboardShortcut(.defaultAction)
                 .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
             }

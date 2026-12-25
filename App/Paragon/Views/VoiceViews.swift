@@ -66,7 +66,7 @@ struct VoiceNotesView: View {
         .navigationTitle("Voice notes")
         .questionCard(isPresented: Binding(get: { throwing != nil }, set: { if !$0 { throwing = nil } }),
                       title: "Throw away this thought?",
-                      message: "The note goes to Deleted, where it stays for 30 days. Its tasks and its line leave the Inbox.",
+                      message: "The note goes to Removed, where it stays for 30 days. Its tasks and its line leave the Inbox.",
                       mainTitle: "Throw away", destructive: true,
                       cardID: "voice.throw.card", mainID: "voice.throw.confirm", secondID: "voice.throw.cancel") {
             if let throwing { model.throwAwayVoice(throwing) }

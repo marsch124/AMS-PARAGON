@@ -397,7 +397,7 @@ struct ProjectBoardOverview<Menu: View>: View {
                     .foregroundStyle(.primary)
             }
             HStack(spacing: 4) {
-                MarkImage(next.isTask ? "square" : "circle.dashed", size: 10)
+                MarkImage(next.isTask ? "circle" : "circle.dashed", size: 10)
                 Text(next.text).lineLimit(1)
             }
             .font(Txt.listSecond)

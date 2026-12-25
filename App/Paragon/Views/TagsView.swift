@@ -107,9 +107,9 @@ struct TagsView: View {
             Text("Every note and every task that carries it is changed.")
         }
         .questionCard(isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-                      title: "Delete #\(deleting ?? "") everywhere?",
+                      title: "Remove #\(deleting ?? "") everywhere?",
                       message: "The tag is taken out of every note and every task. The notes and the tasks themselves are kept.",
-                      mainTitle: "Delete", destructive: true,
+                      mainTitle: "Remove", destructive: true,
                       cardID: "tag.deleteCard", mainID: "tag.deleteConfirm", secondID: "tag.deleteCancel") {
             if let deleting { model.changeTag(deleting, to: nil) }
         }
@@ -167,7 +167,7 @@ struct TagsView: View {
                 renameDraft = use.tag
                 renaming = use.tag
             }
-            Button("Delete\u{2026}", role: .destructive) { deleting = use.tag }
+            Button("Remove\u{2026}", role: .destructive) { deleting = use.tag }
             Divider()
             Button("Search for #\(use.tag)") {
                 model.queryText = "#\(use.tag)"

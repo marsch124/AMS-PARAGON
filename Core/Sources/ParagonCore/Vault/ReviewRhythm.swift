@@ -292,7 +292,7 @@ public extension NoteIndex {
     /// work you are still doing, and asking about something you dropped would be noise of
     /// exactly the kind build 132 refused for `noGoal`.
     func reviewSchedule(rhythm: ReviewRhythm, today: DateOnly = .today(),
-                        calendar: Calendar = .current) -> [ReviewDue] {
+                        calendar: Calendar = DateOnly.calendar) -> [ReviewDue] {
         notes.compactMap { note -> ReviewDue? in
             reviewDue(of: note, rhythm: rhythm, today: today, calendar: calendar)
         }
@@ -312,7 +312,7 @@ public extension NoteIndex {
     /// review can never give one note two different answers. The note may be a copy that is
     /// not in this index — the app hands in the latest one it holds.
     func reviewDue(of note: Note, rhythm: ReviewRhythm, today: DateOnly = .today(),
-                   calendar: Calendar = .current) -> ReviewDue? {
+                   calendar: Calendar = DateOnly.calendar) -> ReviewDue? {
         guard !note.isArchived, !note.isEnded, let level = reviewLevel(of: note) else { return nil }
         let since = note.reviewedDate.map { today.days(since: $0, calendar: calendar) }
         return ReviewDue(note: note, level: level, daysSinceReview: since,
@@ -321,7 +321,7 @@ public extension NoteIndex {
 
     /// Only the ones whose rhythm has come round.
     func dueForReview(rhythm: ReviewRhythm, today: DateOnly = .today(),
-                      calendar: Calendar = .current) -> [ReviewDue] {
+                      calendar: Calendar = DateOnly.calendar) -> [ReviewDue] {
         reviewSchedule(rhythm: rhythm, today: today, calendar: calendar).filter(\.isDue)
     }
 }

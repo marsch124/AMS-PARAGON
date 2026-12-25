@@ -817,7 +817,7 @@ struct MapNodeView: View {
 
     private func groupCard(_ group: MapNode.Group) -> some View {
         HStack(spacing: 8 * zoom) {
-            MarkImage(group == .archive ? "archivebox" : "questionmark.folder", size: 16 * zoom)
+            MarkImage(group == .archive ? "archivebox" : "circle.dashed", size: 16 * zoom)
                 .foregroundStyle(node.tint)
             VStack(alignment: .leading, spacing: 1) {
                 Text(group.title)

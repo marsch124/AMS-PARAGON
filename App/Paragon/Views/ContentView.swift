@@ -1325,9 +1325,9 @@ struct NoteListView: View {
     private func askingToTrash<Content: View>(_ content: Content) -> some View {
         content
             .questionCard(isPresented: Binding(get: { noteToTrash != nil }, set: { if !$0 { noteToTrash = nil } }),
-                          title: "Delete \u{201C}\(noteToTrash?.displayTitle ?? "")\u{201D}?",
-                          message: "It goes to the Deleted list, where you can put it back.",
-                          mainTitle: "Delete", destructive: true,
+                          title: "Remove \u{201C}\(noteToTrash?.displayTitle ?? "")\u{201D}?",
+                          message: "It goes to the Removed list, where you can put it back.",
+                          mainTitle: "Remove", destructive: true,
                           cardID: "list.deleteCard", mainID: "list.deleteConfirm", secondID: "list.deleteCancel") {
                 if let note = noteToTrash { model.trash(note) }
             }

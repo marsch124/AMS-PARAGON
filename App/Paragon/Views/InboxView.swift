@@ -366,7 +366,7 @@ struct InboxTriageView: View {
             Spacer()
             #if os(macOS)
             // The keys exist on the Mac only; on the phone the line only wrapped beside the heading.
-            Text("T today · M tomorrow · D done · R rename · ⌫ delete")
+            Text("T today · M tomorrow · D done · R rename · ⌫ remove")
                 .font(Txt.listSecond)
                 .foregroundStyle(.faint)
             #endif
@@ -691,7 +691,7 @@ struct InboxLineMenu: View {
             Button("Rename…") { rename() }
         }
         Divider()
-        Button("Delete", role: .destructive) { model.deleteTask(ref) }
+        Button("Remove", role: .destructive) { model.deleteTask(ref) }
     }
 }
 

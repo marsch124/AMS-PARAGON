@@ -81,12 +81,12 @@ public enum PutAwayRule {
         case .someday: return "Someday"
         case .dropped: return "Dropped"
         case .archived: return "Archived"
-        case .deleted: return "Deleted"
+        case .deleted: return "Removed"
         }
     }
 
     /// "Done · today 14:20 · in Car", "Someday · yesterday · in Car", "Archived · Monday",
-    /// "Deleted · Monday · kept 30 days".
+    /// "Removed · Monday · kept 30 days".
     public static func line(for entry: PutAwayEntry, now: Date, calendar: Calendar = DayWords.here) -> String {
         var parts = [word(for: entry.kind), when(entry.when, now: now, calendar: calendar)]
         switch entry.kind {

@@ -49,7 +49,7 @@ public enum SharedFiles {
     /// unsafe characters out, no dot or space at either end, at most 80 characters before the
     /// extension, the extension in small letters. A name with nothing left — or one that is
     /// only a random identifier — becomes `Shared 2026-11-13 101500`.
-    public static func safeName(_ name: String, at date: Date = Date(), calendar: Calendar = .current) -> String {
+    public static func safeName(_ name: String, at date: Date = Date(), calendar: Calendar = DateOnly.calendar) -> String {
         let last = (name.replacingOccurrences(of: "\\", with: "/") as NSString).lastPathComponent
         let rawExt = (last as NSString).pathExtension
         let ext = String(rawExt.lowercased().unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }.prefix(8))

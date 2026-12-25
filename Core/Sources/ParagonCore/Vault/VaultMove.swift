@@ -331,7 +331,7 @@ public struct BroughtOver: Equatable, Sendable {
         if !copied.isEmpty { lines.append("\(Self.files(copied.count)) new in the old folder: copied.") }
         if !replaced.isEmpty { lines.append("\(Self.files(replaced.count)) changed in the old folder: brought over.") }
         if !keptBoth.isEmpty { lines.append("\(Self.files(keptBoth.count)) changed in both places: both versions kept, the old folder\u{2019}s with \u{201C}(conflict \u{2026})\u{201D} in its name.") }
-        if !deletedInOld.isEmpty { lines.append("\(Self.files(deletedInOld.count)) deleted in the old folder: still here, nothing was deleted.") }
+        if !deletedInOld.isEmpty { lines.append("\(Self.files(deletedInOld.count)) removed in the old folder: still here, nothing was removed.") }
         if !failed.isEmpty { lines.append("\(Self.files(failed.count)) could not be brought over. \(failed.count == 1 ? "It is" : "They are") still in the old folder: \(failed.prefix(5).joined(separator: ", ")).") }
         return lines
     }
@@ -1081,6 +1081,7 @@ public enum VaultMove {
     static func conflictPath(for path: String, at date: Date, number: Int) -> String {
         if path.lowercased().hasSuffix(".md") { return Vault.conflictCopyPath(for: path, at: date, number: number) }
         let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd HHmm"
         let ext = (path as NSString).pathExtension
         let stem = ext.isEmpty ? path : String(path.dropLast(ext.count + 1))

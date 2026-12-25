@@ -110,6 +110,7 @@ public extension Vault {
     /// The name `saveConflictCopy` gives, with a number after the time from the second one on.
     static func conflictCopyPath(for relativePath: String, at date: Date, number: Int = 1) -> String {
         let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd HHmm"
         let base = relativePath.hasSuffix(".md") ? String(relativePath.dropLast(3)) : relativePath
         let suffix = number > 1 ? " \(number)" : ""
