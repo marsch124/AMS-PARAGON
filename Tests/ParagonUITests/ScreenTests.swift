@@ -3429,6 +3429,21 @@ final class ScreenTests: XCTestCase {
         // already open is left alone — a press would fold it.
         if (heading.value as? String) == "open" { return }
         pressInSight(heading)
+        #if os(macOS)
+        // 25 Dec 2026 (GitHub runs of 413 to 415): with the focus clock running, its bar can lie
+        // over the heading and take the press. So the step is asked whether it opened.
+        for _ in 0..<3 {
+            let opened = expectation(for: NSPredicate(format: "value == %@", "open"), evaluatedWith: heading)
+            if XCTWaiter().wait(for: [opened], timeout: 4) == .completed { return }
+            let list = element("review.list")
+            if list.exists {
+                list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).scroll(byDeltaX: 0, deltaY: -120)
+            }
+            let again = reveal(app.buttons.matching(identifier: "review.part.\(part)").firstMatch)
+            if (again.value as? String) == "open" { return }
+            pressInSight(again)
+        }
+        #endif
     }
 
     /// `reveal` the other way round on the phone: swipes down, which moves the list back
