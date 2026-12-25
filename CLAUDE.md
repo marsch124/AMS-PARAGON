@@ -6119,3 +6119,12 @@ The shared "All keys" window (AMS-Keys package, fixed-keys form `KeysWindow(grou
 - **Gone is believed only the second time**, at least two minutes on, in both directions. Never cancel or unlink at first sight.
 - **A list is renamed, never taken over**: another note's list, a shared list or a refused rename keeps its name.
 - **`Tools/ship.sh` stops when tracked files are unsaved or HEAD is not on GitHub.** Commit and push first.
+
+## Build 418 — honest screens, backups, iCloud (26 Dec 2026)
+- Audit release D (findings 26, 27, 30, 31, 32, 35, 40, 41, 43, 46, 47, 48). Spec: HowItWorks.md, the "Build 418 —" line. Tests: `HonestScreensTests`, `BackupsAndArrivalTests`.
+- **Ask `VaultArrival` before making a file by yourself** (today's note, the Inbox, standard folders). What he taps himself is never held back.
+- **During a restore every save throws `restoreUnderWay`**; a writer with its own `Vault` must ask for the hold too.
+- **A note with `isOnlyForReading` is never written.** Never read a note by guessing its letters and save it.
+- **A housekeeping save that is not a real change goes through `arranged:`**, so "not changed for N days" stays true.
+- A row's identity is path + words + twin number (`RowIdentity`), not the line number: move a pick along when words change.
+- **iPad crash of 24 Dec still open:** read Settings › About › Details › Last starts (and `Tools/crash-reports.py`) before any fix. No guess.
