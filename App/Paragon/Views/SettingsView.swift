@@ -461,6 +461,11 @@ struct SettingsView: View {
 
             if shows("lastSync") {
             Section("Last sync") {
+                // Audit 21: a sync that stopped to ask, until it has its answer.
+                if model.syncStoppedToAsk {
+                    Button("Sync stopped to ask you\u{2026}") { Task { await model.syncNow() } }
+                        .accessibilityIdentifier("settings.sync.stopped")
+                }
                 if let report = model.lastReport {
                     Text(report.summary)
                     ForEach(report.conflicts, id: \.self) { Text($0).font(Txt.label).foregroundStyle(Theme.attention.ink) }

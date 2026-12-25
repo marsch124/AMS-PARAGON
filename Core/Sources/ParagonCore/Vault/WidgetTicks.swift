@@ -266,6 +266,29 @@ public extension WidgetSnapshot {
     }
 }
 
+/// Audit 49: a press on a widget's tick circle that could not be written down. The widget says
+/// so for two minutes; until then the circle stayed empty and nothing said why. Kept in the
+/// widget's own settings, since the shared folder is what may be out of reach.
+public enum WidgetPressTrouble {
+    static let key = "widget.pressNotSavedAt"
+    public static let lasts: TimeInterval = 120
+    public static let words = "Not ticked. Open PARAGON to tick it."
+
+    public static func note(at date: Date = Date(), in defaults: UserDefaults = .standard) {
+        defaults.set(date.timeIntervalSince1970, forKey: key)
+    }
+
+    public static func clear(in defaults: UserDefaults = .standard) { defaults.removeObject(forKey: key) }
+
+    /// When the words go away again, or nil when there is nothing to say.
+    public static func shownUntil(at date: Date = Date(), in defaults: UserDefaults = .standard) -> Date? {
+        let noted = defaults.double(forKey: key)
+        guard noted > 0 else { return nil }
+        let end = Date(timeIntervalSince1970: noted).addingTimeInterval(lasts)
+        return end > date && noted <= date.timeIntervalSince1970 ? end : nil
+    }
+}
+
 // MARK: - The Lock Screen's words
 
 /// What the three Lock Screen widgets say (build 317). Decided here and tested, so the widget

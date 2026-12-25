@@ -26,13 +26,15 @@ extension AppModel {
         let engine = SyncEngine(vault: vault, store: remindersStore, deviceID: deviceID)
         Task { [weak self] in
             guard let self else { return }
+            // Audit 49: a sync started meanwhile would write its own memory over this one's.
+            _ = await self.waitWhileSyncing()
             do {
                 let open = try await engine.openLinkedReminders(of: note)
                 guard self.vault === vault else { return }
                 if open.isEmpty {
                     try await engine.releaseReminders(of: note, .keep)
                 } else {
-                    self.reminderQuestion = ReminderQuestion(note: note, count: open.count)
+                    self.askAboutReminders(ReminderQuestion(note: note, count: open.count))
                 }
             } catch {
                 self.log("reminders of deleted note not settled: \(error.localizedDescription)")
@@ -45,6 +47,8 @@ extension AppModel {
         let engine = SyncEngine(vault: vault, store: remindersStore, deviceID: deviceID)
         Task { [weak self] in
             guard let self else { return }
+            _ = await self.waitWhileSyncing()
+            guard self.vault === vault else { return }
             do {
                 let removed = try await engine.releaseReminders(of: question.note, choice)
                 self.log("deleted note \(question.note.relativePath): \(removed) reminders removed")
@@ -130,6 +134,6 @@ struct SyncSafetyDialogs: ViewModifier {
 
     private var reminderPresented: Binding<Bool> {
         Binding(get: { model.reminderQuestion != nil },
-                set: { shown in if !shown { model.afterUpdate { model.reminderQuestion = nil } } })
+                set: { shown in if !shown { model.afterUpdate { model.reminderQuestionClosed() } } })
     }
 }

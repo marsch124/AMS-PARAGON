@@ -625,7 +625,7 @@ public extension Vault {
             thought.spokenTitle = title
         }
         let note = Note(relativePath: "\(folder)/\(fileName).md", kind: .resource,
-                        text: thought.noteText(today: today), modifiedAt: Date())
+                        text: thought.noteText(today: today), modifiedAt: nil)
         try save(note)
 
         do {

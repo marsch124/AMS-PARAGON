@@ -40,6 +40,11 @@ public struct SyncState: Codable, Equatable, Sendable {
     /// the note it went to. It is deleted when a later sync, at least `SyncEngine.goneGrace`
     /// on, still finds the task nowhere; a task that turns up again is simply forgotten here.
     public var goneSince: [String: Date] = [:]
+    /// Audit 24a: task id → when a sync first found the task's reminder gone. The task is
+    /// cancelled only when a later sync, `SyncEngine.goneGrace` on, still finds none.
+    public var reminderGoneSince: [String: Date] = [:]
+    /// Audit 24b: note path → when a sync first found no file and no placeholder there.
+    public var noteGoneSince: [String: Date] = [:]
 
     public init() {}
 
@@ -52,6 +57,8 @@ public struct SyncState: Codable, Equatable, Sendable {
         listIDs = try c.decodeIfPresent([String: String].self, forKey: .listIDs) ?? [:]
         waitingForReminder = try c.decodeIfPresent(Set<String>.self, forKey: .waitingForReminder) ?? []
         goneSince = try c.decodeIfPresent([String: Date].self, forKey: .goneSince) ?? [:]
+        reminderGoneSince = try c.decodeIfPresent([String: Date].self, forKey: .reminderGoneSince) ?? [:]
+        noteGoneSince = try c.decodeIfPresent([String: Date].self, forKey: .noteGoneSince) ?? [:]
     }
 
     public static let encoder: JSONEncoder = {
@@ -140,7 +147,7 @@ public struct MassChangeSummary: Equatable, Sendable {
         var sentences: [String] = []
         var parts: [String] = []
         if tasksToCancel > 0 { parts.append("cancel \(tasksToCancel) task\(tasksToCancel == 1 ? "" : "s") in your notes") }
-        if remindersToDelete > 0 { parts.append("delete \(remindersToDelete) reminder\(remindersToDelete == 1 ? "" : "s")") }
+        if remindersToDelete > 0 { parts.append("remove \(remindersToDelete) reminder\(remindersToDelete == 1 ? "" : "s")") }
         if !parts.isEmpty {
             var text = "This sync would " + parts.joined(separator: " and ") + "."
             if !exampleTitles.isEmpty {
@@ -158,6 +165,9 @@ public struct MassChangeSummary: Equatable, Sendable {
 
     /// More than this many cancelled tasks and deleted reminders in one run needs a yes.
     public static let mostWithoutAsking = 5
+    /// Audit 21: what he removed on this device himself is not counted above, but more than this
+    /// many at once (a whole note emptied by a slip) is still asked about.
+    public static let mostRemovedHereWithoutAsking = 20
     /// A list with at least this many linked items needs a yes when more than a third would go.
     public static let smallestListForShare = 3
 
@@ -206,10 +216,33 @@ public struct SyncReport: Equatable, Sendable {
     /// Build 331: reminders whose task line is gone and that wait out `SyncEngine.goneGrace`
     /// before they are deleted. Not a change; the app plans one more quiet sync for them.
     public var remindersWaitingToGo = 0
+    /// Audit 24a: open tasks whose reminder is gone and that wait out the same time.
+    public var tasksWaitingToCancel = 0
+    /// Something waits for `SyncEngine.goneGrace` to pass: one more quiet sync is worth planning.
+    public var isWaiting: Bool { remindersWaitingToGo + tasksWaitingToCancel > 0 }
+    /// Audit 22: changes that could not be written this time. The next sync tries them again.
+    public var writesFailed = 0
+    /// Audit 25: notes left out because another note already uses the same Reminders list.
+    public var notesLeftOut: [LeftOutNote] = []
+    /// How many things in this report he should look at, for the sync line.
+    public var toLookAt: Int { notesLeftOut.count + (writesFailed > 0 ? 1 : 0) }
     public var idsAssigned = 0
     public var notesSynced = 0
     public var conflicts: [String] = []
     public var warnings: [String] = []
+
+    public struct LeftOutNote: Equatable, Sendable {
+        public var path: String
+        public var title: String
+        public var listName: String
+        /// The note that uses the list.
+        public var usedBy: String
+
+        /// The line on the note's own page.
+        public var words: String {
+            "Tasks not synced: \u{201C}\(usedBy)\u{201D} already uses the list \u{201C}\(listName)\u{201D}. Give one of the two another name."
+        }
+    }
 
     public init(startedAt: Date = Date()) {
         self.startedAt = startedAt
@@ -223,7 +256,7 @@ public struct SyncReport: Equatable, Sendable {
         var parts: [String] = []
         if remindersCreated > 0 { parts.append("\(remindersCreated) reminder\(remindersCreated == 1 ? "" : "s") created") }
         if remindersUpdated > 0 { parts.append("\(remindersUpdated) updated") }
-        if remindersDeleted > 0 { parts.append("\(remindersDeleted) deleted") }
+        if remindersDeleted > 0 { parts.append("\(remindersDeleted) removed") }
         if tasksCreated > 0 { parts.append("\(tasksCreated) task\(tasksCreated == 1 ? "" : "s") added to notes") }
         if tasksUpdated > 0 { parts.append("\(tasksUpdated) task\(tasksUpdated == 1 ? "" : "s") updated in notes") }
         if tasksCancelled > 0 { parts.append("\(tasksCancelled) cancelled") }

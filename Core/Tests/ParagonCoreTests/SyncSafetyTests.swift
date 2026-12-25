@@ -53,11 +53,14 @@ final class SyncSafetyTests: XCTestCase {
     func testMassChangeStopsBeforeWritingAndRunsAfterAYes() async throws {
         try makeProject("Trip", tasks: ["One", "Two", "Three", "Four"])
         try await engine.run()
-        let textBefore = try project("Trip").text
-        let stateBefore = try vault.loadSyncState(deviceID: "test-device")
         for reminder in try await store.reminders(inList: "Trip").prefix(2) {
             try await store.delete(identifier: reminder.identifier)
         }
+        // Audit 24a: the first sync that misses them only writes the time down.
+        engine.goneGrace = 0
+        try await engine.run()
+        let textBefore = try project("Trip").text
+        let stateBefore = try vault.loadSyncState(deviceID: "test-device")
 
         guard case .needsConfirmation(let summary) = try await engine.sync() else { return XCTFail("the brake did not stop the run") }
         XCTAssertEqual(summary.tasksToCancel, 2)

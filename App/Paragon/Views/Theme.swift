@@ -180,6 +180,9 @@ struct SyncStatusBar: View {
                     // rows, Sync settings on top, a line under it, and **Sync now** at the
                     // bottom, nearest the ring the panel rises from.
                     VStack(alignment: .leading, spacing: 2) {
+                        if model.syncStoppedToAsk {
+                            choice("Sync stopped to ask you…", "sync.menu.stopped") { Task { await model.syncNow() } }
+                        }
                         choice("Sync settings…", "sync.menu.settings", action: open)
                         Divider().padding(.horizontal, 10).padding(.vertical, 4)
                         if model.lastReport != nil {
@@ -290,6 +293,11 @@ struct SyncChoices: View {
     let settings: () -> Void
 
     var body: some View {
+        // Audit 21: the ring is yellow and full until the question has its answer.
+        if model.syncStoppedToAsk {
+            Button("Sync stopped to ask you…") { Task { await model.syncNow() } }
+                .accessibilityIdentifier("sync.menu.stopped")
+        }
         Button("Sync now") { Task { await model.syncNow() } }
             .disabled(model.isSyncing)
             .accessibilityIdentifier("sync.menu.syncNow")
@@ -335,13 +343,14 @@ struct SyncRingMark: View {
         let syncing = model.isSyncing
         let waiting = model.syncWaitsForCloud
         let mood = SyncRing.mood(syncing: syncing, waiting: waiting, finishedAt: finishedAt,
-                                 conflicts: conflicts, now: now)
+                                 conflicts: conflicts, stopped: model.syncStoppedToAsk, now: now)
         let fill = SyncRing.fill(syncing: syncing, waiting: waiting, finishedAt: finishedAt,
-                                 conflicts: conflicts, now: now)
+                                 conflicts: conflicts, stopped: model.syncStoppedToAsk, now: now)
         // Build 312: "Not synced" / "Synced 5 min ago" — the words name the sync.
         // Build 316: a restore holds the sync; the words then say "Restoring".
         let word = model.isRestoring ? "Restoring" : SyncRing.caption(syncing: syncing, waiting: waiting, finishedAt: finishedAt,
-                                    conflicts: conflicts, now: now)
+                                    conflicts: conflicts, stopped: model.syncStoppedToAsk,
+                                    toLookAt: model.lastReport?.toLookAt ?? 0, now: now)
         let tint = colour(mood)
         let mark = SyncRingGlyph(fill: fill, tint: tint, plain: mood == .none && showWord,
                                  syncing: syncing, ring: ring)
@@ -359,7 +368,8 @@ struct SyncRingMark: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Sync with Reminders")
         .accessibilityValue(model.isRestoring ? "Restoring…" : SyncStatus.line(syncing: syncing, waiting: waiting,
-                                            finishedAt: finishedAt, conflicts: conflicts, now: now))
+                                            finishedAt: finishedAt, conflicts: conflicts, stopped: model.syncStoppedToAsk,
+                                            toLookAt: model.lastReport?.toLookAt ?? 0, now: now))
     }
 }
 
@@ -427,9 +437,9 @@ struct MenuBarSyncLabel: View {
             let syncing = model.isSyncing
             let waiting = model.syncWaitsForCloud
             let mood = SyncRing.mood(syncing: syncing, waiting: waiting, finishedAt: finishedAt,
-                                     conflicts: conflicts, now: now)
+                                     conflicts: conflicts, stopped: model.syncStoppedToAsk, now: now)
             let fill = SyncRing.fill(syncing: syncing, waiting: waiting, finishedAt: finishedAt,
-                                     conflicts: conflicts, now: now)
+                                     conflicts: conflicts, stopped: model.syncStoppedToAsk, now: now)
             // Build 387: no words beside the ring any more (his word, 7 Dec 2026: the time and
             // the count made the icon 124 wide and pushed the other icons off the bar). The
             // words stay in the menu and in the accessibility label.
@@ -437,7 +447,7 @@ struct MenuBarSyncLabel: View {
                 .accessibilityLabel("PARAGON sync")
                 .accessibilityValue(model.isRestoring ? "Restoring"
                     : SyncRing.word(syncing: syncing, waiting: waiting, finishedAt: finishedAt,
-                                    conflicts: conflicts, now: now))
+                                    conflicts: conflicts, stopped: model.syncStoppedToAsk, now: now))
         }
         .onReceive(minute) { now = $0 }
     }
@@ -501,7 +511,8 @@ struct MenuBarSyncMenu: View {
         let finishedAt = model.lastReport.map { $0.finishedAt ?? $0.startedAt }
         Text(model.isRestoring ? "Restoring…" : SyncStatus.line(syncing: model.isSyncing, waiting: model.syncWaitsForCloud,
                              finishedAt: finishedAt,
-                             conflicts: model.lastReport?.conflicts.count ?? 0))
+                             conflicts: model.lastReport?.conflicts.count ?? 0,
+                             stopped: model.syncStoppedToAsk, toLookAt: model.lastReport?.toLookAt ?? 0))
         Divider()
         // Build 392 (his ask): the same order as the sidebar ring's panel and the iPad —
         // Sync settings first, a line, and Sync now last, with its key.

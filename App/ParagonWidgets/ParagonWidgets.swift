@@ -45,6 +45,8 @@ struct ParagonEntry: TimelineEntry {
     var folderFound: Bool = true
     /// Tasks ticked on a widget that PARAGON has not written into their notes yet (build 317).
     var ticks: [WidgetTick] = []
+    /// Audit 49: a press on a tick circle a moment ago could not be written down.
+    var pressNotSaved = false
 }
 
 extension ParagonEntry {
@@ -82,11 +84,19 @@ struct ParagonProvider: TimelineProvider {
         // its own during a day — the app calls `reloadAllTimelines()` whenever the vault does —
         // but "today" does, and a list headed with yesterday's date is exactly what this widget
         // must not show.
-        let now = currentEntry()
+        var now = currentEntry()
+        var entries = [now]
+        if let until = WidgetPressTrouble.shownUntil() {
+            now.pressNotSaved = true
+            var later = now
+            later.date = until
+            later.pressNotSaved = false
+            entries = [now, later]
+        }
         let midnight = Calendar.current.nextDate(after: Date(),
                                                  matching: DateComponents(hour: 0, minute: 1),
                                                  matchingPolicy: .nextTime) ?? Date().addingTimeInterval(3600)
-        completion(Timeline(entries: [now], policy: .after(midnight)))
+        completion(Timeline(entries: entries, policy: .after(midnight)))
     }
 
     /// Named `currentEntry`, never `entry`: `let entry = entry()` would be a local
@@ -315,7 +325,16 @@ struct ActionsWidgetView: View {
             }
             Spacer(minLength: 0)
             HStack(spacing: 6) {
-                WidgetFoot(entry: entry)
+                if entry.pressNotSaved, family != .systemSmall {
+                    Text(WidgetPressTrouble.words)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .layoutPriority(1)
+                } else {
+                    WidgetFoot(entry: entry)
+                }
                 if plan.more > 0, moreInFoot {
                     Spacer(minLength: 0)
                     Text("and \(plan.more) more")
