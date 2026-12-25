@@ -518,7 +518,8 @@ final class AppModel: ObservableObject {
     /// message going away — ends the offer with it, unless `flashKeepingUndo` is the one
     /// setting it. Two things that must live and die together are tied here, once, so no caller
     /// has to remember.
-    @Published private(set) var lastCaptureMessage: String? {
+    /// Set only in here and in `AppModelMessages.swift` (audit finding 57): never by a view.
+    @Published var lastCaptureMessage: String? {
         didSet {
             if !keepingUndoOffer {
                 undoOffer = nil
@@ -533,32 +534,15 @@ final class AppModel: ObservableObject {
     /// that draws it. That view's wait is cancelled when it is drawn anew (the recording page
     /// closing, a tab change) and a cancelled wait never cleared the message. The model now ends
     /// every message itself, a moment after the view would have.
-    private var flashEnd: Task<Void, Never>?
-    private var flashNumber = 0
+    /// The two below are used by `scheduleFlashEnd` in `AppModelMessages.swift` only.
+    var flashEnd: Task<Void, Never>?
+    var flashNumber = 0
 
-    private func scheduleFlashEnd() {
-        flashEnd?.cancel()
-        guard lastCaptureMessage != nil else { return }
-        flashNumber += 1
-        let number = flashNumber
-        flashEnd = Task { @MainActor [weak self] in
-            // The caller sets `flashLinger` or the Undo offer right after the message.
-            try? await Task.sleep(for: .milliseconds(50))
-            guard let self, !Task.isCancelled else { return }
-            var seconds = self.flashLinger ?? UndoWording.secondsOnScreen(offersUndo: self.undoOffer != nil)
-            #if DEBUG
-            if self.undoOffer != nil && TestVault.isWanted { seconds = 60 }
-            #endif
-            try? await Task.sleep(for: .seconds(seconds + 0.5))
-            guard !Task.isCancelled, number == self.flashNumber else { return }
-            self.clearCaptureMessage()
-        }
-    }
     /// How long the message stays when its caller asked for longer than the usual two and a half
     /// seconds (`flash(_:seconds:)`), or nil. A plain value, not `@Published`: it is set in the
     /// same call as the message, and the overlay reads it when its wait starts. Any other
     /// message ends it, with the Undo offer, in the observer above.
-    private(set) var flashLinger: Double?
+    var flashLinger: Double?
     /// The **Undo** that goes with the message, or nil. Set only by `flash(_:offering:)` and
     /// cleared by `undo()` (both in `UndoOffer.swift`), by any other message, and when a vault is
     /// opened or closed.
@@ -566,7 +550,8 @@ final class AppModel: ObservableObject {
     /// Numbers the offers, so a second offer with the same words still gets its own full time on
     /// screen and the bottom overlay can tell it from the first.
     var undoOfferCount = 0
-    private var keepingUndoOffer = false
+    /// Set only by `flashKeepingUndo` (`AppModelMessages.swift`).
+    var keepingUndoOffer = false
     @Published var selectedDate = DateOnly.today()
     @Published var selectedWeek = WeekRef.current()
     @Published var selectedMonth = MonthRef.current()
@@ -1136,191 +1121,20 @@ final class AppModel: ObservableObject {
 
     /// The notes behind and ahead of the one on screen. Published so the Back and Forward
     /// buttons know whether there is anywhere to go.
-    @Published private(set) var backStack: [Visit] = []
-    @Published private(set) var forwardStack: [Visit] = []
+    /// These and the four below are changed only in `AppModelNavigation.swift` (audit finding 57).
+    @Published var backStack: [Visit] = []
+    @Published var forwardStack: [Visit] = []
     /// Where we are, as far as the history is concerned.
-    private var currentVisit: Visit?
+    var currentVisit: Visit?
     /// The one arrival a Back or Forward is about to cause, so it is not filed as a new
     /// place visited — which would push what we just left back on and never move. It is
     /// dropped again a few turns later whatever happens: a guard that outlives its move
     /// would swallow the next note opened by hand.
-    private var expectedVisit: String?
-    private var expectedVisitToken = 0
-    /// Enough to get back through an afternoon's reading without growing without bound.
-    private static let historyLimit = 60
-
-    var canGoBack: Bool { !backStack.isEmpty }
-    var canGoForward: Bool { !forwardStack.isEmpty }
-
-    /// Forgets where we have been. Called when the vault changes: the same relative path
-    /// means a different note in a different vault, and Back must not walk into it.
-    func clearHistory() {
-        if !backStack.isEmpty { backStack = [] }
-        if !forwardStack.isEmpty { forwardStack = [] }
-        currentVisit = nil
-        expectedVisit = nil
-    }
-
-    /// Drops every work note from the history. Hiding the Work section has to mean hidden:
-    /// otherwise Back or Forward would put one back on screen, and the section with it.
-    private func forgetWorkVisits() {
-        backStack = backStack.filter { !isWorkVisit($0) }
-        forwardStack = forwardStack.filter { !isWorkVisit($0) }
-        if let currentVisit, isWorkVisit(currentVisit) { self.currentVisit = nil }
-    }
-
-    private func isWorkVisit(_ visit: Visit) -> Bool {
-        if visit.section == .work { return true }
-        guard let path = visit.path else { return false }
-        return vault?.isWorkPath(path) ?? false
-    }
-
-    /// Called for every note that is opened, however it was opened.
-    private func recordVisit(_ path: String) {
-        // A note opened is the place now; a screen change waiting to be recorded is part of it.
-        screenChangeToken &+= 1
-        if expectedVisit == path {
-            expectedVisit = nil
-            return
-        }
-        let visit = Visit(section: section, path: path)
-        // Opening the same note again (from another list, say) is not a step.
-        guard visit.path != currentVisit?.path else {
-            currentVisit = visit
-            return
-        }
-        if let currentVisit { backStack.append(currentVisit) }
-        if backStack.count > Self.historyLimit {
-            backStack.removeFirst(backStack.count - Self.historyLimit)
-        }
-        currentVisit = visit
-        // Going somewhere new is what ends the forward road, exactly as in a browser.
-        if !forwardStack.isEmpty { forwardStack.removeAll() }
-    }
-
-    /// Back to the note you came from. Notes deleted since are stepped over rather than
-    /// opened as a blank screen.
-    func goBack() {
-        flushPendingEdits()
-        while let target = backStack.popLast() {
-            // A note that is gone, or the one already on screen: neither is a step back.
-            guard canStep(to: target) else { continue }
-            if let currentVisit { forwardStack.append(currentVisit) }
-            go(to: target)
-            return
-        }
-    }
-
-    /// Forward again, after a Back.
-    func goForward() {
-        flushPendingEdits()
-        while let target = forwardStack.popLast() {
-            guard canStep(to: target) else { continue }
-            if let currentVisit { backStack.append(currentVisit) }
-            go(to: target)
-            return
-        }
-    }
-
-    /// A remembered place can be stepped to: a note that is still there and not on screen
-    /// already, or (build 393) a screen that is not the one on screen now. Work stays hidden.
-    private func canStep(to target: Visit) -> Bool {
-        guard !isWorkVisit(target) else { return false }
-        if let path = target.path, note(at: path) == nil { return false }
-        return ScreenVisitRule.isAMove(toSectionKey: target.section?.key, toNote: target.path,
-                                       nowSectionKey: (currentVisit?.section == .map ? SidebarSection.map : section)?.key,
-                                       nowNote: selectedNotePath)
-    }
-
-    private static var isPhoneDevice: Bool {
-        #if os(iOS)
-        return UIDevice.current.userInterfaceIdiom == .phone
-        #else
-        return false
-        #endif
-    }
-
+    var expectedVisit: String?
+    var expectedVisitToken = 0
     /// Counts the changes of screen, so a record that waits is dropped when something newer
     /// (a note opened, another screen) came first.
-    private var screenChangeToken = 0
-
-    /// Build 393 (his pick 10): a change of sidebar screen with no note open is a visit too.
-    /// Judged a few turns later, when `show(section:notePath:)` has also had its say: arriving
-    /// on a screen to open a note there is the note's visit, not two.
-    private func noteScreenChange(from previous: SidebarSection?) {
-        guard !Self.isPhoneDevice, vault != nil else { return }
-        screenChangeToken &+= 1
-        let token = screenChangeToken
-        afterUpdate { self.afterUpdate { self.afterUpdate {
-            guard token == self.screenChangeToken else { return }
-            self.recordScreenVisit(from: previous)
-        } } }
-    }
-
-    private func recordScreenVisit(from previous: SidebarSection?) {
-        // Build 400 (his 398 try-out, 3.2): on the Mac, choosing Map in the sidebar opens the Map's own window and puts
-        // the section straight back (ContentView), so `section` never stays on .map. The arrival
-        // is told apart by `previous == .map`: that is the Map having been chosen. It is the
-        // Map that is visited, whatever the sidebar shows, so Back can return to it.
-        var mapChosen = false
-        #if os(macOS)
-        mapChosen = previous == .map && section != .map
-        #endif
-        let arrived: SidebarSection? = mapChosen ? .map : section
-        // Build 394: the screen of the place we are at, whether or not a note is open on it.
-        let here = currentVisit?.section?.key
-        guard ScreenVisitRule.counts(sectionKey: arrived?.key, previousKey: here,
-                                     noteOpen: selectedNotePath != nil, onPhone: Self.isPhoneDevice) else { return }
-        // The very first change since the app started: the screen it started on is the place
-        // Back returns to (for a Map click that is the screen the sidebar went back to).
-        if currentVisit == nil {
-            let first = mapChosen ? section : previous
-            if let first, first != .work { currentVisit = Visit(section: first, path: selectedNotePath) }
-        }
-        // Build 394: the note still open beside the new screen belongs to the place (the Mac
-        // keeps it open), so Back returns to this screen with that note.
-        let visit = Visit(section: arrived, path: selectedNotePath)
-        guard visit != currentVisit else { return }
-        if let currentVisit { backStack.append(currentVisit) }
-        if backStack.count > Self.historyLimit {
-            backStack.removeFirst(backStack.count - Self.historyLimit)
-        }
-        currentVisit = visit
-        if !forwardStack.isEmpty { forwardStack.removeAll() }
-    }
-
-    private func go(to visit: Visit) {
-        currentVisit = visit
-        screenChangeToken &+= 1
-        // Only a move that will really happen needs the guard: arming it for a note already
-        // on screen would leave it set, and it would eat the next genuine visit there.
-        expectedVisit = (visit.path == nil || selectedNotePath == visit.path) ? nil : visit.path
-        expectedVisitToken += 1
-        let token = expectedVisitToken
-        // The Inbox's own middle column clears the selection as it appears, so a note
-        // remembered while that section was open is shown in the list it belongs to instead.
-        let remembered: SidebarSection?
-        if visit.section == .inbox, let path = visit.path {
-            remembered = note(at: path).map { sidebarSection(for: $0) }
-        } else {
-            remembered = visit.section
-        }
-        // Build 394 (reviewer): the place is where the note is shown now — an Inbox note filed
-        // since opens in its new section, and that must not count as one more screen change.
-        currentVisit = Visit(section: remembered ?? visit.section, path: visit.path)
-        if let target = remembered {
-            show(section: target, notePath: visit.path)
-        } else {
-            afterUpdate { if self.selectedNotePath != visit.path { self.selectedNotePath = visit.path } }
-        }
-        // Three turns is past the two `show` takes, so the guard cannot outlive its move.
-        afterUpdate {
-            self.afterUpdate {
-                self.afterUpdate { if self.expectedVisitToken == token { self.expectedVisit = nil } }
-            }
-        }
-    }
-
+    var screenChangeToken = 0
     // MARK: A link to a note that is not there yet
 
     /// A `[[link]]` that names no note, and the note it was clicked in. The sheet reads it.
@@ -2008,37 +1822,6 @@ final class AppModel: ObservableObject {
     /// are; a whole-vault write waits for them.
     @Published private(set) var notesBeingUpdated: [String] = []
 
-    /// True while the Inbox note itself has not reached this device (build 261), or the folder is
-    /// still being listed and it is not in the list yet.
-    var inboxIsComingFromCloud: Bool {
-        guard let vault else { return false }
-        return isStillComing(vault.config.inboxFile)
-    }
-
-    /// True for a note that is not here, but may only not have come from iCloud yet.
-    func isStillComing(_ path: String) -> Bool {
-        guard let vault, index.note(path: path) == nil else { return false }
-        return vault.isArriving || notesWaitingForCloud.contains(path) || CloudFiles.presence(of: vault.url(for: path)) == .away
-    }
-
-    /// The one refusal for every write that reaches across the whole vault — a sync, its
-    /// rehearsal, a tag changed everywhere, a note renamed with its links (build 261). A note not
-    /// on this device would be left out in silence, and one read from an older copy would be
-    /// written over the newer version. Returns the reason, or nil when the vault is all here.
-    func partVaultReason(for what: String) -> String? {
-        let waiting = notesWaitingForCloud.count
-        let updating = notesBeingUpdated.count
-        if waiting > 0 {
-            return "\(waiting) note\(waiting == 1 ? " is" : "s are") still coming from iCloud, so \(what): "
-                + "it would only reach part of your notes. Try again in a moment."
-        }
-        if updating > 0 {
-            return "\(updating) note\(updating == 1 ? " is" : "s are") being updated from iCloud, so \(what): "
-                + "it would write over the newer version. Try again in a moment."
-        }
-        return nil
-    }
-
     /// Notes that could not be read for some other reason: damaged, or in an encoding this
     /// app does not understand.
     @Published private(set) var unreadableNotes: [String] = []
@@ -2046,40 +1829,6 @@ final class AppModel: ObservableObject {
     /// Why there is no vault open, when the app expected one (build 179). Nil on a genuine
     /// first run — that is not a problem, it is a beginning.
     @Published var vaultProblem: String?
-
-    /// One line for the sidebar when the vault is not all here, or nil when everything is.
-    var vaultWarning: String? {
-        let waiting = notesWaitingForCloud.count
-        let unreadable = unreadableNotes.count
-        if waiting > 0, unreadable > 0 {
-            return "\(waiting) note\(waiting == 1 ? "" : "s") still coming from iCloud, \(unreadable) unreadable"
-        }
-        if waiting > 0 {
-            return "\(waiting) note\(waiting == 1 ? "" : "s") still coming from iCloud"
-        }
-        if unreadable > 0 {
-            return "\(unreadable) note\(unreadable == 1 ? "" : "s") could not be read"
-        }
-        return nil
-    }
-
-    /// Asks iCloud again for whatever is missing and re-reads the vault. The button behind the
-    /// warning, for when waiting has gone on long enough to want a nudge.
-    func fetchMissingNotes() {
-        fetchCloudFiles(force: true)
-        reload()
-    }
-
-    /// The names of templates iCloud is still fetching, so the list can say so instead of
-    /// looking as if they never arrived.
-    var templatesFromCloud: [String] {
-        guard let vault else { return [] }
-        let prefix = "\(vault.config.templatesFolder)/"
-        return cloudDownloads.compactMap { path in
-            guard path.hasPrefix(prefix), path.hasSuffix(".md") else { return nil }
-            return String(path.dropFirst(prefix.count).dropLast(3))
-        }
-    }
 
     /// Reloads when files changed on disk (iCloud, the iPhone, another editor), checking every
     /// few seconds. A dirty editor keeps its text; its save then meets the conflict check.
@@ -5308,23 +5057,12 @@ final class AppModel: ObservableObject {
         var count: Int
     }
 
-    @Published private(set) var sectionRequest = SectionRequest(section: .inbox, count: 0)
+    /// Set only by `openSection` (`AppModelNavigation.swift`).
+    @Published var sectionRequest = SectionRequest(section: .inbox, count: 0)
 
     /// Round 8 (build 315): **Find in Note** was asked for from the Mac's menu (⌘F). A count,
     /// never a latch, like `sectionRequest`; the open note's screen hears it and shows the bar.
-    @Published private(set) var findInNoteRequests = 0
-
-    func findInNote() { findInNoteRequests += 1 }
-
-    /// Show a section, from anywhere, on either machine.
-    ///
-    /// `show` alone is enough on the Mac. The phone also needs the Browse tab chosen and the
-    /// screen pushed, which is what the request is for — the **Week** button on **Plan**
-    /// (build 225) is the first control that asks for a section from a different tab.
-    func openSection(_ target: SidebarSection) {
-        sectionRequest = SectionRequest(section: target, count: sectionRequest.count + 1)
-        show(section: target, notePath: nil)
-    }
+    @Published var findInNoteRequests = 0
 
     /// How often **Week** was pressed on the iPhone's Plan tab (build 312). The week slides in
     /// inside that tab (`PhoneStack` watches the count), so planning never leaves Plan.
@@ -5852,62 +5590,8 @@ final class AppModel: ObservableObject {
         return (written, problem)
     }
 
-    /// A short, non-modal message in the bottom banner. Any Undo that was on offer goes with the
-    /// message it belonged to (see `lastCaptureMessage`).
-    func flash(_ message: String) {
-        lastCaptureMessage = message
-    }
-
-    /// A message that must stay longer than the usual two and a half seconds, for the one caller
-    /// whose words carry a caution that would be gone before it could be read (**Start the day**,
-    /// when notes are still coming from iCloud, build 277). An opt-in: every other message keeps
-    /// its time.
-    func flash(_ message: String, seconds: Double) {
-        lastCaptureMessage = message
-        flashLinger = seconds
-    }
-
-    /// Build 393: a message that carries a place. The capsule gets a **Show** button that goes
-    /// there, so the words need not explain where to look. Stays a little longer than a plain
-    /// message, as a message with an Undo does.
-    func flash(_ message: String, seconds: Double? = nil, showing place: FlashPlace) {
-        lastCaptureMessage = message
-        flashLinger = seconds ?? 6
-        flashPlace = place
-    }
-
     /// The place the message on screen can **Show**, or nil. Ends with the message, like the Undo offer.
-    @Published private(set) var flashPlace: FlashPlace?
-
-    /// A press on **Show**: the message goes, and the place opens (the phone picks its tab or page).
-    func showFlashPlace() {
-        guard let place = flashPlace else { return }
-        clearCaptureMessage()
-        switch place {
-        case .section(let section):
-            openSection(section)
-        case .note(let path):
-            if let target = note(at: path) { show(target) }
-        }
-    }
-
-    /// A message with an **Undo** button (build 277), for the two one-press changes that
-    /// cannot be undone by hand: the move of every overdue task to one date, and a deleted
-    /// Inbox line. The offer is numbered; see `undoOfferCount`.
-    func flash(_ message: String, offering change: UndoableChange) {
-        lastCaptureMessage = message
-        undoOfferCount += 1
-        undoOffer = UndoOffer(id: undoOfferCount, change: change)
-    }
-
-    /// A message that replaces the one showing and keeps its Undo: the focus notification's
-    /// notice is *added to* a message already on screen (build 257), and must not end the offer
-    /// that message carries.
-    private func flashKeepingUndo(_ message: String) {
-        keepingUndoOffer = true
-        lastCaptureMessage = message
-        keepingUndoOffer = false
-    }
+    @Published var flashPlace: FlashPlace?
 
     /// Follows a `goal:` reference. Unlike a wikilink this never creates a note: a goal that
     /// does not exist is a typo or a goal still to be written, so say so and show the Goals list.
@@ -6291,10 +5975,6 @@ final class AppModel: ObservableObject {
                 show(section: .search, notePath: nil)
             }
         }
-    }
-
-    func clearCaptureMessage() {
-        lastCaptureMessage = nil
     }
 
     // MARK: Search
