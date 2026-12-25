@@ -138,6 +138,25 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
     /// presented as a current one is the fault build 100 is about.
     public func isStale(on today: DateOnly) -> Bool { day != today }
 
+    /// What a widget says in place of a list from another day (audit finding 19).
+    public static let oldDayText = "Not opened today. Tap to refresh."
+
+    /// The snapshot if it is of the day `date` falls on, else nil. `date` is the timeline
+    /// entry's moment, not the clock: WidgetKit draws an entry ahead of time.
+    public static func current(_ snapshot: WidgetSnapshot?, at date: Date,
+                               calendar: Calendar = .current) -> WidgetSnapshot? {
+        guard let snapshot, !snapshot.isStale(on: DateOnly(date, calendar: calendar)) else { return nil }
+        return snapshot
+    }
+
+    /// The moments of a widget that only changes with the day: now, and the next midnight, so
+    /// the old list goes away by itself even when the system reloads late.
+    public static func dayEntryDates(from date: Date, calendar: Calendar = .current) -> [Date] {
+        guard let midnight = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: date)),
+              midnight > date else { return [date] }
+        return [date, midnight]
+    }
+
     /// True when `other` says exactly what this snapshot says, **ignoring only `written`**.
     ///
     /// **Build 271.** The app now looks at its widgets after every change to the notes,
