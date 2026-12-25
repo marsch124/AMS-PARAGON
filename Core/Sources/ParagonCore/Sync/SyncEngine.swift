@@ -183,8 +183,13 @@ public final class SyncEngine {
         // A device with no memory of an earlier sync must not call every difference a conflict
         // and let the note win: what was ticked or renamed in Reminders is taken over instead.
         let firstSync = state.links.isEmpty
+        // After a restore the notes win, until this device has finished one full sync
+        // (`LastRestore`): a task that came back keeps its place and gets a new reminder.
+        let lastRestore = vault.lastRestore()
+        let restore = lastRestore.shown.flatMap { $0.isOpen(for: state, deviceID: deviceID) ? $0 : nil }
+        let restoredHere = restore != nil && restore?.deviceID == deviceID
         /// Audit 49: this device has never finished a sync here.
-        let emptyMemory = firstSync && state.lastRun == nil
+        let emptyMemory = firstSync && state.lastRun == nil && !restoredHere
         knownListIDs = state.listIDs
         /// Ids given to tasks in this run: these tasks are from this device.
         var assignedNow = Set<String>()
@@ -594,7 +599,8 @@ public final class SyncEngine {
                 linkedPerList[link.listName, default: 0] += 1
                 let reminder = remindersByID[link.reminderID] ?? remindersByMarker[taskID]
                 if let location = taskLocations[taskID] {
-                    guard reminder == nil, fetchedLists.contains(link.listName), !location.task.isDone,
+                    guard restore == nil, !lastRestore.isComing,
+                          reminder == nil, fetchedLists.contains(link.listName), !location.task.isDone,
                           reminderHasBeenGoneLongEnough(taskID, in: state) else { continue }
                     summary.tasksToCancel += 1
                     cancelTitles.append(location.task.title)
@@ -602,6 +608,7 @@ public final class SyncEngine {
                     guard !reminder.isCompleted, !allTaskIDs.contains(taskID), loadedPaths.contains(link.notePath) else { continue }
                     // Build 331: only what this run would really delete (see `goneSince`).
                     guard hasBeenGoneLongEnough(taskID, in: state) else { continue }
+                    guard restore == nil || removedHere.contains(taskID) else { continue }
                     summary.remindersToDelete += 1
                     deleteTitles.append(reminder.title)
                     if removedHere.contains(taskID) {
@@ -760,6 +767,8 @@ public final class SyncEngine {
 
             /// Open reminders left behind by notes that are gone for good, per note.
             var leftByGoneNotes: [String: Int] = [:]
+            /// Open reminders whose task is not in the restored notes, per list.
+            var leftByRestore: [String: Int] = [:]
             let deletedNotesComing = deletedNotesStillComing()
             let notesFoundGoneEarlier = Set(state.noteGoneSince.keys)
 
@@ -780,7 +789,7 @@ public final class SyncEngine {
                     do {
                         state.links[taskID] = try await reconcile(task: location.task, at: location.path, listName: listName,
                                                                   parentPrefix: parentPrefix(location.path, location.task),
-                                                                  reminder: reminder, link: link,
+                                                                  reminder: reminder, link: link, restoredAt: restore?.at,
                                                                   report: &report, updateNote: updateNote)
                     } catch {
                         try couldNotWrite(location.task.title, error)
@@ -792,6 +801,16 @@ public final class SyncEngine {
                         // and a wait that had begun starts afresh when the list is back.
                         state.reminderGoneSince[taskID] = nil
                         report.warnings.append("\(location.path): \"\(location.task.title)\" was last seen in the Reminders list \"\(link.listName)\", which is not available; left unchanged.")
+                        continue
+                    }
+                    // The list of restores is still coming from iCloud: nothing is decided yet.
+                    if lastRestore.isComing { continue }
+                    // The task came back with a restore after its reminder had gone: it stays, and
+                    // step 4 gives it a new one. At once on the device that restored; the others
+                    // leave it one more sync, or each would make one.
+                    if restore != nil, !location.task.isDone {
+                        state.links[taskID] = nil
+                        if restoredHere { state.waitingForReminder.insert(taskID) }
                         continue
                     }
                     // Reminder deleted in Apple Reminders: cancel the task instead of deleting the user's text.
@@ -817,6 +836,11 @@ public final class SyncEngine {
                     if allTaskIDs.contains(taskID) {
                         // The task moved to a note that is not synced (archived, sync: false). Leave the reminder alone.
                         state.links[taskID] = nil
+                    } else if restore != nil, loadedPaths.contains(link.notePath), !removedHere.contains(taskID) {
+                        // Made after the copy, so it is not in the restored note. That is no
+                        // removal of his: the reminder stays, and its mark links it again.
+                        state.links[taskID] = nil
+                        if !reminder.isCompleted { leftByRestore[reminder.listName, default: 0] += 1 }
                     } else if loadedPaths.contains(link.notePath) {
                         // The note was read and the task line is gone: deleted — or moved to a
                         // note whose new text iCloud has not brought yet (build 331). The first
@@ -863,6 +887,9 @@ public final class SyncEngine {
             for (path, count) in leftByGoneNotes.sorted(by: { $0.key < $1.key }) {
                 report.warnings.append("\(path) is no longer in your notes folder. Its \(count) open reminder\(count == 1 ? " stays" : "s stay") in Apple Reminders; remove \(count == 1 ? "it" : "them") there if you do not need \(count == 1 ? "it" : "them").")
             }
+            for (list, count) in leftByRestore.sorted(by: { $0.key < $1.key }) {
+                report.warnings.append("\(count) open reminder\(count == 1 ? "" : "s") in the Reminders list \"\(list)\" \(count == 1 ? "is" : "are") not in the notes you restored. \(count == 1 ? "It stays" : "They stay") in Apple Reminders.")
+            }
 
             indexTasks()
 
@@ -895,6 +922,7 @@ public final class SyncEngine {
                                                                   parentPrefix: parentPrefix(location.path, location.task),
                                                                   reminder: reminder, link: provisional,
                                                                   remindersIsNewer: isNewer(reminder, than: location.path),
+                                                                  restoredAt: restore?.at,
                                                                   report: &report, updateNote: updateNote)
                     } catch {
                         try couldNotWrite(location.task.title, error)
@@ -1047,6 +1075,10 @@ public final class SyncEngine {
         persistNotesOrForget()
         if report.writesFailed > 10 { report.warnings.append("\(report.writesFailed) changes in all could not be written this time.") }
         state.lastRun = now()
+        // Any device that finishes a sync with this restore in view is done with it.
+        if let seen = lastRestore.shown, seen.isSettled(notesWaiting: vault.notesWaitingForCloud.count, now: now()) {
+            state.settledRestore = seen.id
+        }
         state.listRenameSeen = renamesSeen
         state.listsHeldSince = listsNotMadeYet.isEmpty ? nil : (state.listsHeldSince ?? now())
         // What he removed himself and Reminders refused to give up is still his own removal.
@@ -1142,11 +1174,14 @@ public final class SyncEngine {
     // MARK: Reconciliation
 
     private func reconcile(task: TaskItem, at path: String, listName: String, parentPrefix: String?,
-                           reminder: ReminderRecord, link: TaskLink, remindersIsNewer: Bool = false,
+                           reminder: ReminderRecord, link: TaskLink, remindersIsNewer: Bool = false, restoredAt: Date? = nil,
                            report: inout SyncReport, updateNote: (String, @escaping (inout Note) -> Bool) -> Void) async throws -> TaskLink {
         var task = task
         let firstLink = link.lastTaskFingerprint.isEmpty
-        if firstLink, !remindersIsNewer, reminder.isCompleted, !task.isDone {
+        // After a restore the note is what counts: an old tick or an old title in Reminders is
+        // not taken over. What he changed in Reminders since the restore is his, as ever.
+        let restoredNoteWins = restoredAt.map { (reminder.lastModified ?? .distantPast) <= $0 } ?? false
+        if firstLink, !remindersIsNewer, !restoredNoteWins, reminder.isCompleted, !task.isDone {
             // A tick on either side is kept, whichever words win below.
             let open = task
             task.markDone(at: reminder.completedAt ?? now())
@@ -1179,7 +1214,9 @@ public final class SyncEngine {
         }
 
         let noteWins: Bool
-        if firstLink && remindersIsNewer && taskFP != reminderFP {
+        if restoredNoteWins {
+            noteWins = true
+        } else if firstLink && remindersIsNewer && taskFP != reminderFP {
             // Linked for the first time, through the mark, and Reminders was changed last: take over what Reminders has (a tick, a new title) and call nothing
             // a conflict. Only a task already finished in the note stays finished.
             noteWins = task.isDone && !reminder.isCompleted

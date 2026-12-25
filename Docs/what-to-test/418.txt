@@ -1,0 +1,6 @@
+Build 418 (26 Dec 2026) — Honest numbers, whole backups
+1. Today: the number matches the tasks you see.
+2. Tick a repeating task, then take the tick back. The copy for next time is gone again.
+3. iPhone: open a note, rename it, press Back. No empty page.
+4. Settings: make a backup, change a note, put the backup back. A page says what is going on, and PARAGON stays usable afterwards.
+5. iPad: Settings › About › Details › Last starts. If PARAGON ever closes by itself, press Share there.

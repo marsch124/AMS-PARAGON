@@ -44,6 +44,11 @@ public final class OpenEditors {
         for entry in entries { entry.flush() }
     }
 
+    /// The same for these editors only: the ones whose save was refused.
+    public func flush(_ ids: Set<UUID>) {
+        for entry in entries where ids.contains(entry.id) { entry.flush() }
+    }
+
     public func letGo(_ place: String) {
         for entry in entries { entry.letGo(place) }
     }
@@ -98,6 +103,11 @@ public struct UnsavedWordsShelf: Equatable, Sendable {
 
     /// An open editor's save was refused.
     public mutating func hold(_ words: UnsavedWords, by editor: UUID) { held[editor] = words }
+
+    /// The open editors that hold refused words of this notes folder, each with their place.
+    public func holders(in root: String) -> [UUID: String] {
+        held.filter { $0.value.root == root }.mapValues(\.place)
+    }
 
     /// The editor's words are saved, given up on purpose, or handed over with `keep`.
     public mutating func release(_ editor: UUID) { held[editor] = nil }

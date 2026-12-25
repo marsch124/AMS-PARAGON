@@ -200,5 +200,7 @@ public enum Templates {
         template
             .replacingOccurrences(of: "{{title}}", with: title)
             .replacingOccurrences(of: "{{date}}", with: date.description)
+            // A new note gets `tags:`, which invites plain words, not typing inside brackets.
+            .replacingOccurrences(of: "\ntags: []\n", with: "\ntags:\n")
     }
 }

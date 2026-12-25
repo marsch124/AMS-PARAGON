@@ -244,6 +244,12 @@ struct SettingsView: View {
                         }
                     }
                 }
+                if let waits = model.dailyCopyWaitWords {
+                    Text(waits)
+                        .font(Txt.label)
+                        .foregroundStyle(.soft)
+                        .accessibilityIdentifier("settings.backups.waiting")
+                }
                 if model.backups.isEmpty {
                     Text("No backups yet. One is saved automatically each day and before each sync. Older ones are thinned out: one a day for two weeks, one a week for two months.")
                         .font(Txt.label)

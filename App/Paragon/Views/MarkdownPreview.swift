@@ -54,9 +54,9 @@ struct MarkdownPreview: View {
         var result: [Block] = []
         var codeLines: [String]?
         var paragraph: [String] = []
-        // Under `## Worked` a line such as `- 08:02-08:54 Write the offer` is what the timer
-        // measured, not a plan block, and must not be drawn in the plan's orange (build 256).
-        var inWorked = false
+        // Only the blocks Plan and Today count: a line with times under `## Worked` or in his
+        // journal is not one, and must not be drawn in the plan's orange (build 256).
+        let planBlocks = DayPlan.blocksByLine(in: note)
 
         func flushParagraph() {
             if !paragraph.isEmpty {
@@ -96,7 +96,7 @@ struct MarkdownPreview: View {
             }
             // A plan line carries no bullet since build 152, so without this it would be swept
             // into a paragraph with the line above it and the two drawn on one row.
-            if !inWorked, let plan = DayPlan.block(in: line) {
+            if let plan = planBlocks[i] {
                 flushParagraph()
                 result.append(.planBlock(plan))
                 continue
@@ -116,7 +116,6 @@ struct MarkdownPreview: View {
             if level > 0 {
                 flushParagraph()
                 let text = String(trimmed.dropFirst(level)).trimmingCharacters(in: .whitespaces)
-                if level <= 2 { inWorked = level == 2 && text.lowercased() == "worked" }
                 result.append(.heading(level: level, text: text))
                 continue
             }

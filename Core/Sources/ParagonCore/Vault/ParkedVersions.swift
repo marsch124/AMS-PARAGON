@@ -14,8 +14,11 @@ public struct ParkedVersion: Equatable, Sendable {
     public var modifiedAt: Date?
     /// The device it was written on, as iCloud names it.
     public var device: String?
+    /// The file itself, when its letters had to be guessed: it is kept byte for byte.
+    public var bytes: Data?
 
-    public init(text: String, modifiedAt: Date? = nil, device: String? = nil) {
+    public init(text: String, modifiedAt: Date? = nil, device: String? = nil, bytes: Data? = nil) {
+        self.bytes = bytes
         self.text = text
         self.modifiedAt = modifiedAt
         self.device = device
@@ -43,16 +46,23 @@ public struct ParkedVersionsFound: Equatable, Sendable {
     public init() {}
 
     /// What the app tells him, in the editor's own words for a conflict. Nil when nothing was kept.
-    public var message: String? {
+    public var message: String? { message(hiding: nil) }
+
+    /// The same, without the title of a note in `folder`: the Work folder while Work is hidden.
+    public func message(hiding folder: String?) -> String? {
         let settings = settingsKept
             ? "The settings of this notes folder were changed on two devices at the same time. One version is in use, so please look at them once; the other is kept in the folder." : nil
-        guard let notes = messageForNotes else { return settings }
+        guard let notes = messageForNotes(hiding: folder) else { return settings }
         return settings.map { "\(notes)\n\n\($0)" } ?? notes
     }
 
-    private var messageForNotes: String? {
+    private func messageForNotes(hiding folder: String?) -> String? {
         guard let first = kept.first else { return nil }
         let notes = Set(kept.map(\.note))
+        if notes.count == 1, let folder, first.note.hasPrefix(folder + "/") {
+            return "A note was changed on two devices at the same time. "
+                + (kept.count == 1 ? "The other version is saved next to it." : "The \(kept.count) other versions are saved next to it.")
+        }
         if kept.count == 1 {
             return "\"\(first.noteTitle)\" was changed on two devices at the same time. "
                 + "The other version is saved as \"\(first.copyTitle)\" next to it."
@@ -81,8 +91,16 @@ public extension Vault {
         let note = try loadNote(relativePath: relativePath)
         var seen: [String] = [note.text]
         var copies: [Note] = []
+        var seenBytes: [Data] = []
         for version in versions {
+            if let bytes = version.bytes {
+                guard !seenBytes.contains(bytes) else { continue }
+                seenBytes.append(bytes)
+                if let copy = try keepAsItIs(bytes, besides: relativePath, at: version.modifiedAt ?? now) { copies.append(copy) }
+                continue
+            }
             var other = note
+            other.isOnlyForReading = false  // this version can be written, whatever the note is
             other.text = version.text
             guard !seen.contains(other.text) else { continue }
             seen.append(other.text)
@@ -107,6 +125,22 @@ public extension Vault {
         return copies
     }
 
+    /// A version whose letters cannot be told for sure, written as the very file it is. Nil when
+    /// the note is that file already.
+    private func keepAsItIs(_ bytes: Data, besides relativePath: String, at date: Date) throws -> Note? {
+        if let own = try? CloudFiles.read(url(for: relativePath), waitingUpTo: 0), own == bytes { return nil }
+        var number = 1
+        while true {
+            let path = Self.conflictCopyPath(for: relativePath, at: date, number: number)
+            if !CloudFiles.exists(url(for: path)) {
+                try writeFile(bytes, at: path)
+                return try loadNote(relativePath: path)
+            }
+            if let there = try? CloudFiles.read(url(for: path), waitingUpTo: 0), there == bytes { return try loadNote(relativePath: path) }
+            number += 1
+        }
+    }
+
     /// The name `saveConflictCopy` gives, with a number after the time from the second one on.
     static func conflictCopyPath(for relativePath: String, at date: Date, number: Int = 1) -> String {
         let formatter = DateFormatter()
@@ -126,6 +160,11 @@ public extension Vault {
     func settleParkedVersions(of relativePaths: [String]) -> ParkedVersionsFound {
         var found = ParkedVersionsFound()
         for path in relativePaths {
+            // A restore is writing the notes: which version is "the other one" is asked after it.
+            if isHeldForRestore {
+                found.notYet.append(path)
+                continue
+            }
             let fileURL = url(for: path)
             if isSharedStateFile(path) {
                 settleParkedList(path, into: &found)
@@ -142,9 +181,10 @@ public extension Vault {
             var readable: [(NSFileVersion, ParkedVersion)] = []
             for version in parked {
                 guard let data = try? CloudFiles.read(version.url, waitingUpTo: CloudFiles.longestWait),
-                      let text = Self.decodeText(data) else { continue }
+                      let (text, guessed) = Self.decode(data) else { continue }
                 readable.append((version, ParkedVersion(text: text, modifiedAt: version.modificationDate,
-                                                        device: version.localizedNameOfSavingComputer)))
+                                                        device: version.localizedNameOfSavingComputer,
+                                                        bytes: guessed ? data : nil)))
             }
             if readable.count < parked.count { found.notYet.append(path) }
             guard !readable.isEmpty,
@@ -220,6 +260,7 @@ extension Vault {
     /// settings cannot be put together, so a different version is kept in a file beside them.
     /// The same goes for a version that cannot be read as what it should be.
     func takeInOtherVersion(_ data: Data, of name: String, at date: Date) throws -> OtherVersionOutcome {
+        try stopIfHeld()
         let decoder = JSONDecoder()
         switch name {
         case "searches.json":

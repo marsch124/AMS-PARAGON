@@ -1,6 +1,26 @@
 # Version history
 
-The version is shown as 1.0 (417) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (418) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 418 · 26 December 2026
+
+**What PARAGON says is true, and backups are whole.** Twelve repairs, from the code check of 25 December (its numbers are in brackets).
+
+### Fixed
+- **Numbers that did not match their lists (26).** Before: "Due by today" left out tasks that only had a deadline, and a task in today's note could count twice. Now: every task counts once, and the number is what you see. Small steps no longer count in the Inbox number.
+- **"Done" and "Added" were said before anything was saved (27).** Now: PARAGON says it only when it is true.
+- **A repeating task on the 31st became the 28th for ever (41).** Now: it comes back to the 31st. Taking a tick back also takes away the next copy, if you have not changed it.
+- **Backups (30, 40).** Before: a device still waiting for iCloud could make a partial copy and count the day as done. Now: it waits, at most an hour, and Settings says how many notes are missing. Putting a backup back no longer freezes PARAGON, and what you put back stays, also in Apple Reminders. Of one day, the newest five copies of each kind are kept, plus the one from before your first restore.
+- **Doubles such as "2026-12-25 2" (31).** Before: a device that had been away made today's note before iCloud had brought the real one. Now: it waits until iCloud has reported.
+- **Ordering a list or moving a box on the Map made a note look freshly changed (32).** Now: "not changed for 30 days" looks at real changes only.
+- **Finding the note again (43).** On the iPhone, Back after Rename or Archive no longer shows an empty page. A note chosen in the iPhone's own search opens even when PARAGON was closed. Work titles stay hidden in the recent list while Work is hidden.
+- **Text stays exactly as it was (46).** PARAGON no longer tidies the lines at the top of a note that it does not know. A note written by an old program with other letter codes is shown but not changed.
+- **Two devices changing the same small thing (47).** Work notes, templates, saved searches, tags and settings changed on two devices at once are now brought together. Before, one version was lost silently.
+- **Smaller ones (48).** Capture shows "Saving…" and waits at most five seconds for the place. Short blocks stand side by side. A time block that could not be saved stays open. The order of pictures is kept. A standard template you removed stays removed.
+- **A note that cannot be saved right now says so** and is tried again every ten seconds, also while it is open.
+
+### New
+- **Settings › About › Details › Last starts (35)** shows how long the last five starts took, and crash reports from Apple, if any. They stay on your device; **Share** sends them only when you press it. This is to find out why the iPad closed itself on 24 December.
 
 ## Build 417 · 25 December 2026
 

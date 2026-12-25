@@ -17,8 +17,12 @@ public enum VaultArrival: Equatable, Sendable {
     /// The list is complete.
     case listed
 
-    /// The longest PARAGON holds back for a folder that shows it is a notes folder.
+    /// How long PARAGON holds back when iCloud says nothing at all (no internet, say) and the
+    /// folder shows no gap.
     public static let longestWait: TimeInterval = 60
+    /// The end of the wait whatever the folder looks like: a folder in it not listed yet, iCloud
+    /// still at work, or nothing of a notes folder to be seen.
+    public static let upperLimit: TimeInterval = 600
     /// How long iCloud must have been quiet after its first full report.
     public static let quietAfter: TimeInterval = 5
 
@@ -26,19 +30,34 @@ public enum VaultArrival: Equatable, Sendable {
     /// list, and one he has just had set up on this device has nothing on its way.
     public static func hasToWait(inCloud: Bool, justSetUp: Bool) -> Bool { inCloud && !justSetUp }
 
+    /// iCloud reported something a moment ago. `quietFor`: since its last word, nil when it has
+    /// not said anything yet.
+    private static func isAtWork(_ quietFor: TimeInterval?) -> Bool { quietFor.map { $0 < quietAfter } ?? false }
+
     /// Whether it is time to look into the folder (a walk through all of it).
-    public static func isTimeToLook(gathered: Bool, quietFor: TimeInterval, waited: TimeInterval) -> Bool {
-        waited >= longestWait || (gathered && quietFor >= quietAfter)
+    public static func isTimeToLook(gathered: Bool, quietFor: TimeInterval?, waited: TimeInterval) -> Bool {
+        if waited >= upperLimit { return true }
+        guard !isAtWork(quietFor) else { return false }
+        return waited >= longestWait || (gathered && quietFor != nil)
+    }
+
+    /// How long until the next try, after `looks` walks that found the folder unfinished: each
+    /// walk goes through every note, so they come further and further apart.
+    public static func pause(looks: Int, waited: TimeInterval) -> TimeInterval {
+        let pause = min(2 * pow(2, Double(min(looks, 6))), 120)
+        return min(pause, max(2, upperLimit - waited))
     }
 
     /// The answer. `gathered`: iCloud's first full report has come. `waited`: since opening.
-    public static func standing(gathered: Bool, quietFor: TimeInterval, waited: TimeInterval,
+    public static func standing(gathered: Bool, quietFor: TimeInterval?, waited: TimeInterval,
                                 look: FolderLook) -> VaultArrival {
         guard isTimeToLook(gathered: gathered, quietFor: quietFor, waited: waited) else { return .arriving }
-        // A notes folder this device has used before, and nothing of it to be seen: that is a
-        // list that has not come, however long it takes. Never filled as if it were new.
-        guard look.isVault, !look.unreadable else { return .arriving }
-        if look.foldersNotListed > 0 { return waited >= longestWait ? .waitedLongEnough : .arriving }
-        return gathered && quietFor >= quietAfter ? .listed : .waitedLongEnough
+        // A notes folder this device has used before with nothing of it to be seen, or with a
+        // folder in it whose contents are not listed: today's note may be in what is missing.
+        // Even at the end of the wait it is never filled as if it were new.
+        if !look.isVault || look.unreadable || look.foldersNotListed > 0 {
+            return waited >= upperLimit ? .waitedLongEnough : .arriving
+        }
+        return gathered && quietFor != nil && !isAtWork(quietFor) ? .listed : .waitedLongEnough
     }
 }
