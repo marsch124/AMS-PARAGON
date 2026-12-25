@@ -1525,6 +1525,7 @@ final class AppModel: ObservableObject {
         reminderQuestions = .init()
         noteMoves = NoteMoves()
         forgetRemovedHere(ifOtherFolderThan: opened.rootURL)
+        if vault?.rootURL != opened.rootURL { forgetDailyCopyWait() }
         vault = opened
         // A different vault is a different picture: nothing written for the old one may decide
         // that this one needs no new file (build 271).
@@ -1574,14 +1575,16 @@ final class AppModel: ObservableObject {
         let root: URL = vault.rootURL
         let config: VaultConfig = vault.config
         arrivalTask = Task { @MainActor [weak self] in
+            var looks = 0
             while !Task.isCancelled {
-                let waited = Date().timeIntervalSince(opened)
-                try? await Task.sleep(for: .seconds(waited > VaultArrival.longestWait ? 10 : 2))
+                try? await Task.sleep(for: .seconds(VaultArrival.pause(looks: looks, waited: Date().timeIntervalSince(opened))))
                 guard !Task.isCancelled, let self, self.vault === vault else { return }
+                if self.isRestoring { continue }
                 let gathered = self.cloudWatcher.hasGathered
-                @MainActor func quiet() -> TimeInterval { self.cloudWatcher.lastHeard.map { Date().timeIntervalSince($0) } ?? 0 }
+                @MainActor func quiet() -> TimeInterval? { self.cloudWatcher.lastHeard.map { Date().timeIntervalSince($0) } }
                 guard VaultArrival.isTimeToLook(gathered: gathered, quietFor: quiet(),
                                                 waited: Date().timeIntervalSince(opened)) else { continue }
+                looks += 1
                 let look: FolderLook = await AppModel.offMain { FolderLook.look(at: root, config: config) }
                 guard !Task.isCancelled, self.vault === vault else { return }
                 let standing = VaultArrival.standing(gathered: gathered, quietFor: quiet(),
@@ -1604,6 +1607,7 @@ final class AppModel: ObservableObject {
         }
         flushPendingEdits()
         guard settleFocusBeforeLeavingVault() else { return }
+        forgetDailyCopyWait()
         arrivalTask?.cancel()
         autoSyncTask?.cancel()
         noteDeviceTask?.cancel()
@@ -2550,10 +2554,16 @@ final class AppModel: ObservableObject {
             refreshSnippets()   // reads the tags made and not used yet
             firstPicks = vault.firstPicks()
         }
-        guard let message = found.message else { return }
+        // A work note is not named while Work is hidden, here or in the log.
+        let hidden = workRevealed ? nil : vault.config.workFolder
+        guard let message = found.message(hiding: hidden) else { return }
         for kept in found.kept {
             parkedTries[kept.note] = nil
-            log("iCloud had parked a version of \(kept.note); kept as \(kept.copy)")
+            if let hidden, kept.note.hasPrefix(hidden + "/") {
+                log("iCloud had parked a version of a note; kept beside it")
+            } else {
+                log("iCloud had parked a version of \(kept.note); kept as \(kept.copy)")
+            }
         }
         // The copies are new notes: shown now, unless a sync is running, whose own re-read follows.
         if !isSyncing { reload() }
@@ -6992,22 +7002,62 @@ final class AppModel: ObservableObject {
 
     // MARK: The day's copy while notes are still coming (audit finding 30a)
 
-    private var dailyCopyWaitsSince: Date?
+    /// Since when the day's copy waits, and for which folder. Kept on the device: a wait that
+    /// began anew with every start never came to its end when he opens PARAGON for minutes only.
+    private var dailyCopyWaitsSince: Date? {
+        get {
+            guard let vault, defaults.string(forKey: "dailyCopyWaitsVault") == vault.rootURL.path else { return nil }
+            return defaults.object(forKey: "dailyCopyWaitsSince") as? Date
+        }
+        set {
+            defaults.set(newValue, forKey: "dailyCopyWaitsSince")
+            defaults.set(newValue == nil ? nil : vault?.rootURL.path, forKey: "dailyCopyWaitsVault")
+        }
+    }
     private var dailyCopyRetry: Task<Void, Never>?
     /// The day a copy with notes missing was made, inside and outside: one such copy a day.
-    private var insidePartDay: String?
-    private var outsidePartDay: String?
+    private var insidePartDay: String? {
+        get { defaults.string(forKey: "insidePartDay") }
+        set { defaults.set(newValue, forKey: "insidePartDay") }
+    }
+    private var outsidePartDay: String? {
+        get { defaults.string(forKey: "outsidePartDay") }
+        set { defaults.set(newValue, forKey: "outsidePartDay") }
+    }
+    /// What Settings says while the day's copy waits; nil when it does not.
+    @Published private(set) var dailyCopyWaitWords: String?
+
+    /// The folder is closed or another one opened: the wait belonged to the old one.
+    private func forgetDailyCopyWait() {
+        dailyCopyRetry?.cancel()
+        dailyCopyRetry = nil
+        dailyCopyWaitsSince = nil
+        insidePartDay = nil
+        outsidePartDay = nil
+        dailyCopyWaitWords = nil
+    }
 
     /// `DailyCopy.isDue`; when it is not, looks again in five minutes, also on a Mac left open.
     private func mayMakeDailyCopy(partMadeToday: Bool) -> Bool {
         let waiting = notesWaitingForCloud.count
-        if waiting == 0 { dailyCopyWaitsSince = nil } else if dailyCopyWaitsSince == nil { dailyCopyWaitsSince = Date() }
-        let waited = dailyCopyWaitsSince.map { Date().timeIntervalSince($0) } ?? 0
-        if DailyCopy.isDue(waiting: waiting, waitedFor: waited, partMadeToday: partMadeToday) { return true }
+        let stored = dailyCopyWaitsSince
+        let since = DailyCopy.waitsSince(stored: stored, waiting: waiting, now: Date())
+        if since != stored { dailyCopyWaitsSince = since }
+        let waited = since.map { Date().timeIntervalSince($0) } ?? 0
+        if DailyCopy.isDue(waiting: waiting, waitedFor: waited, partMadeToday: partMadeToday) {
+            if dailyCopyWaitWords != nil { dailyCopyWaitWords = nil }
+            return true
+        }
+        // Once a copy with gaps is made there is no hour to name: its row says what is missing.
+        let words = partMadeToday ? nil : since.map {
+            DailyCopy.words(waiting: waiting, until: DayWords.time($0.addingTimeInterval(DailyCopy.longestWait)))
+        }
+        if dailyCopyWaitWords != words { dailyCopyWaitWords = words }
         if dailyCopyRetry == nil {
             log("the day's backup waits: \(waiting) notes still coming")
             dailyCopyRetry = Task { @MainActor [weak self] in
                 try? await Task.sleep(for: .seconds(300))
+                guard !Task.isCancelled else { return }
                 self?.dailyCopyRetry = nil
                 self?.backUpDaily()
             }

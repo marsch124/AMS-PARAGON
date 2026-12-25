@@ -53,6 +53,9 @@ public struct Note: Equatable, Identifiable, Sendable {
     /// feed; `fileText` puts the endings back, so a save does not change every line of a note
     /// another program wrote (audit finding 46).
     public var hasWindowsLines = false
+    /// The file starts with a byte-order mark (some Windows programs look for it). Not part of
+    /// the text in here; `fileText` puts it back.
+    public var hasByteOrderMark = false
     /// The file is not UTF-8 and was read by guessing its letters. It is shown, but never
     /// written: a wrong guess would be saved over the real letters (audit finding 46).
     public var isOnlyForReading = false
@@ -72,6 +75,7 @@ public struct Note: Equatable, Identifiable, Sendable {
         let parsed = Frontmatter.parse(text)
         self.init(relativePath: relativePath, kind: kind, frontmatter: parsed.frontmatter, body: parsed.body, modifiedAt: modifiedAt)
         hasWindowsLines = Self.endsLinesTheWindowsWay(text)
+        hasByteOrderMark = text.unicodeScalars.first == "\u{FEFF}"
     }
 
     /// True when most line ends are CR LF.
@@ -86,14 +90,15 @@ public struct Note: Equatable, Identifiable, Sendable {
         return windows > plain
     }
 
-    /// What is written into the file: `text`, with the line ends the file had.
+    /// What is written into the file: `text`, with the line ends and the byte-order mark the
+    /// file had.
     public var fileText: String {
-        hasWindowsLines ? text.replacingOccurrences(of: "\n", with: "\r\n") : text
+        (hasByteOrderMark ? "\u{FEFF}" : "") + (hasWindowsLines ? text.replacingOccurrences(of: "\n", with: "\r\n") : text)
     }
 
     /// Full file contents.
     public var text: String {
-        get { frontmatter.serialized() + body }
+        get { frontmatter.joined(with: body) }
         set {
             let parsed = Frontmatter.parse(newValue)
             frontmatter = parsed.frontmatter

@@ -640,12 +640,19 @@ public enum TaskParser {
         rest = extract(doneRegex, from: rest) { doneStamp = $0.trimmingCharacters(in: .whitespaces) }
         // The first one written counts. Words this build cannot read are kept as they are.
         // Behind the rule there may be the day it really wants (audit finding 41).
+        // or before it: he may type the two in either order. `extract` goes from the last to the first.
         var repeatDay: Int?
+        var loneDay: String?
         rest = extract(repeatRegex, from: rest) {
-            if repeatDay == nil { repeatDay = wantedDay(in: unreadRepeat) }
+            if let day = wantedDay(in: $0) {
+                repeatDay = day
+                loneDay = $0
+                return
+            }
             repeatRule = RepeatRule($0)
             unreadRepeat = repeatRule == nil ? $0 : nil
         }
+        if repeatRule == nil, unreadRepeat == nil { unreadRepeat = loneDay }
         rest = extract(sinceRegex, from: rest) { since = DateOnly($0) }
         rest = extract(deadlineRegex, from: rest) { deadline = DateOnly($0) ?? deadline }
         rest = extract(placeRegex, from: rest) {
@@ -680,7 +687,7 @@ public enum TaskParser {
 
     /// 31 out of "day 31"; nil for any other words.
     private static func wantedDay(in words: String?) -> Int? {
-        guard let words, words.hasPrefix("day "), let day = Int(words.dropFirst(4)), (29...31).contains(day) else { return nil }
+        guard let words = words?.trimmingCharacters(in: .whitespaces).lowercased(), words.hasPrefix("day "), let day = Int(words.dropFirst(4).trimmingCharacters(in: .whitespaces)), (29...31).contains(day) else { return nil }
         return day
     }
 

@@ -83,6 +83,14 @@ public struct VaultBackup: Identifiable, Equatable, Sendable {
             if ofOneKind[kind, default: 0] <= keptOfOneKindPerDay
                 || now.timeIntervalSince(copy.date) < alwaysKeptFor { keep.insert(copy.folderName) }
         }
+        // The first restore of a day saved the notes as they were before any of it; when he tries
+        // several copies one after another, that one is the way back. It stays as long as a
+        // day's copy does.
+        var daysWithRestore: Set<Date> = []
+        for copy in newestFirst.reversed() where copy.reason == "before restore" {
+            let day = calendar.startOfDay(for: copy.date)
+            if day >= dayLimit, daysWithRestore.insert(day).inserted { keep.insert(copy.folderName) }
+        }
         var seenDays: Set<Date> = []
         var seenWeeks: Set<String> = []
         // The day's and the week's copy is one that is not a before-sync copy when there is one:
@@ -664,6 +672,7 @@ public extension Vault {
             let folder = (path as NSString).deletingLastPathComponent
             path = folder.isEmpty ? real : "\(folder)/\(real)"
         }
+        if path == Self.lastRestoreFileName { return true }
         if path.hasPrefix(VaultDevices.folderName + "/") { return true }
         if path.hasPrefix(deletedFolderURL.lastPathComponent + "/") { return true }
         guard path.hasPrefix("sync-state-") else { return false }
@@ -716,7 +725,16 @@ public extension Vault {
         // not in them as removed.
         let ownState = deviceID.map { syncStateURL(deviceID: $0).lastPathComponent }
         let files = walker.compactMap { $0 as? URL }
+        // Before the first file: from here on the notes win at the next sync of every device,
+        // also when the restore is cut off (`LastRestore`). Without this mark nothing is restored.
+        try noteRestore(LastRestore(at: now, deviceID: deviceID))
+        // Not in the copy, or not readable: the newer memory must not stand beside older notes.
+        var memoryIsSettled = false
         for fileURL in files.filter({ $0.lastPathComponent == ownState }) + files.filter({ $0.lastPathComponent != ownState }) {
+            if fileURL.lastPathComponent != ownState, !memoryIsSettled, let deviceID {
+                setSyncMemoryAside(deviceID: deviceID, now: now)
+                memoryIsSettled = true
+            }
             guard (try? fileURL.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else { continue }
             // From path components, so a symlinked or oddly spelled path cannot turn into a
             // relative path that escapes the vault.
@@ -766,6 +784,7 @@ public extension Vault {
             // fails — the disk is full, the source went away — leaves the vault file as it was.
             if Self.putBack(fileURL, over: destination) {
                 written += 1
+                if fileURL.lastPathComponent == ownState { memoryIsSettled = true }
                 if relative.lowercased().hasSuffix(".md") { notes += 1 }
             } else {
                 // Half a restore is worse than a reported one: keep going and name the rest.
@@ -847,6 +866,8 @@ public extension Vault {
             try? fm.removeItem(at: target)
             try fm.copyItem(at: source, to: target)
         }
+        // The rehearsal has to know of a restore too, or it would foretell another sync.
+        if case .value(let restore) = lastRestore() { try Vault(rootURL: destination, config: config).noteRestore(restore) }
     }
 
     /// Every file worth copying: the notes, the config and the sync state. Backups are skipped.
@@ -875,6 +896,8 @@ public extension Vault {
                     || (withPictures && Self.pictureExtensions.contains(ext)) else { continue }
             // Review of build 319: a move's markers belong to the folder, not to the notes.
             guard !VaultMove.isMoveOwn(relative) else { continue }
+            // So does the mark of the last restore.
+            guard relative != "\(Self.stateFolderName)/\(Self.lastRestoreFileName)" else { continue }
             paths.append(relative)
         }
         return paths.sorted()
