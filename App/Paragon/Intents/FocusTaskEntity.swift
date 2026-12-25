@@ -43,6 +43,8 @@ struct FocusTaskQuery: EntityStringQuery {
     @MainActor
     func entities(for identifiers: [String]) async throws -> [FocusTaskEntity] {
         let model = AppModel.shared
+        // Audit 49: Shortcuts may start PARAGON in the background and ask before the notes are open.
+        await model.vaultOnceOpen()
         let open = model.index.openTasks()
         return identifiers.compactMap { wanted in
             open.first { FocusTaskEntity.identity(of: $0) == wanted }.map(FocusTaskEntity.init)
@@ -52,11 +54,13 @@ struct FocusTaskQuery: EntityStringQuery {
     /// Due today and overdue first, then each project's next action.
     @MainActor
     func suggestedEntities() async throws -> [FocusTaskEntity] {
-        AppModel.shared.focusSuggestions().map(FocusTaskEntity.init)
+        await AppModel.shared.vaultOnceOpen()
+        return AppModel.shared.focusSuggestions().map(FocusTaskEntity.init)
     }
 
     @MainActor
     func entities(matching string: String) async throws -> [FocusTaskEntity] {
-        AppModel.shared.focusMatches(string).map(FocusTaskEntity.init)
+        await AppModel.shared.vaultOnceOpen()
+        return AppModel.shared.focusMatches(string).map(FocusTaskEntity.init)
     }
 }

@@ -21,6 +21,23 @@ public struct ReminderRecord: Equatable, Sendable {
     /// A place alarm on the reminder (round 350): Apple Reminders watches it and rings on
     /// arriving or leaving. Nil when the reminder has none.
     public var place: ReminderPlace?
+    /// Audit 49: the reminder has a repeat rule set in Apple Reminders. PARAGON does not read
+    /// the rule; it only leaves such reminders out of the clean-up of doubles.
+    public var repeats: Bool
+    /// Audit 49: the moment a due time means, only when it was set in another time zone and
+    /// this device's clock shows another time then. Nil for every other reminder.
+    public var dueMoment: Date?
+
+    /// See `dueMoment`. `parts` are the reminder's own, with the zone they were written in.
+    public static func dueMoment(of parts: DateComponents?, here: TimeZone = .current) -> Date? {
+        guard let parts, let zone = parts.timeZone, parts.hour != nil, parts.minute != nil,
+              let day = DateOnly(components: parts), let time = TimeOfDay(components: parts) else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        guard let moment = calendar.date(from: day.dateComponents(at: time)),
+              zone.secondsFromGMT(for: moment) != here.secondsFromGMT(for: moment) else { return nil }
+        return moment
+    }
 
     public init(identifier: String = "",
                 listName: String,
@@ -34,7 +51,9 @@ public struct ReminderRecord: Equatable, Sendable {
                 notes: String? = nil,
                 lastModified: Date? = nil,
                 createdAt: Date? = nil,
-                place: ReminderPlace? = nil) {
+                place: ReminderPlace? = nil,
+                repeats: Bool = false,
+                dueMoment: Date? = nil) {
         self.identifier = identifier
         self.listName = listName
         self.listID = listID
@@ -48,6 +67,8 @@ public struct ReminderRecord: Equatable, Sendable {
         self.notes = notes
         self.lastModified = lastModified
         self.place = place
+        self.repeats = repeats
+        self.dueMoment = dueMoment
     }
 }
 
@@ -95,6 +116,9 @@ public protocol RemindersStore: AnyObject {
     /// Every list with its identity. Two lists may have the same name.
     func lists() async throws -> [ReminderList]
     func ensureList(named name: String) async throws
+    /// Gives the list with this identity another name (audit 23). The reminders stay in it.
+    /// Throws when it is not there under `old`, or may not be renamed.
+    func renameList(id: String, from old: String, to new: String) async throws
     /// Throws when the list is not there or could not be fetched: an empty answer always means
     /// "the list is empty", never "the fetch failed".
     func reminders(inList name: String) async throws -> [ReminderRecord]
@@ -123,6 +147,9 @@ public final class InMemoryRemindersStore: RemindersStore {
     public var beforeFetch: (() throws -> Void)?
     public var failNextCreate = false
     public var failNextUpdate = false
+    /// Audit 22: writes that fail every time, by the reminder's title.
+    public var refusedTitles: Set<String> = []
+    public var failRenames = false
     /// Simulates Apple Reminders failing to answer: every fetch throws while this is set.
     public var failFetches = false
 
@@ -156,6 +183,11 @@ public final class InMemoryRemindersStore: RemindersStore {
     public func ensureList(named name: String) async throws {
         if !lists.contains(name) { lists.append(name) }
         if listIDs[name] == nil { listIDs[name] = newListID() }
+    }
+
+    public func renameList(id: String, from old: String, to new: String) async throws {
+        guard !failRenames, listIDs[old] == id, !lists.contains(new) else { throw RemindersStoreError.listNotFound(old) }
+        simulateUserRenameList(old, to: new)
     }
 
     /// Removes a list and everything in it, as if the user did it in the Reminders app.
@@ -194,6 +226,7 @@ public final class InMemoryRemindersStore: RemindersStore {
 
     public func create(_ draft: ReminderRecord) async throws -> ReminderRecord {
         if failNextCreate { failNextCreate = false; throw RemindersStoreError.reminderNotFound("simulated failure") }
+        if refusedTitles.contains(draft.title) { throw RemindersStoreError.underlying("simulated refusal") }
         try await ensureList(named: draft.listName)
         counter += 1
         var record = draft
@@ -207,6 +240,7 @@ public final class InMemoryRemindersStore: RemindersStore {
 
     public func update(_ record: ReminderRecord) async throws {
         if failNextUpdate { failNextUpdate = false; throw RemindersStoreError.reminderNotFound("simulated failure") }
+        if refusedTitles.contains(record.title) { throw RemindersStoreError.underlying("simulated refusal") }
         guard records[record.identifier] != nil else { throw RemindersStoreError.reminderNotFound(record.identifier) }
         try await ensureList(named: record.listName)
         var updated = record

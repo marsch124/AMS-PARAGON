@@ -194,6 +194,11 @@ final class SyncEngineTests: XCTestCase {
         try await engine.run()
         let r = try await store.reminders(inList: "Inbox")[0]
         try await store.delete(identifier: r.identifier)
+        // Audit 24a: the first sync that misses the reminder only writes the time down.
+        engine.goneGrace = 0
+        let first = try await engine.run()
+        XCTAssertEqual(first.tasksCancelled, 0)
+        XCTAssertEqual(first.tasksWaitingToCancel, 1)
         let report = try await engine.run()
         XCTAssertEqual(report.tasksCancelled, 1)
         XCTAssertEqual(try inbox().tasks[0].status, .cancelled)
@@ -415,14 +420,14 @@ final class SyncEngineTests: XCTestCase {
     func testIdsSurviveAFailureWhileTalkingToReminders() async throws {
         try writeInbox("- [ ] Buy milk\n- [ ] Buy bread\n")
         store.failNextCreate = true
-        do {
-            try await engine.run()
-            XCTFail("expected the simulated failure")
-        } catch {}
+        // Audit 22: a refused write no longer ends the run; the other reminder is made.
+        let failed = try await engine.run()
+        XCTAssertEqual(failed.writesFailed, 1)
+        XCTAssertEqual(failed.remindersCreated, 1)
         let ids = try inbox().tasks.compactMap(\.id)
         XCTAssertEqual(ids.count, 2, "ids are written before Reminders is touched")
         let report = try await engine.run()
-        XCTAssertEqual(report.remindersCreated, 2)
+        XCTAssertEqual(report.remindersCreated, 1)
         XCTAssertEqual(report.idsAssigned, 0)
         let again = try await engine.run()
         XCTAssertEqual(again.remindersCreated, 0)

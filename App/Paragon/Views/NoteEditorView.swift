@@ -2027,6 +2027,14 @@ struct NoteHeader: View {
             }
             if note.kind.isTaskKind {
                 fact("Reminders list:", note.isSyncEnabled && !note.isArchived ? listName(for: note) : "Not synced")
+                // Audit 25: another note already uses this list, so this one's tasks are not synced.
+                if let left = model.lastReport?.notesLeftOut.first(where: { $0.path == note.relativePath }) {
+                    Text(left.words)
+                        .font(Txt.label)
+                        .foregroundStyle(Theme.attention.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("note.notSynced")
+                }
                 // Build 361: share the list with someone (projects and areas that sync).
                 if (note.kind == .project || note.kind == .area) && note.isSyncEnabled && !note.isArchived,
                    shows(set: note.isShared) {

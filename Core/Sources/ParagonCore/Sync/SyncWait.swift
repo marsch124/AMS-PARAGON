@@ -9,6 +9,18 @@ import Foundation
 /// is the safety rule of builds 106 and 261. Now the sync waits: the app remembers that one
 /// was asked for, and the first re-read that finds the whole vault here starts it.
 public enum SyncWait {
+    /// Audit 49: questions that are asked one after the other. Until then a second one (another
+    /// note deleted while the first question was up) took the first one's place unanswered.
+    public struct Questions<Question: Sendable>: Sendable {
+        private var line: [Question] = []
+        public init() {}
+        /// The question to show now, or nil.
+        public var current: Question? { line.first }
+        public mutating func ask(_ question: Question) { line.append(question) }
+        /// The one shown has been answered; the next takes its turn.
+        public mutating func answered() { if !line.isEmpty { line.removeFirst() } }
+    }
+
     public enum Step: Equatable, Sendable {
         /// Every note is here and current: start the waiting sync now.
         case start
@@ -44,13 +56,17 @@ public enum SyncWait {
 public enum SyncStatus {
     /// What the line says. The first that applies wins: a running sync, then a waiting one,
     /// then the last one's outcome.
+    /// `stopped` (audit 21): the last sync stopped to ask and has had no answer. `toLookAt`
+    /// (audit 22 and 25): `SyncReport.toLookAt`.
     public static func line(syncing: Bool, waiting: Bool, finishedAt: Date?, conflicts: Int,
+                            stopped: Bool = false, toLookAt: Int = 0,
                             now: Date = Date(), calendar: Calendar = .current) -> String {
         if syncing { return "Syncing…" }
+        if stopped { return "Sync stopped to ask you" }
         if waiting { return SyncWait.waitingLine }
         guard let finishedAt else { return "Not synced yet" }
         if conflicts > 0 { return "Last sync: \(conflicts) conflict\(conflicts == 1 ? "" : "s")" }
-        let clock = DayWords.time(finishedAt, calendar: calendar)
+        let clock = DayWords.time(finishedAt, calendar: calendar) + (toLookAt > 0 ? " \u{00B7} \(toLookAt) to look at" : "")
         if calendar.isDate(finishedAt, inSameDayAs: now) { return "Synced at \(clock)" }
         if let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
            calendar.isDate(finishedAt, inSameDayAs: yesterday) { return "Synced yesterday at \(clock)" }
@@ -75,9 +91,11 @@ public enum SyncRing {
     public static let span: TimeInterval = 2 * 60 * 60
     public static let freshFor: TimeInterval = 60 * 60
 
-    public static func mood(syncing: Bool, waiting: Bool, finishedAt: Date?, conflicts: Int,
+    /// Yellow while the sync waits, for iCloud or (audit 21) for an answer.
+    public static func mood(syncing: Bool, waiting: Bool, finishedAt: Date?, conflicts: Int, stopped: Bool = false,
                             now: Date = Date()) -> Mood {
         if syncing { return .fresh }
+        if stopped { return .aging }
         if SyncStatus.isProblem(syncing: syncing, waiting: waiting, finishedAt: finishedAt, conflicts: conflicts) { return .problem }
         if waiting { return .aging }
         guard let finishedAt else { return .none }
@@ -86,9 +104,9 @@ public enum SyncRing {
 
     /// How much of the ring is drawn, 0 to 1. Full while syncing and when something is wrong
     /// (a whole red ring), empty when there has never been a sync.
-    public static func fill(syncing: Bool, waiting: Bool, finishedAt: Date?, conflicts: Int,
+    public static func fill(syncing: Bool, waiting: Bool, finishedAt: Date?, conflicts: Int, stopped: Bool = false,
                             now: Date = Date()) -> Double {
-        if syncing || waiting { return 1 }
+        if syncing || waiting || stopped { return 1 }
         if SyncStatus.isProblem(syncing: syncing, waiting: waiting, finishedAt: finishedAt, conflicts: conflicts) { return 1 }
         guard let finishedAt else { return 0 }
         let age = max(0, now.timeIntervalSince(finishedAt))
@@ -96,9 +114,10 @@ public enum SyncRing {
     }
 
     /// The small word under the button.
-    public static func word(syncing: Bool, waiting: Bool, finishedAt: Date?, conflicts: Int,
+    public static func word(syncing: Bool, waiting: Bool, finishedAt: Date?, conflicts: Int, stopped: Bool = false,
                             now: Date = Date(), calendar: Calendar = .current) -> String {
         if syncing { return "Syncing" }
+        if stopped { return "Stopped to ask" }
         if waiting { return "iCloud" }
         guard let finishedAt else { return "Not synced yet" }
         if conflicts > 0 { return conflicts == 1 ? "1 conflict" : "\(conflicts) conflicts" }
@@ -116,11 +135,14 @@ extension SyncRing {
     /// and from a whole day on "Synced" with the date. Syncing, iCloud and conflicts as before.
     /// The Mac menu bar keeps the short `word`: it has no room for a sentence.
     public static func caption(syncing: Bool, waiting: Bool, finishedAt: Date?, conflicts: Int,
+                               stopped: Bool = false, toLookAt: Int = 0,
                                now: Date = Date(), calendar: Calendar = .current) -> String {
         if syncing { return "Syncing" }
+        if stopped { return "Sync stopped to ask" }
         if waiting { return "iCloud" }
         guard let finishedAt else { return "Not synced" }
         if conflicts > 0 { return conflicts == 1 ? "1 conflict" : "\(conflicts) conflicts" }
+        if toLookAt > 0 { return "Synced \u{00B7} \(toLookAt) to look at" }
         return "Synced " + ago(finishedAt, now: now, calendar: calendar)
     }
 

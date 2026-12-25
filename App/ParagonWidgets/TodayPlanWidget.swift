@@ -145,8 +145,13 @@ struct TodayWideProvider: TimelineProvider {
             completion(Timeline(entries: [fresh], policy: .after(now.addingTimeInterval(15 * 60))))
             return
         }
-        let entries = PlanGlance.entryDates(from: now, snapshot: snapshot).map { moment in
-            ParagonEntry(date: moment, snapshot: snapshot, folderFound: true, ticks: fresh.ticks)
+        // Audit 49: a press that could not be written down is said for two minutes.
+        let until = WidgetPressTrouble.shownUntil(at: now)
+        var moments = PlanGlance.entryDates(from: now, snapshot: snapshot)
+        if let until { moments = Set(moments + [until]).sorted() }
+        let entries = moments.map { moment in
+            ParagonEntry(date: moment, snapshot: snapshot, folderFound: true, ticks: fresh.ticks,
+                         pressNotSaved: until.map { moment < $0 } ?? false)
         }
         completion(Timeline(entries: entries, policy: .after(now.addingTimeInterval(60 * 60))))
     }

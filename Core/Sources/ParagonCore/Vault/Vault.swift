@@ -480,9 +480,8 @@ public final class Vault {
         }
         let template = (try? String(contentsOf: templatesURL.appendingPathComponent("Weekly.md"), encoding: .utf8)) ?? Templates.weekly
         let text = Templates.fill(template, title: week.title, date: week.monday)
-        let note = Note(relativePath: path, kind: .daily, text: text, modifiedAt: Date())
-        try save(note)
-        return note
+        let note = Note(relativePath: path, kind: .daily, text: text, modifiedAt: nil)
+        return try save(note)
     }
 
     // MARK: Daily notes
@@ -503,9 +502,8 @@ public final class Vault {
         }
         let template = (try? String(contentsOf: templatesURL.appendingPathComponent("Daily.md"), encoding: .utf8)) ?? Templates.daily
         let text = Templates.fill(template, title: Note.dailyHeading(for: date), date: date)
-        let note = Note(relativePath: path, kind: .daily, text: text, modifiedAt: Date())
-        try save(note)
-        return note
+        let note = Note(relativePath: path, kind: .daily, text: text, modifiedAt: nil)
+        return try save(note)
     }
 
     /// How many notes a read **off the main thread** may wait for iCloud to send — the sync
@@ -635,6 +633,13 @@ public final class Vault {
            Vault.isAnotherVersion(onDisk: onDisk, loaded: loaded) {
             throw VaultError.modifiedOnDisk(note.relativePath)
         }
+        // Audit 24c: a note that was read from a file (it carries that file's date) and whose
+        // file is no longer there was renamed, archived or removed elsewhere, or iCloud holds it
+        // as a placeholder. Writing it here would bring the old note back beside the new one. A
+        // new note carries no date.
+        if !force, note.modifiedAt != nil, !fm.fileExists(atPath: fileURL.path) {
+            throw VaultError.modifiedOnDisk(note.relativePath)
+        }
         try fm.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         try note.text.write(to: fileURL, atomically: true, encoding: .utf8)
         var saved = note
@@ -679,7 +684,7 @@ public final class Vault {
         var text = template.flatMap { templateText(named: $0) } ?? templateText(for: kind) ?? Templates.minimal(kind: kind)
         text = Templates.fill(text, title: cleanTitle, date: DateOnly.today())
         if !text.hasSuffix("\n") { text += "\n" }
-        var note = Note(relativePath: relativePath, kind: kind, text: text, modifiedAt: Date())
+        var note = Note(relativePath: relativePath, kind: kind, text: text, modifiedAt: nil)
         note.frontmatter.set("title", cleanTitle)
         if note.frontmatter.string("type") == nil { note.frontmatter.set("type", kind.frontmatterType) }
         if note.frontmatter.string("created") == nil { note.frontmatter.set("created", DateOnly.today().description) }
@@ -688,8 +693,7 @@ public final class Vault {
         if !cleanTags.isEmpty { note.frontmatter.set("tags", list: cleanTags) }
         // In the same write as the note itself, so there is never a note without them.
         note.appendTaskBlock(taskLines)
-        try save(note)
-        return note
+        return try save(note)
     }
 
     public func templateText(for kind: ParaKind) -> String? {

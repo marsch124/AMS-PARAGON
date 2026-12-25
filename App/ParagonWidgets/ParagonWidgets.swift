@@ -45,6 +45,8 @@ struct ParagonEntry: TimelineEntry {
     var folderFound: Bool = true
     /// Tasks ticked on a widget that PARAGON has not written into their notes yet (build 317).
     var ticks: [WidgetTick] = []
+    /// Audit 49: a press on a tick circle a moment ago could not be written down.
+    var pressNotSaved = false
 }
 
 extension ParagonEntry {
@@ -80,14 +82,19 @@ struct ParagonProvider: TimelineProvider {
     func getTimeline(in context: Context, completion: @escaping (Timeline<ParagonEntry>) -> Void) {
         // Now, and midnight: nothing in the snapshot changes on its own during a day — the app
         // calls `reloadAllTimelines()` whenever the vault does — but "today" does, and a list
-        // from yesterday is exactly what this widget must not show (audit finding 19).
+        // from yesterday is exactly what this widget must not show (audit finding 19). While a
+        // press could not be recorded, one more entry takes that message away again (49).
         let now = currentEntry()
+        let until = WidgetPressTrouble.shownUntil()
         let midnight = Calendar.current.nextDate(after: Date(),
                                                  matching: DateComponents(hour: 0, minute: 1),
                                                  matchingPolicy: .nextTime) ?? Date().addingTimeInterval(3600)
-        let entries = WidgetSnapshot.dayEntryDates(from: now.date).map { moment -> ParagonEntry in
+        var moments = WidgetSnapshot.dayEntryDates(from: now.date)
+        if let until, until > now.date { moments.append(until) }
+        let entries = moments.sorted().map { moment -> ParagonEntry in
             var entry = now
             entry.date = moment
+            entry.pressNotSaved = until.map { moment < $0 } ?? false
             return entry
         }
         completion(Timeline(entries: entries, policy: .after(midnight)))
@@ -322,7 +329,16 @@ struct ActionsWidgetView: View {
             }
             Spacer(minLength: 0)
             HStack(spacing: 6) {
-                WidgetFoot(entry: entry)
+                if entry.pressNotSaved, family != .systemSmall {
+                    Text(WidgetPressTrouble.words)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .layoutPriority(1)
+                } else {
+                    WidgetFoot(entry: entry)
+                }
                 if plan.more > 0, moreInFoot {
                     Spacer(minLength: 0)
                     Text("and \(plan.more) more")

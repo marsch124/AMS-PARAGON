@@ -168,7 +168,7 @@ enum AppSheet: String, Identifiable {
 
 /// Bumped on every push so the running build can be told apart from an older one.
 enum BuildStamp {
-    static let number = 416
+    static let number = 417
 }
 
 @MainActor
@@ -1484,6 +1484,8 @@ final class AppModel: ObservableObject {
         vaultProblem = nil
         selectedNotePath = nil
         clearHistory()
+        syncStoppedToAsk = false
+        reminderQuestions = .init()
         vault = opened
         // A different vault is a different picture: nothing written for the old one may decide
         // that this one needs no new file (build 271).
@@ -1519,6 +1521,7 @@ final class AppModel: ObservableObject {
         noteDeviceTask = nil
         autoSyncTask = nil
         syncWaitsForCloud = false
+        syncStoppedToAsk = false
         securityScopedURL?.stopAccessingSecurityScopedResource()
         securityScopedURL = nil
         defaults.removeObject(forKey: bookmarkKey)
@@ -2694,6 +2697,13 @@ final class AppModel: ObservableObject {
             rememberRemovedHere(before: typedFrom, after: typed, byTyping: true)
             return .saved
         } catch VaultError.modifiedOnDisk {
+            // Audit 24c: the file is gone (renamed or removed elsewhere, not read again yet). Once
+            // the list knows, the branch above keeps his typing as a copy and says why.
+            let place = note.relativePath
+            if !CloudFiles.exists(vault.url(for: place)) {
+                reload()
+                if self.note(at: path)?.relativePath != place { return saveText(text, forNoteAt: path, startedFrom: base) }
+            }
             // The file is newer than the copy in `notes` (the reload has not happened yet).
             if let base, let onDisk = try? vault.loadNote(relativePath: path) {
                 let result = settle(typed: text, startedFrom: base, other: onDisk, in: vault)
@@ -3014,9 +3024,50 @@ final class AppModel: ObservableObject {
              + "\u{201C}\(newTitle)\u{201D}. Search for the old name to put them right."
     }
 
+    /// Audit 24c: the notes whose archiving or deleting waits for a running sync, by path.
+    private var putAwayWaiting: Set<String> = []
+
+    /// Waits, a minute at most, until no sync (restore, folder move) holds the notes.
+    /// False: it is still at work.
+    func waitWhileSyncing() async -> Bool {
+        var waited = 0
+        while isSyncing, waited < 200 {
+            try? await Task.sleep(for: .milliseconds(300))
+            waited += 1
+        }
+        return !isSyncing
+    }
+
+    /// Audit 24c: never in the middle of a sync, as for a rename: the sync would write the note
+    /// back at its old place. True when `then` was put off until the sync has finished.
+    private func putOffWhileSyncing(_ note: Note, _ what: String, then: @escaping @MainActor (Note) -> Void) -> Bool {
+        guard isSyncing, let root = vault?.rootURL else { return false }
+        guard putAwayWaiting.insert(note.relativePath).inserted else { return true }
+        let title = note.displayTitle
+        flash("\u{201C}\(title)\u{201D} is \(what) as soon as PARAGON has finished what it is doing.")
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let free = await self.waitWhileSyncing()
+            self.putAwayWaiting.remove(note.relativePath)
+            guard self.vault?.rootURL == root else { return }
+            guard free else {
+                self.errorMessage = "PARAGON is still busy (a sync, a restore or a folder move), so \u{201C}\(title)\u{201D} was not \(what). Try again when it has finished."
+                return
+            }
+            guard let vault = self.vault, CloudFiles.exists(vault.url(for: note.relativePath)) else {
+                self.reload()
+                self.errorMessage = "\u{201C}\(title)\u{201D} was not \(what): it is no longer where it was."
+                return
+            }
+            then(note)
+        }
+        return true
+    }
+
     func archive(_ note: Note) {
         flushPendingEdits()
         guard let vault else { return }
+        if putOffWhileSyncing(note, "archived", then: { [weak self] in self?.archive($0) }) { return }
         let note = newestCopy(of: note)
         if stopsWhileUpdating(note, "was not archived") { return }
         do {
@@ -3041,6 +3092,7 @@ final class AppModel: ObservableObject {
     func trash(_ note: Note) {
         flushPendingEdits()
         guard let vault, note.kind != .inbox else { return }
+        if putOffWhileSyncing(note, "deleted", then: { [weak self] in self?.trash($0) }) { return }
         let note = newestCopy(of: note)
         if stopsWhileUpdating(note, "was not deleted") { return }
         do {
@@ -6814,6 +6866,31 @@ final class AppModel: ObservableObject {
     @Published var massChangeQuestion: MassChangeSummary?
     /// Build 307 (hardening-12): a note went to Deleted and still has open reminders.
     @Published var reminderQuestion: ReminderQuestion?
+    /// Audit 49: every note deleted gets its own question, one after the other.
+    private var reminderQuestions = SyncWait.Questions<ReminderQuestion>()
+
+    func askAboutReminders(_ question: ReminderQuestion) {
+        reminderQuestions.ask(question)
+        if reminderQuestion == nil { reminderQuestion = reminderQuestions.current }
+    }
+
+    /// The question on screen went away; the next one comes when its alert is off the screen.
+    func reminderQuestionClosed() {
+        guard reminderQuestion != nil else { return }
+        reminderQuestion = nil
+        reminderQuestions.answered()
+        guard reminderQuestions.current != nil else { return }
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(600))
+            guard let self, self.reminderQuestion == nil else { return }
+            self.reminderQuestion = self.reminderQuestions.current
+        }
+    }
+
+    /// Audit 21: the last sync stopped to ask and has not been answered. The sync ring says so
+    /// until a sync finishes; before, one line showed for two seconds and a half, and the ring
+    /// went on saying "Synced" with the old time.
+    @Published private(set) var syncStoppedToAsk = false
 
     func syncNow(force: Bool = false, quietly: Bool = false, allowMassChanges: Bool = false) async {
         guard let vault, !isSyncing else { return }
@@ -6883,6 +6960,7 @@ final class AppModel: ObservableObject {
             switch try await engine.sync(allowMassChanges: allowMassChanges) {
             case .finished(let finished):
                 report = finished
+                syncStoppedToAsk = false
                 // Handled, whatever became of each: the reminder is gone, or the task was
                 // in a note after all. What he removed while the sync ran stays for the next.
                 setRemovedHere(removedHere.subtracting(toldRemoved))
@@ -6893,23 +6971,30 @@ final class AppModel: ObservableObject {
                 // the timed one never does it by itself — it says so and waits for **Sync now**.
                 guard self.vault === vault else { return }
                 log("sync stopped: \(summary.message)")
+                let saidBefore = syncStoppedToAsk
+                syncStoppedToAsk = true
                 if quietly {
-                    flash("Sync stopped: it would change \(summary.total) tasks. Sync now shows them.")
+                    if !saidBefore { flash("Sync stopped: it would change \(summary.total) tasks. Sync now shows them.") }
                 } else {
                     afterUpdate { self.massChangeQuestion = summary }
                 }
                 return
             }
             guard self.vault === vault else { return }
+            let failedBefore = lastReport?.writesFailed ?? 0
             lastReport = report
             for warning in report.warnings { log("sync: \(warning)") }
+            // Audit 22: the rest was synced; what was refused is said, and tried again next time.
+            if report.writesFailed > 0, !quietly || failedBefore == 0 {
+                flash("Synced, but \(report.writesFailed) change\(report.writesFailed == 1 ? "" : "s") could not be written. The next sync tries again.")
+            }
             // Build 331: a reminder whose task line is gone waits two minutes before it is
             // deleted (the task may be on its way to another note). One quiet sync is planned
             // for the end of that wait, so a task he deleted does not keep its reminder until
             // something else happens to start a sync.
             goneFollowUp?.cancel()
-            if report.remindersWaitingToGo > 0 {
-                log("sync: \(report.remindersWaitingToGo) reminder(s) wait before they are deleted")
+            if report.isWaiting {
+                log("sync: \(report.remindersWaitingToGo) reminder(s) wait before they are deleted, \(report.tasksWaitingToCancel) task(s) before they are cancelled")
                 goneFollowUp = Task { [weak self] in
                     try? await Task.sleep(for: .seconds(SyncEngine.standardGoneGrace + 5))
                     guard !Task.isCancelled else { return }

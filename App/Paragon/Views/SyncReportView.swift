@@ -75,7 +75,7 @@ struct SyncReportView: View {
         VStack(alignment: .leading, spacing: 6) {
             row("Reminders created", report.remindersCreated, "plus.circle", .green)
             row("Reminders updated", report.remindersUpdated, "pencil.circle", .blue)
-            row("Reminders deleted", report.remindersDeleted, "minus.circle", .red)
+            row("Reminders removed", report.remindersDeleted, "minus.circle", .red)
             row("Tasks added to notes", report.tasksCreated, "text.badge.plus", .green)
             row("Tasks updated in notes", report.tasksUpdated, "text.badge.checkmark", .blue)
             row("Tasks cancelled in notes", report.tasksCancelled, "xmark.circle", .secondary)

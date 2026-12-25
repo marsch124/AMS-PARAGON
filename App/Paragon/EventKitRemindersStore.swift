@@ -46,6 +46,18 @@ final class EventKitRemindersStore: RemindersStore {
         try eventStore.saveCalendar(calendar, commit: true)
     }
 
+    /// Audit 23: the list keeps its identity, its reminders and the people it is shared with.
+    func renameList(id: String, from old: String, to new: String) async throws {
+        guard let list = eventStore.calendars(for: .reminder).first(where: { $0.calendarIdentifier == id && $0.title == old }),
+              !list.isImmutable else { throw RemindersStoreError.listNotFound(old) }
+        list.title = new
+        do { try eventStore.saveCalendar(list, commit: true) } catch {
+            // Or this store would go on saying the new name that Reminders never took.
+            list.rollback()
+            throw error
+        }
+    }
+
     /// Every list with this name: two lists may share one, and the reminders may be in either.
     /// A missing list or a fetch that gives no answer throws, so neither is ever read as
     /// "the list is empty" and from there as "everything was deleted".
@@ -112,7 +124,12 @@ final class EventKitRemindersStore: RemindersStore {
             }
         }
         apply(record, to: reminder)
-        try eventStore.save(reminder, commit: true)
+        do { try eventStore.save(reminder, commit: true) } catch {
+            // Audit 22: the run goes on after a refused write; the change must not stay behind
+            // in this store and be read as if it had been made.
+            reminder.rollback()
+            throw error
+        }
     }
 
     func delete(identifier: String) async throws {
@@ -204,7 +221,9 @@ final class EventKitRemindersStore: RemindersStore {
                        notes: reminder.notes,
                        lastModified: reminder.lastModifiedDate,
                        createdAt: reminder.creationDate,
-                       place: (reminder.alarms ?? []).compactMap { Self.place(from: $0) }.first)
+                       place: (reminder.alarms ?? []).compactMap { Self.place(from: $0) }.first,
+                       repeats: reminder.hasRecurrenceRules,
+                       dueMoment: ReminderRecord.dueMoment(of: reminder.dueDateComponents))
     }
 
     /// EventKit: 0 none, 1 high … 9 low. Notes: 0 none, 1 `!` … 3 `!!!`.

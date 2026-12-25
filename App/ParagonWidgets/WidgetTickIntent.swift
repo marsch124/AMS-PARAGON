@@ -35,10 +35,14 @@ struct TickWidgetTaskIntent: AppIntent {
                 .containerURL(forSecurityApplicationGroupIdentifier: ParagonWidgetBundle.appGroupID),
               let snapshot = WidgetSnapshot.read(fromContainer: container),
               let item = snapshot.items.first(where: { $0.id == key && ($0.rawTitle ?? $0.title) == words }),
-              let tick = item.tick(at: Date(), ticked: ticked) else {
+              let tick = item.tick(at: Date(), ticked: ticked),
+              (try? WidgetTickQueue(container: container).append(tick)) != nil else {
+            // Audit 49: the widget says so, and draws the lines as they are now.
+            WidgetPressTrouble.note()
+            WidgetCenter.shared.reloadAllTimelines()
             return .result()
         }
-        try? WidgetTickQueue(container: container).append(tick)
+        WidgetPressTrouble.clear()
         // The other PARAGON widgets count this task too.
         WidgetCenter.shared.reloadAllTimelines()
         return .result()
