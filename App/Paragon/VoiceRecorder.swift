@@ -129,6 +129,8 @@ final class VoiceRecorder {
     enum Outcome {
         case saved(title: String, tasks: Int)
         case kept
+        /// Build 414: the words could be put nowhere. The sound is still in Kept sounds.
+        case lost
         case nothingHeard
         case notRecording
     }
@@ -659,7 +661,7 @@ final class VoiceRecorder {
             await showActivity(.init(stage: .saved, words: "", title: "NOT saved. Open PARAGON.", tasksFound: 0, length: length, intoToday: intoToday,
                                      points: points, summary: VoiceLiveSummary.cardSummary(thought.summary)),
                                endAfter: VoiceLiveSummary.cardStays)
-            return .kept
+            return .lost
         }
         await showActivity(.init(stage: .saved, words: "", title: thought.finalTitle, tasksFound: 0, length: length, intoToday: intoToday,
                                  points: points, summary: VoiceLiveSummary.cardSummary(thought.summary)),
@@ -1636,6 +1638,7 @@ enum VoiceLog {
         switch outcome {
         case .saved(let title, let tasks): return "saved \"\(title)\", \(tasks) tasks"
         case .kept: return "kept, to be filed when PARAGON next opens the notes"
+        case .lost: return "NOT saved, the words could not be kept"
         case .nothingHeard: return "nothing heard"
         case .notRecording: return "nothing was recording"
         }

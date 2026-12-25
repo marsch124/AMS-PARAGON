@@ -482,7 +482,8 @@ struct QuickCaptureView: View {
         // "Saved". (The message with the reason stands behind this sheet until it closes.)
         let lost = lines.filter { model.capture(text: $0, target: target, asTask: !asNote) == .lost }
         guard lost.isEmpty else {
-            text = lost.joined(separator: "\n")
+            // All of them: the field keeps exactly what he typed. Only some: those lines.
+            if lost.count != lines.count { text = lost.joined(separator: "\n") }
             withAnimation(Motion.arrive) { confirmation = "NOT saved. Your words are still here." }
             return
         }

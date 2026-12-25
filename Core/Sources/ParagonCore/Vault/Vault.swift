@@ -116,7 +116,12 @@ public final class Vault {
     /// over the other device's. True when the settings in memory changed.
     @discardableResult
     public func reloadConfigIfChanged() -> Bool {
-        guard let disk = configOnDisk() else { return false }
+        guard let disk = configOnDisk() else {
+            // Here now, but not readable as settings (or gone): nothing more is coming, and
+            // the standard settings are what there is — as it was before build 414.
+            if configIsStandIn, !Vault.contentsNotHere(configURL) { configIsStandIn = false }
+            return false
+        }
         configIsStandIn = false
         guard disk != config else { return false }
         config = disk

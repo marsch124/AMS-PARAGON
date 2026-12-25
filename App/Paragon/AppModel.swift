@@ -1835,19 +1835,34 @@ final class AppModel: ObservableObject {
         guard let vault else { return }
         let coming = Set(vault.fetchStateFiles())
         defer { smallFilesComing = coming }
+        if !coming.isEmpty, !smallFilesFetchRunning {
+            // Asking is not enough (build 101): only a read that waits brings a file down. Off
+            // the main thread, one pass at a time, plain URLs only.
+            smallFilesFetchRunning = true
+            let urls: [URL] = vault.sharedStateFiles.filter { coming.contains($0.lastPathComponent) }
+            Task { [weak self] in
+                _ = await AppModel.offMain { () -> Int in CloudFiles.fetch(urls, within: CloudFiles.passLength).count }
+                self?.smallFilesFetchRunning = false
+            }
+        }
         let arrived = smallFilesComing.subtracting(coming)
-        guard !arrived.isEmpty || (vault.configIsStandIn && !coming.contains("config.json")) else { return }
-        log("arrived from iCloud: \(arrived.sorted().joined(separator: ", "))")
-        if vault.reloadConfigIfChanged() {
-            // Other folder names, perhaps: everything is read again.
+        let standInMayEnd = vault.configIsStandIn && !coming.contains("config.json")
+        guard !arrived.isEmpty || standInMayEnd else { return }
+        if !arrived.isEmpty { log("arrived from iCloud: \(arrived.sorted().joined(separator: ", "))") }
+        let wasStandIn = vault.configIsStandIn
+        if vault.reloadConfigIfChanged() || (wasStandIn && !vault.configIsStandIn) {
+            // Other folder names, perhaps: everything is read again — and a sync that waited
+            // for the settings starts from there (`syncWaitsForCloud`).
             objectWillChange.send()
             reload()
         }
+        guard !arrived.isEmpty else { return }
         refreshSavedSearches()
         refreshSnippets()   // reads the tags made and not used yet
         firstPicks = vault.firstPicks()
     }
     private var smallFilesComing: Set<String> = []
+    private var smallFilesFetchRunning = false
 
     private func watchForExternalChanges() {
         externalChangeTask = Task { [weak self] in
@@ -2526,6 +2541,10 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Build 414: for a note that left the list while he typed, the copy his typing is kept
+    /// in — by the note's path — so more typing goes into that one copy.
+    private var typingCopies: [String: String] = [:]
+
     /// What became of a save from the editor.
     enum EditorSave {
         /// The note holds exactly what the editor handed in (or already did).
@@ -2559,8 +2578,15 @@ final class AppModel: ObservableObject {
             }
             let orphan = Note(relativePath: path, kind: kind, text: text, modifiedAt: nil)
             let stillThere = CloudFiles.exists(vault.url(for: path))
+            // He types on: the same copy takes it, without another copy, re-read or message.
+            if let copyPath = typingCopies[path], var copy = try? vault.loadNote(relativePath: copyPath) {
+                guard copy.text != text else { return .replaced }
+                copy.text = text
+                if (try? vault.save(copy, force: true)) != nil { return .replaced }
+            }
             do {
                 let copy = try vault.saveConflictCopy(of: orphan)
+                typingCopies[path] = copy.relativePath
                 reload()
                 errorMessage = stillThere
                     ? "\"\(orphan.displayTitle)\" is being fetched from iCloud again. What you typed is kept as \"\(copy.displayTitle)\" next to it."
@@ -2819,7 +2845,10 @@ final class AppModel: ObservableObject {
         // builds 281 and 307; this one was left).
         // One rename of a note at a time: a second press while the copy is being made is the
         // same wish again, not a second rename.
-        guard !renamesUnderWay.contains(note.relativePath) else { return }
+        guard !renamesUnderWay.contains(note.relativePath) else {
+            flash("Still renaming \u{201C}\(oldTitle)\u{201D}. Try again in a moment.")
+            return
+        }
         renamesUnderWay.insert(note.relativePath)
         let root = vault.rootURL
         Task { @MainActor [weak self] in
@@ -2829,13 +2858,14 @@ final class AppModel: ObservableObject {
             // Never in the middle of a sync (one may have started while the copy was made):
             // the sync would write the note back under its old name. Up to a minute.
             var waited = 0
+            if self.isSyncing { self.flash("\u{201C}\(oldTitle)\u{201D} is renamed as soon as PARAGON has finished what it is doing.") }
             while self.isSyncing, waited < 200 {
                 try? await Task.sleep(for: .milliseconds(300))
                 waited += 1
             }
             guard let vault = self.vault, vault.rootURL == root else { return }
             guard !self.isSyncing else {
-                self.errorMessage = "A sync is running, so \"\(oldTitle)\" was not renamed. Try again when it has finished."
+                self.errorMessage = "PARAGON is still busy (a sync, a restore or a folder move), so \"\(oldTitle)\" was not renamed. Try again when it has finished."
                 return
             }
             self.finishRename(note, to: clean, from: oldTitle, in: vault, then: then)
@@ -3871,7 +3901,8 @@ final class AppModel: ObservableObject {
             defer {
                 if let listProblem {
                     log("tag list: \(listProblem)")
-                    errorMessage = (errorMessage.map { $0 + " " } ?? "The notes are changed. ") + listProblem
+                    let own = errorMessage.flatMap { $0.hasPrefix("These notes could not be written") ? $0 + " " : nil }
+                    errorMessage = (own ?? "The notes are changed. ") + listProblem
                 }
             }
             reload()
@@ -6685,7 +6716,9 @@ final class AppModel: ObservableObject {
         // are still coming from iCloud — other lists, another conflict rule, nothing kept apart.
         if vault.reloadConfigIfChanged() { objectWillChange.send() }
         if vault.configIsStandIn {
-            vault.fetchStateFiles()
+            takeInSmallFilesThatArrived()
+            // Started again by `reload()` once the settings are here.
+            syncWaitsForCloud = true
             log("sync waits: the folder's settings are still coming from iCloud")
             if !quietly { flash("Reminders sync waits: this folder's settings are still coming from iCloud.") }
             return
@@ -6771,7 +6804,15 @@ final class AppModel: ObservableObject {
         let gone = vault.config.listsKeptApart.filter { !kept.contains($0) }.map(\.name).joined(separator: ", ")
         var changed = vault.config
         changed.listsKeptApart = kept
-        config = changed
+        // Build 414: a tidy-up nobody asked for says nothing when the settings cannot be
+        // written just now (an older copy, a newer one coming); the next sync tries again.
+        do {
+            try vault.save(config: changed)
+            objectWillChange.send()
+        } catch {
+            log("kept-apart tidy-up waits: \(error.localizedDescription)")
+            return
+        }
         log("kept apart no longer (list deleted in Reminders): \(gone)")
     }
 

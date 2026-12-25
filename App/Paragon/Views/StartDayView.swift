@@ -210,7 +210,11 @@ struct PickingAddField: View {
         guard !line.isEmpty else { return }
         let title = CaptureReading(line: line).title
         let before = Set(model.actionsForPlanning(on: day).map(\.id))
-        model.capture(text: line, target: .inbox)
+        // Build 414: words that could be put nowhere stay in the field.
+        if model.capture(text: line, target: .inbox) == .lost {
+            note = "NOT saved. Your words are still here."
+            return
+        }
         newAction = ""
         focused = true
         if let ref = model.actionsForPlanning(on: day)

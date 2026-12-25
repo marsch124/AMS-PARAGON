@@ -45,10 +45,12 @@ public extension Vault {
         ((try? FileManager.default.contentsOfDirectory(atPath: deletedFolderURL.path)) ?? [])
             .filter { $0.hasSuffix(".md") }.sorted()
             .compactMap { name -> String? in
-                let url = deletedFolderURL.appendingPathComponent(name)
-                guard CloudFiles.presence(of: url) != .away else { return nil }
-                let written = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
-                return "\(name)\t\(written?.timeIntervalSince1970 ?? 0)"
+                // One question per file: this runs with every re-read of the notes.
+                let values = try? deletedFolderURL.appendingPathComponent(name).resourceValues(
+                    forKeys: [.contentModificationDateKey, .isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey])
+                guard CloudFiles.presence(isUbiquitous: values?.isUbiquitousItem,
+                                          status: values?.ubiquitousItemDownloadingStatus) != .away else { return nil }
+                return "\(name)\t\(values?.contentModificationDate?.timeIntervalSince1970 ?? 0)"
             }
     }
 
@@ -125,6 +127,9 @@ public extension Vault {
         // lines that mean nothing there. When the move fails the note gets its own words back.
         let from = url(for: note.relativePath)
         let to = deletedFolderURL.appendingPathComponent(name)
+        // Renamed or removed a moment ago (another device, or a rename that finished while
+        // the question was up): writing here would make a second note out of the old words.
+        guard manager.fileExists(atPath: from.path) else { throw VaultError.noteNotFound(note.relativePath) }
         try deleted.text.write(to: from, atomically: true, encoding: .utf8)
         do {
             try manager.moveItem(at: from, to: to)

@@ -830,7 +830,8 @@ struct VoiceLivePageView: View {
         let todayPath = model.vault?.dailyNotePath(for: DateOnly.today())
         switch item.kind {
         case .action:
-            if !item.filedAsTask { model.capture(text: item.text, target: target, asTask: true) }
+            // Build 414: a card whose line could be put nowhere is not "created".
+            if !item.filedAsTask, model.capture(text: item.text, target: target, asTask: true) == .lost { return }
             center.removed.remove(item.text)
             // Build 405: an action already filed in the meeting's project opens there.
             center.items[i].createdPath = filed.toToday ? todayPath
@@ -841,7 +842,7 @@ struct VoiceLivePageView: View {
             Task { await makeMeeting(item) }
         case .note where item.diary:
             // Build 381: a small remark about the day is one line in today's daily note.
-            model.capture(text: item.text, target: .today, asTask: false)
+            if model.capture(text: item.text, target: .today, asTask: false) == .lost { return }
             if item.filedAsTask { center.removed.insert(item.text) }
             center.items[i].createdPath = todayPath
         case .note:

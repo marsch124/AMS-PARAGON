@@ -61,6 +61,8 @@ struct RecordThoughtIntent: AppIntent {
                 sayOnScreen("Saved to \(where_): \(title).\(found)", seconds: 5)
             case .kept:
                 sayOnScreen("Saved. It is filed the next time PARAGON opens your notes.", seconds: 5)
+            case .lost:
+                sayOnScreen("NOT saved: PARAGON could not keep the words. Open PARAGON; the recording is in Kept sounds.", seconds: 8)
             case .nothingHeard:
                 sayOnScreen("Nothing heard, so nothing was saved.", seconds: 5)
             case .notRecording:

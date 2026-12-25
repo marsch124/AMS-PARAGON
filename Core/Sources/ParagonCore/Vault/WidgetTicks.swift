@@ -182,7 +182,12 @@ public struct WidgetTickQueue: Sendable {
         }
         if fm.fileExists(atPath: fileURL.path) {
             let taken = folder.appendingPathComponent("widget-ticks.\(UUID().uuidString).jsonl")
-            if (try? fm.moveItem(at: fileURL, to: taken)) != nil { batches.append(taken) }
+            if (try? fm.moveItem(at: fileURL, to: taken)) != nil {
+                // Dated now: "older than a day" above then means taken a day ago, not pressed
+                // a day ago — ticks made yesterday and taken a moment ago must survive a stop.
+                try? fm.setAttributes([.modificationDate: now], ofItemAtPath: taken.path)
+                batches.append(taken)
+            }
         }
         var ticks: [WidgetTick] = []
         for batch in batches {

@@ -35,8 +35,8 @@ extension AppModel {
         errorMessage = nil
         // Build 414: `capture` says itself when the words are nowhere. Until then that was read
         // from its messages, and an older "Saved to …" still on screen passed for this one.
+        // The app's own "NOT saved: …" message stays up: it is the one place the words are.
         if capture(text: item.text, url: nil, target: item.target, asTask: item.asTask) == .lost {
-            errorMessage = problemBefore
             throw ShortcutProblem.notSaved
         }
         let waiting = CaptureOutbox(fileURL: Self.outboxURL).peek()

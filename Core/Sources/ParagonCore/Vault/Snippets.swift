@@ -166,7 +166,10 @@ public extension Vault {
     /// Every template in the folder with the kind it makes, defaults first and then by name.
     func templates() -> [TemplateFile] {
         templateNames().map { name in
-            let type = templateText(named: name).map { Frontmatter.parse($0).frontmatter.string("type") ?? "" } ?? ""
+            // Build 414: only to show the list, with every re-read of the vault, so never a
+            // wait: a template still coming is listed without its kind until it is here.
+            let type = textIfHere(templatesURL.appendingPathComponent("\(name).md"))
+                .map { Frontmatter.parse($0).frontmatter.string("type") ?? "" } ?? ""
             return TemplateFile(name: name, kind: ParaKind(rawValue: type))
         }
     }
@@ -226,9 +229,11 @@ public extension Vault {
         }
     }
 
+    /// A template's words — for its editor and for a new note. **This one waits for iCloud**
+    /// when it must (review of 414): handing back nothing for a file that is only not here
+    /// yet opened the editor empty, and the first letter typed was saved over the real file.
     func templateText(named name: String) -> String? {
-        // Build 414: `templates()` asks this for every template at every re-read of the vault.
-        textIfHere(templatesURL.appendingPathComponent("\(name).md"))
+        try? String(contentsOf: templatesURL.appendingPathComponent("\(name).md"), encoding: .utf8)
     }
 
     func saveTemplate(named name: String, text: String) throws {
