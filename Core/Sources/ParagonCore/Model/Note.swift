@@ -409,34 +409,124 @@ public struct Note: Equatable, Identifiable, Sendable {
         return insert(task: next, afterLine: line)
     }
 
-    /// The task's line and its subtasks' lines, with the task itself at indent zero, for moving
-    /// it to another note. Returns nil when the task is not in the note.
-    public func taskBlock(for task: TaskItem) -> [String]? {
+    /// The numbers of the lines that belong to a task, in order, its own first: its small steps
+    /// at every depth, and what is indented under it (a text line, a bullet, a code block) with
+    /// the blank lines between them. Nil when the task is not in the note.
+    ///
+    /// **They need not be one run.** A line that is not indented under the task but stands
+    /// between it and a small step belongs to nobody here and is left out. Taking a run of as
+    /// many lines as there were tasks is what removed such a line, and left the last small step
+    /// behind (audit finding 5) — so whoever removes a block goes by these numbers.
+    func taskBlockLines(for task: TaskItem) -> [Int]? {
         let all = tasks
         guard let start = all.firstIndex(where: { $0.lineIndex == task.lineIndex && $0.title == task.title }) else { return nil }
-        let current = lines
-        var indexes = [task.lineIndex]
-        var j = start + 1
-        while j < all.count, all[j].indentLevel > all[start].indentLevel {
-            indexes.append(all[j].lineIndex)
-            j += 1
+        let level = all[start].indentLevel
+        var steps = Set<Int>()
+        for other in all[(start + 1)...] {
+            // No parent: a heading stands between them (`TaskParser.parse(text:)`).
+            guard other.indentLevel > level, other.parentLineIndex != nil else { break }
+            steps.insert(other.lineIndex)
         }
-        let baseIndent = all[start].indent
+        let nextTask = all[(start + 1)...].first { !steps.contains($0.lineIndex) }?.lineIndex
+        let current = lines
+        let end = min(nextTask ?? current.count, current.count)
+        var found = [task.lineIndex]
+        var blanks: [Int] = []
+        // False after a line that is not the task's own: what is indented there may belong to
+        // that line. The next small step makes it true again.
+        var belongs = true
+        var i = task.lineIndex + 1
+        while i < end {
+            let line = current[i]
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.isEmpty {
+                blanks.append(i)
+                i += 1
+                continue
+            }
+            var last = i
+            if trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") {
+                // A code block goes, or stays, whole. One that is never closed runs to the end of
+                // the note, and that is not this task's.
+                guard let close = current[(i + 1)..<end].firstIndex(where: Self.isFence) else { break }
+                last = close
+            } else if trimmed.hasPrefix("#") {
+                break
+            }
+            let isStep = steps.contains(i)
+            if isStep || (belongs && Self.indentLevel(of: line) > level) {
+                if belongs { found += blanks }
+                found += Array(i...last)
+                belongs = true
+            } else {
+                belongs = false
+            }
+            blanks = []
+            i = last + 1
+        }
+        return found
+    }
+
+    private static func isFence(_ line: String) -> Bool {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        return trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~")
+    }
+
+    /// `TaskItem.indentLevel`, for any line.
+    private static func indentLevel(of line: String) -> Int {
+        TaskItem(title: "", indent: String(line.prefix { $0 == " " || $0 == "\t" })).indentLevel
+    }
+
+    /// The task's line and the lines that belong to it (`taskBlockLines`), with the task itself
+    /// at indent zero, for moving it to another note. Returns nil when the task is not in the
+    /// note.
+    public func taskBlock(for task: TaskItem) -> [String]? {
+        guard let indexes = taskBlockLines(for: task) else { return nil }
+        let current = lines
+        let baseIndent = current[indexes[0]].prefix { $0 == " " || $0 == "\t" }
         return indexes.map { i in
             let line = current[i]
             return line.hasPrefix(baseIndent) ? String(line.dropFirst(baseIndent.count)) : line
         }
     }
 
-    /// Removes a task with its subtasks. Returns the removed lines (see `taskBlock`).
+    /// Removes a task with the lines that belong to it, and no other line. Returns the removed
+    /// lines (see `taskBlock`).
     @discardableResult
     public mutating func removeTaskBlock(for task: TaskItem) -> [String]? {
-        guard let block = taskBlock(for: task) else { return nil }
+        guard let block = taskBlock(for: task), let indexes = taskBlockLines(for: task) else { return nil }
         var current = lines
-        let start = task.lineIndex
-        current.removeSubrange(start..<min(start + block.count, current.count))
+        for i in indexes.reversed() { current.remove(at: i) }
         lines = current
         return block
+    }
+
+    /// The lines a note made from this task starts with under its **Tasks** (audit finding 6).
+    ///
+    /// The note carries the task's words as its name. When the line says nothing more than
+    /// that, only what stood under it comes along, moved up to the edge; when it says more (a
+    /// date, a repeat, a place, a tick …) the line itself comes too, so nothing is lost.
+    /// Empty for a plain line with nothing under it. Nil when the task is not in the note.
+    public func linesForNoteOfItsOwn(from task: TaskItem) -> [String]? {
+        guard let block = taskBlock(for: task), let first = block.first,
+              let parsed = TaskParser.parse(line: first) else { return nil }
+        var words = first
+        if let id = parsed.id { words = words.replacingOccurrences(of: "^" + id, with: "") }
+        let plain = "\(parsed.bullet) [ ] \(parsed.title)"
+        guard TaskParser.collapseWhitespace(words) == TaskParser.collapseWhitespace(plain) else { return block }
+        let rest = Array(block.dropFirst().drop { $0.trimmingCharacters(in: .whitespaces).isEmpty })
+        func width(_ line: String) -> Int {
+            line.prefix { $0 == " " || $0 == "\t" }.reduce(0) { $0 + ($1 == "\t" ? 4 : 1) }
+        }
+        let edge = rest.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.map(width).min() ?? 0
+        return rest.map { line in
+            var left = edge
+            return String(line.drop { ch in
+                guard left > 0, ch == " " || ch == "\t" else { return false }
+                left -= ch == "\t" ? 4 : 1
+                return true
+            })
+        }
     }
 
     /// Appends lines from `taskBlock` at the end of the Tasks section.

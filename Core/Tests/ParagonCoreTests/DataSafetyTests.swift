@@ -285,13 +285,15 @@ final class DataSafetyTests: XCTestCase {
         XCTAssertEqual(again, ["Pack"])
         XCTAssertEqual(files(), [])
 
-        // A leftover older than a day (builds up to 413 could leave one for good) is cleared
-        // away and never applied: a tick must not land days late.
+        // A leftover is applied whatever its age (audit finding 17 b; it was thrown away
+        // after a day before).
         try queue.append(tick("Book the hotel", "a"))
         let old = folder.appendingPathComponent("widget-ticks.OLD.jsonl")
         try fm.moveItem(at: folder.appendingPathComponent(WidgetTickQueue.fileName), to: old)
         try fm.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -3 * 86_400)], ofItemAtPath: old.path)
-        queue.drain { _ in XCTFail("a tick three days old is not applied"); return [] }
+        var late: [String] = []
+        queue.drain { ticks in late = ticks.map(\.title); return [] }
+        XCTAssertEqual(late, ["Book the hotel"])
         XCTAssertEqual(files(), [])
     }
 }

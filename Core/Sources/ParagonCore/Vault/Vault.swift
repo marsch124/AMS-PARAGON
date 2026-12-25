@@ -668,7 +668,7 @@ public final class Vault {
     /// a string is one tag called "travel, work". An empty list writes nothing at all, so a
     /// template's own `tags:` line survives when no tag was chosen.
     public func createNote(kind: ParaKind, title: String, extraFrontmatter: [(String, String)] = [],
-                           tags: [String] = [], template: String? = nil) throws -> Note {
+                           tags: [String] = [], template: String? = nil, taskLines: [String] = []) throws -> Note {
         let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard kind != .daily, let folder = config.folder(for: kind) else { throw VaultError.invalidTitle }
         // The file's name may be a shortened form of a very long title; the title itself is
@@ -686,6 +686,8 @@ public final class Vault {
         for (key, value) in extraFrontmatter { note.frontmatter.set(key, value) }
         let cleanTags = TagName.cleaned(tags)
         if !cleanTags.isEmpty { note.frontmatter.set("tags", list: cleanTags) }
+        // In the same write as the note itself, so there is never a note without them.
+        note.appendTaskBlock(taskLines)
         try save(note)
         return note
     }

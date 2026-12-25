@@ -79,9 +79,11 @@ public extension Vault {
         do {
             return TaskMove(source: try save(source), target: savedTarget, leftInSource: false)
         } catch {
-            // The source changed under us. Take the task out of what is there now instead.
+            // The source changed under us. Take the task out of what is there now instead —
+            // but only the very lines that were copied: a small step added there meanwhile is
+            // not in the target, and removing it here would lose it (audit finding 5).
             if var fresh = try? loadNote(relativePath: source.relativePath),
-               fresh.removeTaskBlock(for: task) != nil, let saved = try? save(fresh) {
+               fresh.removeTaskBlock(for: task) == block, let saved = try? save(fresh) {
                 return TaskMove(source: saved, target: savedTarget, leftInSource: false)
             }
             return TaskMove(source: source, target: savedTarget, leftInSource: true)

@@ -3559,21 +3559,38 @@ final class AppModel: ObservableObject {
     }
 
     /// Turns a captured line into a note of its own and takes it out of the list it came from.
+    /// What stood under the line, and the line itself when it says more than its words (a date),
+    /// go into the new note's Tasks (`linesForNoteOfItsOwn`, audit finding 6).
     func makeNote(from ref: TaskRef, kind: ParaKind) {
         flushPendingEdits()
-        let title = Note.removingTag(Note.nextActionTag, from: ref.task.title)
-        guard let vault, var source = note(at: ref.notePath) else { return }
-        // The note is made first. If the title is already taken, or the write fails, the line
-        // is still in the list it came from; the other order would lose it.
+        guard let vault, let source = note(at: ref.notePath) else { return }
+        guard let live = source.liveTask(for: ref.task), let copied = source.taskBlock(for: live),
+              let taskLines = source.linesForNoteOfItsOwn(from: live) else {
+            errorMessage = VaultError.taskNotFound(ref.task.title).localizedDescription
+            return
+        }
+        let title = Note.removingTag(Note.nextActionTag, from: live.title)
+        // The note is made first, with those lines in it. If the title is already taken, or the
+        // write fails, the line is still in the list it came from; the other order would lose it.
         let made: Note
         do {
-            made = try vault.createNote(kind: kind, title: title)
+            made = try vault.createNote(kind: kind, title: title, taskLines: taskLines)
         } catch {
             errorMessage = error.localizedDescription
             return
         }
-        if source.removeTaskBlock(for: ref.task) != nil { _ = save(source) }
+        // Read before the line goes, so its `^t` id is known to live on in the new note.
         reload()
+        // Only the very lines that were copied are taken out: a small step that arrived just now
+        // is not in the new note.
+        if let now = note(at: ref.notePath), now.taskBlock(for: live) == copied,
+           let removal = now.removingTaskBlock(for: live), save(removal.note) {
+            let written = note(at: made.relativePath) ?? made
+            flash("\u{201C}\(title)\u{201D} is a note of its own now.", offering: .madeNote(removal.record, written))
+        } else {
+            errorMessage = "\u{201C}\(title)\u{201D} is a note now, but \(source.displayTitle) could not be changed "
+                + "and still has the line too. Remove the one you do not want."
+        }
         show(section: .kind(kind), notePath: made.relativePath)
     }
 

@@ -13,8 +13,9 @@ import Foundation
 ///
 /// **A tick is tied to one task and to no other** (build 256's rule for the focus timer's
 /// **Done**): its `^t` id when it has one, else its exact words and date. If that task is no
-/// longer there and open — ticked in Reminders, renamed, moved — the tick is dropped. It never
-/// lands on another task.
+/// longer there and open — ticked in Reminders, reworded — the tick is dropped, and the app says
+/// so unless the task is done already. It never lands on another task. A note that was renamed,
+/// moved or archived since the press is found at its new place (`home`, audit finding 17).
 public struct WidgetTick: Codable, Equatable, Sendable {
     /// `WidgetSnapshot.Item.id`: the line this tick was made on.
     public var key: String
@@ -66,9 +67,57 @@ public struct WidgetTick: Codable, Equatable, Sendable {
             // words must not be ticked in its place.
             if note.tasks.contains(where: { $0.id == id }) { return .gone }
         }
+        // Ticked after this press: this line was meant, by this very press (an app closed right
+        // after the save finds its tick again) or by a later one. For a repeating task with no
+        // id and no date, the next time looks just like the one that was ticked. The mark holds
+        // whole minutes, so a time after the press proves it; anything else does not.
+        if note.tasks.contains(where: { isMine($0) && $0.isDone && ($0.doneDate.map { $0 > at } ?? false) }) { return .gone }
         let same = open.filter { $0.title == title && $0.dueDate == due }
         // Two open tasks with the same words and date cannot be told apart: neither is ticked.
         return same.count == 1 ? .tick(same[0]) : .gone
+    }
+
+    private func isMine(_ task: TaskItem) -> Bool {
+        if let taskID, task.id == taskID { return true }
+        return task.title == title && task.dueDate == due
+    }
+
+    /// The note this tick's task is in now. `here` is the note at the path the press was made
+    /// with; the task's id leads to it when it stands somewhere else since, and without one the
+    /// note that remembers the old path (`NoteIndex.note(nowAt:)`).
+    public func home(here: Note?, in index: NoteIndex) -> Note? {
+        if let id = taskID {
+            func holds(_ note: Note) -> Bool { note.tasks.contains { $0.id == id } }
+            if let here, holds(here) { return here }
+            let holders = index.notes.filter(holds)
+            if holders.count == 1 { return holders[0] }
+        }
+        return here ?? index.note(nowAt: notePath)
+    }
+
+    /// Whether ticking put this tick into its note: one more of this task is done in `after`
+    /// than in `before`. **Not** "the task is no longer open": a repeating task without an id or
+    /// a date leaves a next time that looks just like it, and ticking that one too was finding
+    /// 17 c. False means the save was refused.
+    public func landed(before: Note, after: Note) -> Bool {
+        func done(_ note: Note) -> Int { note.tasks.filter { isMine($0) && $0.isDone }.count }
+        return done(after) > done(before)
+    }
+
+    /// True when a tick that found nothing open is no loss: the task is done already.
+    public func isDone(in note: Note?) -> Bool {
+        note?.tasks.contains { isMine($0) && $0.isDone } ?? false
+    }
+
+    /// What is said, once, about the ticks that could not be made.
+    public static func notMadeMessage(_ titles: [String]) -> String? {
+        guard let first = titles.first else { return nil }
+        if titles.count == 1 {
+            return "\u{201C}\(first)\u{201D} was ticked on the widget, but PARAGON could not find that open task for certain. Please tick it here."
+        }
+        let names = titles.prefix(3).map { "\u{201C}\($0)\u{201D}" }.joined(separator: ", ")
+        let more = titles.count > 3 ? " and \(titles.count - 3) more" : ""
+        return "\(titles.count) tasks were ticked on the widget, but PARAGON could not find them open for certain: \(names)\(more). Please tick them here."
     }
 }
 
@@ -164,30 +213,17 @@ public struct WidgetTickQueue: Sendable {
     /// The first half of `drain(applying:)`, for a caller that cannot hand its work over as a
     /// closure (the app's is bound to the main actor): the waiting ticks, with the files they
     /// stay in. **Always followed by `finish`**, also when there are none.
-    public func take(now: Date = Date()) -> Taken {
+    public func take() -> Taken {
         let fm = FileManager.default
         let folder = fileURL.deletingLastPathComponent()
-        // A file left by a run that was stopped comes first. One older than a day is cleared
-        // away unapplied: a tick must not land days after it was made (builds up to 413 could
-        // leave such a file behind for good).
-        var batches: [URL] = []
-        for name in ((try? fm.contentsOfDirectory(atPath: folder.path)) ?? []).filter({ Self.isTakenFile($0) }).sorted() {
-            let url = folder.appendingPathComponent(name)
-            let written = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
-            if let written, now.timeIntervalSince(written) > 86_400 {
-                try? fm.removeItem(at: url)
-            } else {
-                batches.append(url)
-            }
-        }
+        // A file left by a run that was stopped comes first, **whatever its age** (audit
+        // finding 17 b): a tick is something he did, and it only ever lands on its own task
+        // while that is open. Until then one older than a day was thrown away without a word.
+        var batches: [URL] = ((try? fm.contentsOfDirectory(atPath: folder.path)) ?? [])
+            .filter { Self.isTakenFile($0) }.sorted().map { folder.appendingPathComponent($0) }
         if fm.fileExists(atPath: fileURL.path) {
             let taken = folder.appendingPathComponent("widget-ticks.\(UUID().uuidString).jsonl")
-            if (try? fm.moveItem(at: fileURL, to: taken)) != nil {
-                // Dated now: "older than a day" above then means taken a day ago, not pressed
-                // a day ago — ticks made yesterday and taken a moment ago must survive a stop.
-                try? fm.setAttributes([.modificationDate: now], ofItemAtPath: taken.path)
-                batches.append(taken)
-            }
+            if (try? fm.moveItem(at: fileURL, to: taken)) != nil { batches.append(taken) }
         }
         var ticks: [WidgetTick] = []
         for batch in batches {

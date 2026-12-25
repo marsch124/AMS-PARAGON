@@ -232,12 +232,14 @@ public extension Note {
     /// that `putBack(_:)` needs. The removed lines are kept as they stand, with their
     /// indentation, unlike `taskBlock(for:)` which moves them to indent zero.
     func removingTaskBlock(for task: TaskItem) -> TaskRemoval? {
-        guard let block = taskBlock(for: task) else { return nil }
+        guard let indexes = taskBlockLines(for: task) else { return nil }
         let before = lines
-        let start = task.lineIndex
-        guard start >= 0, start < before.count else { return nil }
-        let end = min(start + block.count, before.count)
-        let removedLines = Array(before[start..<end])
+        let start = indexes[0]
+        let removedLines = indexes.map { before[$0] }
+        // The line that stands where the task stood once it is out: the lines that belong to
+        // it need not be one run (`taskBlockLines`), and what stays between them is it then.
+        let taken = Set(indexes)
+        let after = before.indices.first { $0 > start && !taken.contains($0) }
         var updated = self
         guard updated.removeTaskBlock(for: task) != nil else { return nil }
         let record = RemovedTask(notePath: relativePath,
@@ -246,7 +248,7 @@ public extension Note {
                                  lines: removedLines,
                                  index: start,
                                  before: start > 0 ? before[start - 1] : nil,
-                                 after: end < before.count ? before[end] : nil)
+                                 after: after.map { before[$0] })
         return TaskRemoval(note: updated, record: record)
     }
 
@@ -423,6 +425,23 @@ public enum UndoWording {
     /// The note the line was deleted from is not there to put it back into.
     public static func noteMissing(title: String) -> String {
         "\(quoted(title)) could not be put back, because its note is not there."
+    }
+
+    /// Undo after a line was turned into a note of its own (audit finding 6): the line is back
+    /// and the note is gone again.
+    public static func noteUnmade(title: String) -> String {
+        "\(quoted(title)) is a line again."
+    }
+
+    /// The note was written in since, so taking it away would lose words, and putting the line
+    /// back beside it would double them.
+    public static func madeNoteChanged(title: String) -> String {
+        "The note \(quoted(title)) was changed after it was made, so nothing was undone."
+    }
+
+    /// The line is back, but the note could not be taken away.
+    public static func madeNoteStays(title: String) -> String {
+        "\(quoted(title)) is a line again, but its note could not be removed and is still there."
     }
 
     /// The note is being updated from iCloud, so a write now could be over a stale copy.

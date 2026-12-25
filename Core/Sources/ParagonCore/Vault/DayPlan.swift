@@ -97,41 +97,154 @@ public enum DayPlan {
 
     /// The blocks in a note, earliest first.
     public static func blocks(in note: Note) -> [PlanBlock] {
-        numbered(section(of: note.body).lines.compactMap(block(in:)))
+        numbered(blocksByLine(section(of: note.body).lines).compactMap { $0 })
+    }
+
+    /// Each line's block, or nil for a line that is none. A line inside a code block is text,
+    /// never a block. (A code block that is not closed inside the section hides nothing.)
+    private static func blocksByLine(_ lines: [String]) -> [PlanBlock?] {
+        var found = lines.map(block(in:))
+        var open: Int?
+        for (i, line) in lines.enumerated() where isFence(line) {
+            if let start = open {
+                for inside in start...i { found[inside] = nil }
+                open = nil
+            } else {
+                open = i
+            }
+        }
+        return found
+    }
+
+    private static func isFence(_ line: String) -> Bool {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        return trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~")
+    }
+
+    private static func isBlank(_ line: String) -> Bool {
+        line.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
+    /// A block as it stood in the note, with his own lines that follow it.
+    private struct Entry {
+        var block: PlanBlock
+        var under: [String]
     }
 
     /// The note with its plan replaced. The section is made when it is missing, above
     /// `## Tasks` so the day reads as plan-then-work; everything else in the note is untouched.
+    ///
+    /// **Only the block lines are rewritten** (audit finding 4). Everything else that stands
+    /// under `## Plan` is his and is kept: until then it was dropped at every plan write, and
+    /// in a daily note without another `## ` heading that was the whole rest of the note. A
+    /// line between two blocks stays under the block it followed, also when that block moves;
+    /// what comes after the last block and a blank line stays below the plan.
     public static func note(_ note: Note, settingBlocks blocks: [PlanBlock]) -> Note {
         var updated = note
-        // A blank line between blocks. Without a bullet in front of them, two lines running
-        // together are one paragraph in markdown, and every reader — the app's own Preview
-        // included — drew them joined on one row. He found that in the build 152 field test:
-        // "Each TB must be on its own row in the daily note."
-        var written: [String] = []
-        for line in numbered(blocks).map(\.line) {
-            if !written.isEmpty { written.append("") }
-            written.append(line)
-        }
         var lines = note.body.components(separatedBy: "\n")
         let found = section(of: note.body)
-
-        if let range = found.range {
-            var replacement = written
-            // Keep a blank line under the heading and one after the last block, so the
-            // section still reads as markdown when nothing is in it.
-            replacement.insert("", at: 0)
-            replacement.append("")
-            lines.replaceSubrange(range, with: replacement)
-        } else {
+        guard let range = found.range else {
             var block = [heading, ""]
-            block.append(contentsOf: written)
+            block.append(contentsOf: written(numbered(blocks).map { Entry(block: $0, under: []) }))
             block.append("")
             let at = lines.firstIndex { $0.trimmingCharacters(in: .whitespaces).hasPrefix("## ") } ?? lines.count
             lines.insert(contentsOf: block, at: at)
+            updated.body = lines.joined(separator: "\n")
+            return updated
         }
+
+        // The section as it is: lines above the first block, the blocks with what follows
+        // each, and the lines below the plan.
+        var above: [String] = []
+        var old: [Entry] = []
+        for (line, block) in zip(found.lines, blocksByLine(found.lines)) {
+            if let block {
+                old.append(Entry(block: block, under: []))
+            } else if old.isEmpty {
+                above.append(line)
+            } else {
+                old[old.count - 1].under.append(line)
+            }
+        }
+        var below: [String] = []
+        if old.isEmpty {
+            swap(&above, &below)
+        } else {
+            let last = old.count - 1
+            let own = old[last].under.prefix {
+                !isBlank($0) && !isFence($0) && !$0.trimmingCharacters(in: .whitespaces).hasPrefix("#")
+            }
+            below = Array(old[last].under.dropFirst(own.count))
+            old[last].under = Array(own)
+        }
+
+        // Which old block each wanted one is: the same one, or — when as many are gone as are
+        // new — the one that was changed into it.
+        func same(_ a: PlanBlock, _ b: PlanBlock) -> Bool {
+            a.start == b.start && a.end == b.end && a.title == b.title
+        }
+        var wanted: [PlanBlock?] = numbered(blocks)
+        var now: [PlanBlock?] = old.map { entry in
+            guard let i = wanted.firstIndex(where: { $0.map { same($0, entry.block) } ?? false }) else { return nil }
+            defer { wanted[i] = nil }
+            return wanted[i]
+        }
+        var new = wanted.compactMap { $0 }
+        let changed = now.indices.filter { now[$0] == nil }
+        if changed.count == new.count {
+            for (i, block) in zip(changed, new) { now[i] = block }
+            new = []
+        }
+        var entries: [Entry] = []
+        for (entry, block) in zip(old, now) {
+            if let block {
+                entries.append(Entry(block: block, under: entry.under))
+            } else if entries.isEmpty {
+                // The block goes; the lines under it stay where they are.
+                above += entry.under
+            } else {
+                entries[entries.count - 1].under += entry.under
+            }
+        }
+        entries += new.map { Entry(block: $0, under: []) }
+        // Sorted like `numbered`, keeping the note's own order for two blocks at one time.
+        entries = entries.enumerated().sorted {
+            ($0.element.block.start, $0.element.block.end, $0.offset) < ($1.element.block.start, $1.element.block.end, $1.offset)
+        }.map(\.element)
+
+        // A blank line under the heading and one after the last block, so the section still
+        // reads as markdown when nothing is in it.
+        above = trimmed(above)
+        var replacement = [""]
+        if !above.isEmpty { replacement += above + [""] }
+        let plan = written(entries)
+        if !plan.isEmpty { replacement += plan + [""] }
+        // The end of the last lines is left as it was: with or without a line break.
+        if below.contains(where: { !isBlank($0) }) { replacement += below.drop(while: isBlank) }
+        if replacement.count == 1 { replacement.append("") }
+        lines.replaceSubrange(range, with: replacement)
         updated.body = lines.joined(separator: "\n")
         return updated
+    }
+
+    /// The blocks as they are written, each with the lines under it.
+    ///
+    /// A blank line between blocks. Without a bullet in front of them, two lines running
+    /// together are one paragraph in markdown, and every reader — the app's own Preview
+    /// included — drew them joined on one row. He found that in the build 152 field test:
+    /// "Each TB must be on its own row in the daily note."
+    private static func written(_ entries: [Entry]) -> [String] {
+        var lines: [String] = []
+        for entry in entries {
+            if !lines.isEmpty { lines.append("") }
+            lines.append(entry.block.line)
+            lines += entry.under.reversed().drop(while: isBlank).reversed()
+        }
+        return lines
+    }
+
+    private static func trimmed(_ lines: [String]) -> [String] {
+        lines.drop(while: isBlank).reversed().drop(while: isBlank).reversed()
     }
 
     /// The lines inside `## Plan`, and where they sit in the body.

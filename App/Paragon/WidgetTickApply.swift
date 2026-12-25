@@ -13,9 +13,12 @@ extension AppModel {
     ///
     /// **A tick only ever lands on the task it was made on** (`WidgetTick.outcome`): a task
     /// that is gone or already done is skipped, and a tick whose note is still coming from
-    /// iCloud goes back into the file and waits.
+    /// iCloud goes back into the file and waits. A tick that could not be made is said, once
+    /// (audit finding 17); one whose task is done already is not.
     func applyWidgetTicks() {
-        guard vault != nil, let container = Self.widgetContainerURL else { return }
+        // No notes at all: the notes folder could not be read (there is always an Inbox). Every
+        // tick would be judged "task gone", so they are left in their file for the next look.
+        guard vault != nil, !notes.isEmpty, let container = Self.widgetContainerURL else { return }
         let queue = WidgetTickQueue(container: container)
         // Build 414: the ticks stay in their file until they are in the notes (`take`, then
         // `finish`). Until then the file was emptied first, and an app closed in that moment
@@ -29,14 +32,26 @@ extension AppModel {
         flushPendingEdits()
         var waiting: [WidgetTick] = []
         var done: [String] = []
-        var dropped = 0
-        let stillArriving = !notesWaitingForCloud.isEmpty
+        var notMade: [String] = []
+        var settled = 0
         let hadProblem = errorMessage != nil
         /// What to do with the tick now, as the notes are now.
         func outcome(of tick: WidgetTick) -> (note: Note?, outcome: WidgetTick.Outcome) {
-            let note = note(at: tick.notePath)
+            let note = tick.home(here: note(at: tick.notePath), in: index)
+            // A note whose file could not be read this time is no more "gone" than one iCloud
+            // still brings.
+            let stillArriving = !notesWaitingForCloud.isEmpty || unreadableNotes.contains(tick.notePath)
             return (note, tick.outcome(in: note, notesStillArriving: stillArriving,
-                                       noteBeingUpdated: notesBeingUpdated.contains(tick.notePath)))
+                                       noteBeingUpdated: notesBeingUpdated.contains(note?.relativePath ?? tick.notePath)))
+        }
+        /// Nothing open to tick: fine when the task is done already, else he is told.
+        func gone(_ tick: WidgetTick, in note: Note?) {
+            if tick.isDone(in: note) {
+                settled += 1
+            } else {
+                notMade.append(WidgetSnapshot.widgetTitle(tick.title))
+                log("widget tick dropped, task not found open: \(tick.notePath)")
+            }
         }
         for tick in ticks {
             // Read again for each one: the tick before it may have changed the same note.
@@ -49,38 +64,56 @@ extension AppModel {
                 // is refused when the file changed on disk since the last look (this runs before
                 // the ten-second look reads it); the notes are fresh then, so it is tried once
                 // more on the task as the file has it — and dropped if that fails too.
-                var second = outcome(of: tick)
-                if case .tick(let again) = second.outcome, let fresh = second.note {
-                    toggle(TaskRef(notePath: fresh.relativePath, noteTitle: fresh.displayTitle, task: again))
-                    second = outcome(of: tick)
-                    // "Please make your change again" is not said for a change that was made again.
-                    if case .gone = second.outcome, !hadProblem { errorMessage = nil }
+                //
+                // Audit finding 17 c: "refused" is read off the note itself (`landed`), not off
+                // a task that looks open: a repeating task's next time can look just the same.
+                func isIn() -> Bool {
+                    guard let now = self.note(at: note.relativePath) else { return false }
+                    return tick.landed(before: note, after: now)
                 }
-                switch second.outcome {
-                case .gone:
-                    // No longer open in its note: the tick is in.
+                if isIn() {
                     done.append(WidgetSnapshot.widgetTitle(task.title))
+                    continue
+                }
+                let second = outcome(of: tick)
+                switch second.outcome {
+                case .tick(let again):
+                    guard let fresh = second.note else { continue }
+                    toggle(TaskRef(notePath: fresh.relativePath, noteTitle: fresh.displayTitle, task: again))
+                    if let now = self.note(at: fresh.relativePath), tick.landed(before: fresh, after: now) {
+                        done.append(WidgetSnapshot.widgetTitle(task.title))
+                        // "Please make your change again" is not said for a change that was made again.
+                        if !hadProblem { errorMessage = nil }
+                    } else {
+                        notMade.append(WidgetSnapshot.widgetTitle(tick.title))
+                        log("widget tick dropped, the note could not be saved: \(tick.notePath)")
+                    }
                 case .wait:
                     // The re-read found a newer copy on its way from iCloud.
                     waiting.append(tick)
-                case .tick:
-                    dropped += 1
-                    log("widget tick dropped, the note could not be saved: \(tick.notePath)")
+                case .gone:
+                    gone(tick, in: second.note)
                 }
             case .wait:
                 waiting.append(tick)
             case .gone:
-                dropped += 1
-                log("widget tick dropped, task not found open: \(tick.notePath)")
+                gone(tick, in: first.note)
             }
         }
         queue.finish(taken, waiting: waiting)
         // Only waiting ticks: nothing changed, so the widgets are not redrawn every ten seconds.
-        guard !done.isEmpty || dropped > 0 else { return }
+        guard !done.isEmpty || !notMade.isEmpty || settled > 0 else { return }
+        var said: [String] = []
         if done.count == 1 {
-            flash("Ticked on the widget: \(done[0])")
+            said.append("Ticked on the widget: \(done[0])")
         } else if done.count > 1 {
-            flash("\(done.count) tasks ticked on the widget.")
+            said.append("\(done.count) tasks ticked on the widget.")
+        }
+        if let problem = WidgetTick.notMadeMessage(notMade) {
+            // Longer than usual: it asks him to do something.
+            flash((said + [problem]).joined(separator: said.isEmpty || said[0].hasSuffix(".") ? " " : ". "), seconds: 10)
+        } else if !said.isEmpty {
+            flash(said[0])
         }
         // At once, not in two seconds: the widget is drawing these lines ticked from the file
         // just emptied, and the new summary is what takes them off.

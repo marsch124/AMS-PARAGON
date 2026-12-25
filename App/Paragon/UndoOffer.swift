@@ -21,6 +21,8 @@ enum UndoableChange {
     case dates([MovedTask])
     /// A task line deleted, with what was around it.
     case deletion(RemovedTask)
+    /// A line turned into a note of its own: the line, and the note as it was made.
+    case madeNote(RemovedTask, Note)
 }
 
 /// Build 393: where a message's **Show** button goes.
@@ -53,6 +55,31 @@ extension AppModel {
             putDatesBack(moves)
         case .deletion(let removed):
             putLineBack(removed)
+        case .madeNote(let removed, let made):
+            unmakeNote(made, puttingBack: removed)
+        }
+    }
+
+    /// The line goes back first, and only when it is there does the note go to Deleted. **Only a
+    /// note that is still exactly as it was made**: with anything written in it since, nothing
+    /// is undone, because both together would double the line and the other way lose his words.
+    /// Not through `trash(_:)`: that asks about the note's reminders, and those are the line's.
+    private func unmakeNote(_ made: Note, puttingBack removed: RemovedTask) {
+        guard let vault else { return }
+        guard !notesBeingUpdated.contains(made.relativePath),
+              let now = try? vault.loadNote(relativePath: made.relativePath), now.text == made.text else {
+            flash(UndoWording.madeNoteChanged(title: made.displayTitle))
+            return
+        }
+        guard putLineBack(removed) else { return }
+        do {
+            try vault.trash(now)
+            if selectedNotePath == made.relativePath { selectedNotePath = nil }
+            reload()
+            flash(UndoWording.noteUnmade(title: made.displayTitle))
+        } catch {
+            log("undo: the note could not be removed: \(error.localizedDescription)")
+            flash(UndoWording.madeNoteStays(title: made.displayTitle))
         }
     }
 
@@ -109,11 +136,13 @@ extension AppModel {
 
     /// A deleted line is put back by **adding** it (`Note.putBack`), so a capture that arrived
     /// since, or an edit from another device, is never written over.
-    private func putLineBack(_ removed: RemovedTask) {
-        guard let vault else { return }
+    /// True when it is back.
+    @discardableResult
+    private func putLineBack(_ removed: RemovedTask) -> Bool {
+        guard let vault else { return false }
         guard let current = note(at: removed.notePath) else {
             flash(UndoWording.noteMissing(title: removed.title))
-            return
+            return false
         }
         // A newer copy of this note is on its way from iCloud, and `Vault.save` compares against
         // the local date, so it would not notice a write over the stale one (build 261): the same
@@ -121,7 +150,7 @@ extension AppModel {
         guard !notesBeingUpdated.contains(removed.notePath) else {
             log("undo refused, note is being updated from iCloud: \(removed.notePath)")
             flash(UndoWording.noteBeingUpdated(title: removed.title))
-            return
+            return false
         }
         var outcome: TaskPutBack = .alreadyThere
         let result = vault.saveEach([current]) { fresh in
@@ -134,10 +163,11 @@ extension AppModel {
         if !result.isComplete {
             log("could not put \"\(removed.title)\" back: \(result.failed)")
             flash(UndoWording.notWritten(title: removed.title))
-            return
+            return false
         }
         log("undo: \"\(removed.title)\" \(outcome)")
         flash(UndoWording.deletionUndone(title: removed.title, outcome))
+        return outcome != .alreadyThere
     }
 }
 
