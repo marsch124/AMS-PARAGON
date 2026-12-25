@@ -57,7 +57,7 @@ final class FrontmatterTests: XCTestCase {
 final class FrontmatterEmptyValueTests: XCTestCase {
     func testEmptyValuesRoundTripWithoutBrackets() {
         let (fm, _) = Frontmatter.parse("---\ntitle: X\narea:\ngoal:\ntags: []\n---\n")
-        XCTAssertEqual(fm.serialized(), "---\ntitle: X\narea:\ngoal:\ntags:\n---\n")
+        XCTAssertEqual(fm.serialized(), "---\ntitle: X\narea:\ngoal:\ntags: []\n---\n")
         XCTAssertNil(fm.string("area"))
         XCTAssertEqual(fm.list("tags"), [])
     }

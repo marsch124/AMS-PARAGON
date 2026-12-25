@@ -37,6 +37,8 @@ public struct Frontmatter: Equatable, Sendable {
     private var closing = "---"
     /// `---` straight after `---`: nothing in it, but it is the note's own text.
     private var isEmptyBlock = false
+    /// The file ended with the closing `---` itself, without a line end after it.
+    private var endsAtTheFence = false
 
     /// Two are equal when they say the same, however it is written.
     public static func == (a: Frontmatter, b: Frontmatter) -> Bool {
@@ -154,6 +156,7 @@ public struct Frontmatter: Equatable, Sendable {
         fm.opening = lines[0]
         fm.closing = lines[closing]
         fm.isEmptyBlock = closing == 1
+        fm.endsAtTheFence = closing == lines.count - 1
         var pendingListKey: String?
         // Lines since the last item of that list. They are part of it only when another item
         // follows.
@@ -202,8 +205,7 @@ public struct Frontmatter: Equatable, Sendable {
                 pendingListKey = key
             } else if rest.hasPrefix("[") && rest.hasSuffix("]") {
                 let items = splitInlineList(String(rest.dropFirst().dropLast()))
-                // `tags: []` becomes `tags:`, as always (see `serialized`).
-                fm.read(key, .list(items), from: [items.isEmpty ? "\(key):" : line])
+                fm.read(key, .list(items), from: [line])
             } else if startsTextBlock(rest) {
                 var block: [String] = []
                 while at < closing, lines[at].first?.isWhitespace == true
@@ -292,6 +294,13 @@ public struct Frontmatter: Equatable, Sendable {
         }
         out += closing + "\n"
         return out
+    }
+
+    /// The block and the text below it, as one file. A file that ended with the closing `---`
+    /// gets no line end it did not have.
+    func joined(with body: String) -> String {
+        let head = serialized()
+        return body.isEmpty && endsAtTheFence && head.hasSuffix("\n") ? String(head.dropLast()) : head + body
     }
 
     private static func quoteIfNeeded(_ s: String) -> String {

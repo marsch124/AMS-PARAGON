@@ -104,6 +104,7 @@ public extension Vault {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         encoder.dateEncodingStrategy = .iso8601
         do {
+            try stopIfHeld()  // a restore is at work: the caller tries again in a minute
             try FileManager.default.createDirectory(at: devicesURL, withIntermediateDirectories: true)
             try encoder.encode(device).write(to: url, options: .atomic)
             return true

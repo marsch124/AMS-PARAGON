@@ -159,7 +159,6 @@ final class HonestScreensTests: XCTestCase {
         XCTAssertThrowsError(try vault.save(note, force: true))
         XCTAssertThrowsError(try vault.archive(note))
         XCTAssertThrowsError(try vault.rename(note, to: "New"))
-        XCTAssertThrowsError(try vault.moveToDeleted(note))
         XCTAssertEqual(try Data(contentsOf: url), bytes)
     }
 

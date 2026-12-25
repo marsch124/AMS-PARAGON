@@ -80,7 +80,17 @@ public extension Vault {
                 CloudFiles.startDownload(fileURL)
                 return nil
             }
-            guard let text = try? String(contentsOf: fileURL, encoding: .utf8) else { return nil }
+            guard let data = try? Data(contentsOf: fileURL), let (text, guessed) = Vault.decode(data) else { return nil }
+            if guessed {
+                // Moved here as it is, so where it came from stands beside it (`MovedAsItIs`).
+                let slip = movedAsItIs(name)
+                return DeletedNote(fileName: name,
+                                   title: slip.map { (($0.from as NSString).lastPathComponent as NSString).deletingPathExtension }
+                                       ?? String(name.dropFirst(16).dropLast(3)),
+                                   kind: slip.flatMap { self.kind(forRelativePath: $0.from) } ?? .resource,
+                                   originalPath: slip?.from ?? "",
+                                   deletedAt: slip?.at ?? Vault.deletedStamp(inFileName: name) ?? Date())
+            }
             // Build 330: a note in Deleted whose `deleted:` line cannot be read (edited by hand,
             // or cut short) used to count as deleted "long ago" and went at the next clear-out.
             // It now counts from the day its file was last written, so it gets its 30 days too.
@@ -100,9 +110,11 @@ public extension Vault {
 
     /// Moves a note into the Deleted folder. The file keeps its text; two keys are added so
     /// it knows when it went and where it came from.
+    ///
+    /// A note that is only shown (its letters had to be guessed) is moved as the file it is;
+    /// the two facts go into a small file beside it.
     func moveToDeleted(_ note: Note, at date: Date = Date()) throws {
         // Build 330: never the older copy into Deleted while a newer one is removed.
-        guard !note.isOnlyForReading else { throw VaultError.onlyForReading(note.displayTitle) }
         try stopIfNewerOnDisk(note)
         let manager = FileManager.default
         try manager.createDirectory(at: deletedFolderURL, withIntermediateDirectories: true)
@@ -131,6 +143,17 @@ public extension Vault {
         // Renamed or removed a moment ago (another device, or a rename that finished while
         // the question was up): writing here would make a second note out of the old words.
         guard manager.fileExists(atPath: from.path) else { throw VaultError.noteNotFound(note.relativePath) }
+        if note.isOnlyForReading {
+            let slip = slipURL(for: name)
+            try JSONEncoder().encode(MovedAsItIs(from: note.relativePath, at: date)).write(to: slip, options: .atomic)
+            do {
+                try manager.moveItem(at: from, to: to)
+            } catch {
+                try? manager.removeItem(at: slip)
+                throw error
+            }
+            return
+        }
         try deleted.fileText.write(to: from, atomically: true, encoding: .utf8)
         do {
             try manager.moveItem(at: from, to: to)
@@ -140,17 +163,34 @@ public extension Vault {
         }
     }
 
+    /// What stands beside a note in Deleted that was moved there as it is.
+    private struct MovedAsItIs: Codable {
+        var from: String
+        var at: Date
+    }
+
+    private func slipURL(for fileName: String) -> URL { deletedFolderURL.appendingPathComponent("\(fileName).json") }
+
+    private func movedAsItIs(_ fileName: String) -> MovedAsItIs? {
+        readStateFile(slipURL(for: fileName), as: MovedAsItIs.self).shown
+    }
+
     /// Puts a deleted note back where it was, or beside it when that name is taken again.
     @discardableResult
     func restore(_ deleted: DeletedNote) throws -> Note {
+        try stopIfHeld()
         let source = deletedFolderURL.appendingPathComponent(deleted.fileName)
         // Build 414: never waits for iCloud here (this runs on the main thread).
         if Vault.contentsNotHere(source) {
             CloudFiles.startDownload(source)
             throw VaultError.notDownloadedYet("\u{201C}\(deleted.title)\u{201D}")
         }
-        let text = try String(contentsOf: source, encoding: .utf8)
+        let data = try Data(contentsOf: source)
+        guard let (text, guessed) = Vault.decode(data) else {
+            throw VaultError.unreadable("\u{201C}\(deleted.title)\u{201D}")
+        }
         var note = Note(relativePath: deleted.originalPath, kind: deleted.kind, text: text)
+        note.hasByteOrderMark = Vault.startsWithByteOrderMark(data)
         note.frontmatter.remove("deleted")
         note.frontmatter.remove("deleted-from")
 
@@ -178,6 +218,10 @@ public extension Vault {
         let destination = url(for: target)
         try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
         try FileManager.default.moveItem(at: source, to: destination)
+        if guessed {
+            try? FileManager.default.removeItem(at: slipURL(for: deleted.fileName))
+            return try loadNote(relativePath: target)
+        }
         do {
             return try save(note, force: true)
         } catch {
@@ -188,7 +232,9 @@ public extension Vault {
 
     /// Removes one deleted note for good.
     func purge(_ deleted: DeletedNote) throws {
+        try stopIfHeld()
         try FileManager.default.removeItem(at: deletedFolderURL.appendingPathComponent(deleted.fileName))
+        try? FileManager.default.removeItem(at: slipURL(for: deleted.fileName))
     }
 
     /// Removes exactly these for good and hands back the ones that are still there. One that

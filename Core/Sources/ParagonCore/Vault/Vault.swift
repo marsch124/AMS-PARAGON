@@ -50,6 +50,17 @@ public enum VaultError: Error, LocalizedError, Equatable {
     }
 }
 
+/// The notes folders a restore is writing into right now, for every `Vault` in the app.
+private enum RestoreHold {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var held: Set<String> = []
+
+    static func isHeld(_ path: String) -> Bool { lock.withLock { held.contains(path) } }
+    static func set(_ on: Bool, _ path: String) {
+        lock.withLock { if on { held.insert(path) } else { held.remove(path) } }
+    }
+}
+
 /// A folder of markdown notes laid out as PARA: Projects, Areas, Resources, Archive, plus `Inbox.md`.
 public final class Vault {
     public let rootURL: URL
@@ -64,9 +75,14 @@ public final class Vault {
     /// 31, `VaultArrival`): "not there" may be "not listed yet", so nothing is made here
     /// without his asking.
     public var isArriving = false
-    /// True on the app's own `Vault` while a restore, on a `Vault` of its own, writes the notes
-    /// (audit finding 30b). Every save through this one is refused, so none lands between.
-    public var isHeldForRestore = false
+    /// True while a restore writes the notes (audit finding 30b): every save is refused, so none
+    /// lands between. It belongs to the **folder**, not to this object: work off the main thread
+    /// (second versions, old removed notes, the device's line) has a `Vault` of its own, and
+    /// one made before the restore began must stop too.
+    public var isHeldForRestore: Bool {
+        get { RestoreHold.isHeld(rootURL.path) }
+        set { RestoreHold.set(newValue, rootURL.path) }
+    }
     private let fm = FileManager.default
 
     /// The one question every write asks first.
@@ -243,6 +259,7 @@ public final class Vault {
 
     /// Creates the PARA folders, the Inbox note and default templates when missing.
     public func bootstrap() throws {
+        try stopIfHeld()
         // Build 414: with the standard settings standing in for settings still coming from
         // iCloud, the folder names are not known. A vault that has a settings file was set up
         // long ago; making "Projects", "Areas" … beside its real folders would only add clutter.
@@ -607,6 +624,7 @@ public final class Vault {
         let kind = kind(forRelativePath: relativePath) ?? .resource
         var note = Note(relativePath: relativePath, kind: kind, text: text, modifiedAt: modified)
         note.isOnlyForReading = guessed
+        if Self.startsWithByteOrderMark(data) { note.hasByteOrderMark = true }
         return note
     }
 
@@ -617,14 +635,35 @@ public final class Vault {
         return folder.isEmpty ? realName : "\(folder)/\(realName)"
     }
 
+    /// The three bytes some Windows programs put before UTF-8 text. Reading the text drops them.
+    static func startsWithByteOrderMark(_ data: Data) -> Bool { data.starts(with: [0xEF, 0xBB, 0xBF]) }
+
     /// UTF-8 first, then UTF-16 with a byte-order mark, then Windows Latin text.
     static func decodeText(_ data: Data) -> String? { decode(data)?.text }
 
-    /// `guessed` is true for the last of the three, which takes any letters for its own.
+    /// `guessed` is true for the last of the three, which takes any letters for its own, and for
+    /// a UTF-8 text cut off inside its last letter: read as what it is, that letter marked.
     static func decode(_ data: Data) -> (text: String, guessed: Bool)? {
         if let s = String(data: data, encoding: .utf8) { return (s, false) }
         if data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF]), let s = String(data: data, encoding: .utf16) { return (s, false) }
+        if isUTF8CutShort(data) { return (String(decoding: data, as: UTF8.self), true) }
         return String(data: data, encoding: .windowsCP1252).map { ($0, true) }
+    }
+
+    /// UTF-8 but for one broken letter at the very end. Only when the text shows that it is
+    /// UTF-8: another letter outside plain English in it, or more than one byte of the broken
+    /// one. A single odd byte after plain English may as well be an "é" of the older kind.
+    private static func isUTF8CutShort(_ data: Data) -> Bool {
+        var bytes = Array(data)
+        while let last = bytes.last, last == 10 || last == 13 || last == 32 { bytes.removeLast() }
+        for cut in 1...3 where bytes.count > cut {
+            guard let lead = bytes.suffix(cut).first, (0xC2...0xF4).contains(lead),
+                  bytes.suffix(cut - 1).allSatisfy({ (0x80...0xBF).contains($0) }) else { continue }
+            let whole = bytes.dropLast(cut)
+            guard String(bytes: whole, encoding: .utf8) != nil else { continue }
+            return cut > 1 || whole.contains { $0 >= 0x80 }
+        }
+        return false
     }
 
     /// The file's current modification date, or nil when it does not exist.

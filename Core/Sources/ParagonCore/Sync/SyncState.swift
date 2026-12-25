@@ -57,6 +57,8 @@ public struct SyncState: Codable, Equatable, Sendable {
     public var listRenameSeen: [String: SeenRename] = [:]
     /// Since when a new device has held back making lists that may still be on their way.
     public var listsHeldSince: Date?
+    /// The restore this device has finished a full sync after (`LastRestore.id`).
+    public var settledRestore: String?
 
     public init() {}
 
@@ -74,6 +76,7 @@ public struct SyncState: Codable, Equatable, Sendable {
         renamedNoteLists = try c.decodeIfPresent([String: String].self, forKey: .renamedNoteLists) ?? [:]
         listRenameSeen = try c.decodeIfPresent([String: SeenRename].self, forKey: .listRenameSeen) ?? [:]
         listsHeldSince = try c.decodeIfPresent(Date.self, forKey: .listsHeldSince)
+        settledRestore = try c.decodeIfPresent(String.self, forKey: .settledRestore)
     }
 
     public static let encoder: JSONEncoder = {
