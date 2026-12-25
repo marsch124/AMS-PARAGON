@@ -1,0 +1,6 @@
+Build 419 (26 Dec 2026) — Quicker, and one word for one thing
+1. Type in a long note, open Goals and the Calendar's month. It should feel lighter.
+2. Remove a note, open Removed, press Put back.
+3. Search: type a word. The list follows a moment after the last letter.
+4. Mac: open a window where you change something and press Escape. It closes without saving.
+5. Settings: Safety now has a lock.

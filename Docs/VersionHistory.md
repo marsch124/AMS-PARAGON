@@ -1,6 +1,32 @@
 # Version history
 
-The version is shown as 1.0 (418) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (419) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 419 · 26 December 2026
+
+**Quicker, and one word for one thing.** The last part of the code check of 25 December (its numbers are in brackets).
+
+### Quicker (37, 38, 39)
+Measured on 3,000 invented notes on the Mac; your own notes may differ.
+- **Goals.** Before: the page needed 11.9 seconds to work out. Now: 5 thousandths of a second.
+- **Ticking or saving.** Before: about 0.4 seconds of work each time for the projects list. Now: under a hundredth.
+- **Calendar, month.** Before: 1.1 seconds. Now: about a tenth.
+- **All actions.** Before: 0.08 seconds at every redraw. Now: only when something changed.
+- **Search** waits a fifth of a second after a letter, so typing does not stutter. Return searches at once.
+- **Looking for changes from other devices** no longer holds up the screen.
+
+### Changed
+- **"Remove" everywhere (51).** Before: some buttons said Delete and the list was called Deleted. Now: Remove, and the list is called **Removed**. It works as before: 30 days, and Put back.
+- **Escape is Cancel (52)** in every window where you change something. The main button is in full colour.
+- **Close notes folder… (52)** is no longer red, and asks first. Your notes stay where they are.
+- **A mark means one thing (54).** Safety has a lock; it had a tick, which means done. "Where did it go?" has an arrow that turns back, and loose notes on the Map have a dashed ring; both had a question mark, which means Ask your notes.
+
+### Fixed
+- **Dates that do not exist (56).** Before: a date such as 31 February meant one day in one place and another day elsewhere. Now: it is the last day of that month everywhere. Dates are also right when a device uses another calendar.
+- **Odd or very long text (56)** can no longer make PARAGON hang, and a message from Financial Steward that cannot be read is set aside after 30 days.
+
+### Under the hood
+- The app's largest file is 320 lines shorter (57): messages, moving between pages and the state of the notes folder have files of their own. Nothing works differently.
 
 ## Build 418 · 26 December 2026
 

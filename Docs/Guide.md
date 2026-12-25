@@ -138,7 +138,7 @@ Each part is one picture of the real screen and a few short lines. A number on a
 
 1. The path line shows what the note serves. Each name opens that note.
 2. The note's settings: Serves, In area, Tags, Icon and a deadline.
-3. The **…** menu has Find, Share, Pin, Show on the Map, Rename, Archive and Delete.
+3. The **…** menu has Find, Share, Pin, Show on the Map, Rename, Archive and Remove.
 4. Tasks are lines with a circle. Tap the circle to tick it.
 - Type two square brackets to link a note. A hash makes a tag, like #travel.
 - **New** (Command-N) makes an Aspiration, Goal, Project, Area, Resource or Inbox note.
@@ -228,13 +228,13 @@ Each part is one picture of the real screen and a few short lines. A number on a
 - **Calendar:** Day, Week, Month and Notes. Drag a task onto a day.
 - **Recent:** the notes you opened last.
 - **Done:** a diary of the last 12 weeks, and **Your year**.
-- **Deleted:** deleted notes, kept for 30 days. **Put back** restores one.
+- **Removed:** removed notes, kept for 30 days. **Put back** restores one.
 - **Pinned:** up to 5 notes, at the top of the sidebar and of Browse.
 
 ## 23. Reminders sync
 
 - The Inbox, each project and area, and the daily notes each get a list in Apple Reminders.
-- Ticking, renaming, dating and deleting carry over, both ways.
+- Ticking, renaming, dating and removing carry over, both ways.
 - Goals stay out: they are direction, not to-dos.
 - Tap the sync ring to sync now. Hold it for **Show me what would change…** and the last report.
 - Before a big change, PARAGON shows what it would do and asks.
@@ -308,7 +308,7 @@ Each part is one picture of the real screen and a few short lines. A number on a
 
 - A question is a PARAGON card on a dimmed page.
 - **Return** presses the main answer, a full-colour button.
-- A button that deletes is full red.
+- A button that removes something is full red.
 - **Escape**, or a tap on the dimmed page, is Cancel.
 
 ## 32. Keys on the Mac
@@ -329,6 +329,9 @@ Each part is one picture of the real screen and a few short lines. A number on a
 - **A white sign on a coloured square** (Browse list on the iPhone): the part of the app that row opens, in that part's colour.
 - **A push pin** (note's … menu): pin this note to the top of the sidebar and Browse.
 - **Three big dots** (top right of a note on the iPhone): the note's menu.
+- **A lock** in Settings: Safety, your backups and checks.
+- **An arrow that turns back:** Where did it go? Things that were put away, and how to get them back.
+- **A dashed ring** on the Map: notes that belong to nothing yet.
 - **The sync ring:** green = synced within the hour, yellow = waiting, red = conflicts, orange (iPhone) or grey (Mac, iPad) = not synced yet.
 - **An amber ! on the Settings gear:** something in Safety needs a look.
 - **A small red flag** on a task: its deadline.
@@ -345,7 +348,7 @@ Each part is one picture of the real screen and a few short lines. A number on a
 - **A red dot** on the Lock Screen or the Dynamic Island: PARAGON is recording your voice now.
 - **A filled review chip** with a white figure: nothing is left to do in that step.
 - **Green** is Projects and Actions, **pink** is Areas and Tags, and **blue** is Resources, Recent, Templates and Search.
-- **Grey** is Archive, Deleted and Work, and **gold** is Goals and the Map.
+- **Grey** is Archive, Removed and Work, and **gold** is Goals and the Map.
 - **Leaf green** is the Inbox, and **purple** is Today, Calendar and Plan.
 - **Indigo** is Weekly review, Done and the **Look back** group.
 - **Orange** only ever means "needs a look".

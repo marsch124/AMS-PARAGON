@@ -6128,3 +6128,10 @@ The shared "All keys" window (AMS-Keys package, fixed-keys form `KeysWindow(grou
 - **A housekeeping save that is not a real change goes through `arranged:`**, so "not changed for N days" stays true.
 - A row's identity is path + words + twin number (`RowIdentity`), not the line number: move a pick along when words change.
 - **iPad crash of 24 Dec still open:** read Settings › About › Details › Last starts (and `Tools/crash-reports.py`) before any fix. No guess.
+
+## Build 419 — quicker, one wording (26 Dec 2026)
+- Audit release E (findings 37, 38, 39, 51, 52, 54, 56, 57). Spec: HowItWorks.md, the "Build 419 —" line. Tests: `QuickerScreensTests`.
+- **An answer a screen needs again and again is kept in `NoteIndex`** (`QuickerScreens.swift`), never in a view or the model: the index is new with every change, so nothing goes stale. A day or a setting it depends on belongs in the key.
+- **"Remove"/"Removed" on screen, never "Delete".** The key, identifiers and folder "Deleted" stay as they are.
+- **Values in `AppModel.swift` that lost `private` for the three extension files** say in a comment who may set them. A view never does.
+- `xcodegen` adds the files of `Docs/what-to-test` to the project as resources; look at the project diff after running it.
