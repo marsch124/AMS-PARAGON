@@ -33,9 +33,18 @@ struct TickWidgetTaskIntent: AppIntent {
     func perform() async throws -> some IntentResult {
         guard let container = FileManager.default
                 .containerURL(forSecurityApplicationGroupIdentifier: ParagonWidgetBundle.appGroupID),
-              let snapshot = WidgetSnapshot.read(fromContainer: container),
-              let item = snapshot.items.first(where: { $0.id == key && ($0.rawTitle ?? $0.title) == words }),
-              let tick = item.tick(at: Date(), ticked: ticked),
+              let snapshot = WidgetSnapshot.read(fromContainer: container) else {
+            WidgetPressTrouble.note()
+            WidgetCenter.shared.reloadAllTimelines()
+            return .result()
+        }
+        // Ticked or renamed in the app before this widget was drawn again: nothing went wrong,
+        // the new drawing shows it.
+        guard let item = snapshot.items.first(where: { $0.id == key && ($0.rawTitle ?? $0.title) == words }) else {
+            WidgetCenter.shared.reloadAllTimelines()
+            return .result()
+        }
+        guard let tick = item.tick(at: Date(), ticked: ticked),
               (try? WidgetTickQueue(container: container).append(tick)) != nil else {
             // Audit 49: the widget says so, and draws the lines as they are now.
             WidgetPressTrouble.note()

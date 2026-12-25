@@ -28,16 +28,22 @@ cpu_of() { ps -o %cpu= -p "$1" 2>/dev/null | tr -d ' ' | cut -d. -f1; }
 
 # Says whether the main thread sits in its run loop, ready for a click or a tap.
 life_sign() { # name pid
-  local name=$1 pid=$2 main
-  main=$(/usr/bin/sample "$pid" 1 -mayDie 2>/dev/null \
-    | awk '/com\.apple\.main-thread/ {on=1; print; next} on && (/ Thread_[0-9]/ || /^$/ || /^Total number/) {exit} on')
-  if [ -z "$main" ]; then
+  local name=$1 pid=$2 main seen=0
+  # Three looks: one moment of work is not a freeze, three in a row are.
+  for _ in 1 2 3; do
+    main=$(/usr/bin/sample "$pid" 1 -mayDie 2>/dev/null \
+      | awk '/com\.apple\.main-thread/ {on=1; print; next} on && (/ Thread_[0-9]/ || /^$/ || /^Total number/) {exit} on')
+    [ -n "$main" ] && seen=1
+    if echo "$main" | grep -q '__CFRunLoopServiceMachPort'; then
+      echo "  $name main thread is waiting for events."; return
+    fi
+    sleep 2
+  done
+  if [ "$seen" -eq 0 ]; then
     echo "  WARNING $name: could not look at the main thread; a silent freeze would not be seen."
-  elif ! echo "$main" | grep -q '__CFRunLoopServiceMachPort'; then
-    echo "  WARNING $name: the main thread is not waiting for events — it may be FROZEN. Open it and look."
     WARNED=1
   else
-    echo "  $name main thread is waiting for events."
+    echo "FAIL $name: the main thread never waits for events — it is FROZEN at start."; FAILED=1
   fi
 }
 
@@ -114,6 +120,6 @@ if [ "$WHICH" != ios ]; then
   fi
 fi
 
-[ "$WARNED" -eq 1 ] && echo "!!! LAUNCH CHECK WARNING: an app may be frozen at start (see above)."
+[ "$WARNED" -eq 1 ] && echo "!!! LAUNCH CHECK WARNING: a freeze at start could not be ruled out (see above)."
 [ "$FAILED" -eq 0 ] && echo "LAUNCH CHECK PASSED" || echo "LAUNCH CHECK FAILED — do not upload"
 exit "$FAILED"

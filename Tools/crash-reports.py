@@ -80,7 +80,10 @@ def main():
         try:
             log = get(f"/v1/betaFeedbackCrashSubmissions/{submission['id']}/crashLog")
             text = log["data"]["attributes"].get("logText") or ""
-        except urllib.error.HTTPError:
+        except urllib.error.HTTPError as problem:
+            if problem.code != 404:
+                print(f"Apple answered {problem.code} for {submission['id'][:8]}; not saved, try again later.")
+                continue
             text = ""  # Apple keeps no log for some reports.
         when = (attributes.get("createdDate") or "unknown")[:19].replace(":", "")
         name = os.path.join(OUT, f"{when}-{submission['id'][:8]}.txt")

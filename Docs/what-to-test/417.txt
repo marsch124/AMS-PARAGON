@@ -3,4 +3,4 @@ Please update all your devices first.
 1. Tick a synced task in Apple Reminders, then let another device sync first. The tick stays.
 2. Rename a small test project that syncs with Reminders and sync. The same list has the new name; there is no second list.
 3. Remove two tasks of one project and sync. The sync goes on.
-4. Look at the widgets in the morning, before you open PARAGON. They say "Not opened today. Tap to refresh."
+4. Look at the widgets in the morning, before you open PARAGON. They say "From an earlier day. Tap to refresh."

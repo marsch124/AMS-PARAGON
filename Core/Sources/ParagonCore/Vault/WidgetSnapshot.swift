@@ -139,7 +139,14 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
     public func isStale(on today: DateOnly) -> Bool { day != today }
 
     /// What a widget says in place of a list from another day (audit finding 19).
-    public static let oldDayText = "Not opened today. Tap to refresh."
+    ///
+    /// It speaks of the list, not of him: while notes are still coming from iCloud the app writes
+    /// no new list, so he may well have opened PARAGON today.
+    #if os(macOS)
+    public static let oldDayText = "From an earlier day. Click to refresh."
+    #else
+    public static let oldDayText = "From an earlier day. Tap to refresh."
+    #endif
 
     /// The snapshot if it is of the day `date` falls on, else nil. `date` is the timeline
     /// entry's moment, not the clock: WidgetKit draws an entry ahead of time.

@@ -40,6 +40,8 @@ if [ -n "$DIRTY" ]; then
   echo "Commit them (and push), or put them back, then run this again."
   exit 1
 fi
+NEW=$(git -C "$R" ls-files --others --exclude-standard -- App Core Tests Docs Tools .github)
+[ -n "$NEW" ] && { echo "!!! New files that are NOT in this release (never added to git):"; echo "$NEW"; }
 git -C "$R" fetch --quiet origin || echo "(could not reach GitHub; going by what was seen there last)"
 if [ -z "$(git -C "$R" for-each-ref --contains "$COMMIT" refs/remotes/origin/)" ]; then
   echo "NOT UPLOADED: commit ${COMMIT:0:7} is not on GitHub. Push it, then run this again."

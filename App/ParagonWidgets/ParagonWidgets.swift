@@ -499,7 +499,7 @@ struct CountsWidgetView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         // The small size can open one place only: the first list with something in it.
-        .widgetURL(URL(string: WidgetSnapshot.link(toList: entry.snapshot?.firstWaitingList ?? .today)))
+        .widgetURL(URL(string: WidgetSnapshot.link(toList: WidgetSnapshot.current(entry.snapshot, at: entry.date)?.firstWaitingList ?? .today)))
     }
 
     /// A line's own link on the medium size; nil on the small one, which has only `widgetURL`.
