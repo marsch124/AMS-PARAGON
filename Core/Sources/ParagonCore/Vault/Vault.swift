@@ -155,6 +155,13 @@ public final class Vault {
             throw VaultError.settingsNotHereYet
         }
         try fm.createDirectory(at: stateFolderURL, withIntermediateDirectories: true)
+        // Here, with something in it, and not readable as settings: set aside before it is
+        // written over ("set aside, never delete"), so the folder's own settings can be found.
+        if fm.fileExists(atPath: configURL.path), configOnDisk() == nil,
+           ((try? fm.attributesOfItem(atPath: configURL.path))?[.size] as? Int ?? 0) > 0 {
+            try? fm.copyItem(at: configURL, to: stateFolderURL
+                .appendingPathComponent("config.json.unreadable-\(Int(Date().timeIntervalSince1970))"))
+        }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         try encoder.encode(config).write(to: configURL, options: .atomic)

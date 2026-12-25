@@ -469,21 +469,23 @@ struct QuickCaptureView: View {
             filing = true
             Task { @MainActor in
                 let place: String? = await CapturePlace.shared.name()
-                file(lines.map { CaptureLines.placed($0, at: place) })
+                file(lines.map { CaptureLines.placed($0, at: place) }, asGiven: lines)
                 filing = false
             }
         } else {
-            file(lines)
+            file(lines, asGiven: lines)
         }
     }
 
-    private func file(_ lines: [String]) {
+    /// `asGiven`: the same lines before the place name was added — what goes back into the
+    /// field when a line could be put nowhere.
+    private func file(_ lines: [String], asGiven: [String]) {
         // Build 414: a line that could be put nowhere stays in the field, and nothing says
         // "Saved". (The message with the reason stands behind this sheet until it closes.)
-        let lost = lines.filter { model.capture(text: $0, target: target, asTask: !asNote) == .lost }
+        let lost = zip(lines, asGiven).filter { model.capture(text: $0.0, target: target, asTask: !asNote) == .lost }.map(\.1)
         guard lost.isEmpty else {
-            // All of them: the field keeps exactly what he typed. Only some: those lines.
-            if lost.count != lines.count { text = lost.joined(separator: "\n") }
+            // As they were handed in (typed, pasted or scanned), without the place name.
+            text = lost.joined(separator: "\n")
             withAnimation(Motion.arrive) { confirmation = "NOT saved. Your words are still here." }
             return
         }

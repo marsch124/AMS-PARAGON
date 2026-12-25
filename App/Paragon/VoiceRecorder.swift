@@ -129,7 +129,7 @@ final class VoiceRecorder {
     enum Outcome {
         case saved(title: String, tasks: Int)
         case kept
-        /// Build 414: the words could be put nowhere. The sound is still in Kept sounds.
+        /// Build 414: the words could be put nowhere. They are in the app's own message.
         case lost
         case nothingHeard
         case notRecording
@@ -656,7 +656,7 @@ final class VoiceRecorder {
         }
         // No vault now: the words wait in the outbox, as one note line in the Inbox (or today's note).
         // Build 414: "saved" is only shown when the words are somewhere. When they could not be
-        // kept, the app's own message carries them; the sound itself is still in Kept sounds.
+        // kept, the app's own message carries them (the sound itself is gone by now).
         if model.capture(text: "Voice note (\(length)): " + VoiceThought.clean(thought.transcript), target: place, asTask: false) == .lost {
             await showActivity(.init(stage: .saved, words: "", title: "NOT saved. Open PARAGON.", tasksFound: 0, length: length, intoToday: intoToday,
                                      points: points, summary: VoiceLiveSummary.cardSummary(thought.summary)),

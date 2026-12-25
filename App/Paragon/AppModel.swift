@@ -173,7 +173,15 @@ enum BuildStamp {
 
 @MainActor
 final class AppModel: ObservableObject {
-    @Published private(set) var vault: Vault?
+    @Published private(set) var vault: Vault? {
+        // Build 414: what belongs to one folder goes with it.
+        didSet {
+            guard vault !== oldValue else { return }
+            typingCopies = [:]
+            smallFilesComing = []
+            smallFilesFetch.started = nil
+        }
+    }
     // Round 350 (voice-controls): bumped when the list of thoughts just recorded changes, so the
     // Voice notes page and its cards read it again.
     @Published var voiceHistoryStamp = 0
@@ -1835,14 +1843,17 @@ final class AppModel: ObservableObject {
         guard let vault else { return }
         let coming = Set(vault.fetchStateFiles())
         defer { smallFilesComing = coming }
-        if !coming.isEmpty, !smallFilesFetchRunning {
-            // Asking is not enough (build 101): only a read that waits brings a file down. Off
-            // the main thread, one pass at a time, plain URLs only.
-            smallFilesFetchRunning = true
+        // Asking is not enough (build 101): only a read that waits brings a file down. Off the
+        // main thread, plain URLs only. A new pass at most every 90 seconds (offline, a pass
+        // ends at once), and at most three that have not come back — a read may never return.
+        let lastPass = smallFilesFetch.started.map { Date().timeIntervalSince($0) } ?? .infinity
+        if !coming.isEmpty, lastPass > 90, smallFilesFetch.out < 3 {
+            smallFilesFetch.started = Date()
+            smallFilesFetch.out += 1
             let urls: [URL] = vault.sharedStateFiles.filter { coming.contains($0.lastPathComponent) }
             Task { [weak self] in
                 _ = await AppModel.offMain { () -> Int in CloudFiles.fetch(urls, within: CloudFiles.passLength).count }
-                self?.smallFilesFetchRunning = false
+                self?.smallFilesFetch.out -= 1
             }
         }
         let arrived = smallFilesComing.subtracting(coming)
@@ -1862,7 +1873,7 @@ final class AppModel: ObservableObject {
         firstPicks = vault.firstPicks()
     }
     private var smallFilesComing: Set<String> = []
-    private var smallFilesFetchRunning = false
+    private var smallFilesFetch: (started: Date?, out: Int) = (nil, 0)
 
     private func watchForExternalChanges() {
         externalChangeTask = Task { [weak self] in
@@ -2543,7 +2554,10 @@ final class AppModel: ObservableObject {
 
     /// Build 414: for a note that left the list while he typed, the copy his typing is kept
     /// in — by the note's path — so more typing goes into that one copy.
-    private var typingCopies: [String: String] = [:]
+    /// With the words last written into it: a copy that anyone changed since (he himself, in
+    /// its own editor; another device) is left alone and a new copy is made. An entry goes
+    /// when the note is back in the list, and all of them with the vault.
+    private var typingCopies: [String: (copy: String, text: String)] = [:]
 
     /// What became of a save from the editor.
     enum EditorSave {
@@ -2579,14 +2593,18 @@ final class AppModel: ObservableObject {
             let orphan = Note(relativePath: path, kind: kind, text: text, modifiedAt: nil)
             let stillThere = CloudFiles.exists(vault.url(for: path))
             // He types on: the same copy takes it, without another copy, re-read or message.
-            if let copyPath = typingCopies[path], var copy = try? vault.loadNote(relativePath: copyPath) {
+            if let kept = typingCopies[path], var copy = try? vault.loadNote(relativePath: kept.copy),
+               copy.text == kept.text {
                 guard copy.text != text else { return .replaced }
                 copy.text = text
-                if (try? vault.save(copy, force: true)) != nil { return .replaced }
+                if (try? vault.save(copy, force: true)) != nil {
+                    typingCopies[path] = (kept.copy, text)
+                    return .replaced
+                }
             }
             do {
                 let copy = try vault.saveConflictCopy(of: orphan)
-                typingCopies[path] = copy.relativePath
+                typingCopies[path] = (copy.relativePath, text)
                 reload()
                 errorMessage = stillThere
                     ? "\"\(orphan.displayTitle)\" is being fetched from iCloud again. What you typed is kept as \"\(copy.displayTitle)\" next to it."
@@ -2602,6 +2620,8 @@ final class AppModel: ObservableObject {
                 return .failed
             }
         }
+        // The note is in the list (again): a copy made while it was away is finished.
+        typingCopies[path] = nil
         guard note.text != text else { return .saved }
         // Build 332: the task lines his typing took out — what the editor started from against
         // what it holds now, so a line the OTHER device removed is never counted as his.
@@ -2987,6 +3007,11 @@ final class AppModel: ObservableObject {
             settleReminders(ofDeleted: note)
         } catch VaultError.modifiedOnDisk {
             readAgainAndSay(note, "was not deleted")
+        } catch VaultError.noteNotFound {
+            // Build 414: renamed or removed a moment ago. The list is read again, so the row
+            // that is no longer true goes.
+            reload()
+            errorMessage = "\u{201C}\(note.displayTitle)\u{201D} is no longer where it was (renamed or removed a moment ago), so nothing was deleted."
         } catch {
             errorMessage = error.localizedDescription
         }
