@@ -22,6 +22,8 @@ public enum VaultError: Error, LocalizedError, Equatable {
     /// Build 414: the settings arrived while the standard ones stood in; they are taken over
     /// and the change has to be made again, on the real settings.
     case settingsJustArrived
+    /// The file is not UTF-8: it is shown, never written (audit finding 46).
+    case onlyForReading(String)
 
     public var errorDescription: String? {
         switch self {
@@ -39,6 +41,7 @@ public enum VaultError: Error, LocalizedError, Equatable {
         case .nameInUse(let n): return "\u{201C}\(n)\u{201D} is already taken. Pick another name."
         case .listNotHereYet(let n): return "\(n) are still coming from iCloud, so nothing was changed. Try again in a moment."
         case .settingsNotHereYet: return "The settings of this notes folder are still coming from iCloud, so the change was not saved. Try again in a moment."
+        case .onlyForReading(let n): return "\u{201C}\(n)\u{201D} is not saved as plain UTF-8 text, so some letters may look wrong here. PARAGON shows it but does not change it, so nothing is lost. To change it, save it as UTF-8 in the app it comes from."
         case .settingsJustArrived: return "The settings of this notes folder arrived from iCloud just now. Please make the change again."
         }
     }
@@ -235,7 +238,9 @@ public final class Vault {
         if !CloudFiles.exists(inbox) {
             try Templates.inbox.write(to: inbox, atomically: true, encoding: .utf8)
         }
-        for (name, content) in Templates.defaults {
+        // Only for a new folder (it has no settings file yet): a standard template he removed
+        // stays removed, on every device (audit finding 48).
+        for (name, content) in Templates.defaults where !CloudFiles.exists(configURL) {
             let url = templatesURL.appendingPathComponent("\(name).md")
             if !CloudFiles.exists(url) {
                 try content.write(to: url, atomically: true, encoding: .utf8)
@@ -574,10 +579,12 @@ public final class Vault {
             if presence == .away || CloudFiles.isMissing(fileURL) { throw VaultError.notDownloadedYet(relativePath) }
             throw error
         }
-        guard let text = Self.decodeText(data) else { throw VaultError.unreadable(relativePath) }
+        guard let (text, guessed) = Self.decode(data) else { throw VaultError.unreadable(relativePath) }
         let modified = try? fileURL.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
         let kind = kind(forRelativePath: relativePath) ?? .resource
-        return Note(relativePath: relativePath, kind: kind, text: text, modifiedAt: modified)
+        var note = Note(relativePath: relativePath, kind: kind, text: text, modifiedAt: modified)
+        note.isOnlyForReading = guessed
+        return note
     }
 
     /// The vault path a placeholder stands for. Worked out from the folder, because the file
@@ -588,10 +595,13 @@ public final class Vault {
     }
 
     /// UTF-8 first, then UTF-16 with a byte-order mark, then Windows Latin text.
-    static func decodeText(_ data: Data) -> String? {
-        if let s = String(data: data, encoding: .utf8) { return s }
-        if data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF]), let s = String(data: data, encoding: .utf16) { return s }
-        return String(data: data, encoding: .windowsCP1252)
+    static func decodeText(_ data: Data) -> String? { decode(data)?.text }
+
+    /// `guessed` is true for the last of the three, which takes any letters for its own.
+    static func decode(_ data: Data) -> (text: String, guessed: Bool)? {
+        if let s = String(data: data, encoding: .utf8) { return (s, false) }
+        if data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF]), let s = String(data: data, encoding: .utf16) { return (s, false) }
+        return String(data: data, encoding: .windowsCP1252).map { ($0, true) }
     }
 
     /// The file's current modification date, or nil when it does not exist.
@@ -630,13 +640,14 @@ public final class Vault {
     /// modification date, which callers should keep so their next save is accepted.
     @discardableResult
     public func save(_ note: Note, force: Bool = false) throws -> Note {
+        guard !note.isOnlyForReading else { throw VaultError.onlyForReading(note.displayTitle) }
         let fileURL = url(for: note.relativePath)
         if !force, let loaded = note.modifiedAt, let onDisk = modificationDate(of: note.relativePath),
            Vault.isAnotherVersion(onDisk: onDisk, loaded: loaded) {
             throw VaultError.modifiedOnDisk(note.relativePath)
         }
         try fm.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try note.text.write(to: fileURL, atomically: true, encoding: .utf8)
+        try note.fileText.write(to: fileURL, atomically: true, encoding: .utf8)
         var saved = note
         saved.modifiedAt = modificationDate(of: note.relativePath) ?? Date()
         return saved
@@ -655,6 +666,7 @@ public final class Vault {
                 var copy = note
                 copy.relativePath = path
                 copy.modifiedAt = nil
+                copy.isOnlyForReading = false  // a new file of its own
                 return try save(copy, force: true)
             }
             if let there = try? loadNote(relativePath: path), there.text == note.text { return there }

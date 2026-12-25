@@ -6,7 +6,11 @@ public struct TaskRef: Identifiable, Equatable, Sendable {
     public var noteTitle: String
     public var task: TaskItem
 
-    public var id: String { "\(notePath)#\(task.lineIndex)" }
+    /// The note, the words and, for lines with the same words, which of them (audit finding 46).
+    /// Not the line's number: a line added above gave every row below it its neighbour's
+    /// identity, and an open Rename field or date window then worked on the wrong task. Not the
+    /// `^t` id either, or the first sync, which hands ids out, would close what is open.
+    public var id: String { "\(notePath)#\(task.twin)#\(task.title)" }
 
     public init(notePath: String, noteTitle: String, task: TaskItem) {
         self.notePath = notePath

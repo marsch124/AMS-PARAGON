@@ -130,7 +130,7 @@ public extension NoteIndex {
             guard let day = task.doneDay else { return false }
             return day >= weekAgo
         }.count
-        let daysSinceModified = note.modifiedAt.map { today.days(since: DateOnly($0, calendar: calendar), calendar: calendar) }
+        let daysSinceModified = note.contentChangedAt.map { today.days(since: DateOnly($0, calendar: calendar), calendar: calendar) }
         let daysSinceReview = note.reviewedDate.map { today.days(since: $0, calendar: calendar) }
 
         var flags: [ProjectHealth.Flag] = []
@@ -227,7 +227,7 @@ public extension NoteIndex {
         let monthAgo = today.adding(days: -30, calendar: calendar)
         var open = 0
         var completed = 0
-        var lastActivity: DateOnly? = goal.modifiedAt.map { DateOnly($0, calendar: calendar) }
+        var lastActivity: DateOnly? = goal.contentChangedAt.map { DateOnly($0, calendar: calendar) }
         for note in servingNotes {
             open += note.openTasks.count
             for task in note.tasks where task.status == .done {
@@ -235,7 +235,7 @@ public extension NoteIndex {
                 if day >= monthAgo { completed += 1 }
                 if lastActivity.map({ day > $0 }) ?? true { lastActivity = day }
             }
-            if let modified = note.modifiedAt.map({ DateOnly($0, calendar: calendar) }), lastActivity.map({ modified > $0 }) ?? true {
+            if let modified = note.contentChangedAt.map({ DateOnly($0, calendar: calendar) }), lastActivity.map({ modified > $0 }) ?? true {
                 lastActivity = modified
             }
         }

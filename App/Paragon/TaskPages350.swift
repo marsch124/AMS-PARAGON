@@ -10,19 +10,18 @@ extension AppModel {
     /// nil takes them off.
     func setEnergy(_ ref: TaskRef, _ energy: TaskEnergy?) {
         flushPendingEdits()
-        guard var note = note(at: ref.notePath) else { return }
-        let task = ref.task.settingEnergy(energy)
-        guard task != ref.task, note.replace(task: task, previousTitle: ref.task.title) else { return }
+        guard var note = note(at: ref.notePath), let live = note.liveTask(for: ref.task) else { return }
+        let task = live.settingEnergy(energy)
+        guard task != live, note.replace(task: task, previousTitle: live.title) else { return }
         _ = save(note)
     }
 
     /// Pick 48, **Do it now**: the task is due today, and the count starts again.
     func doItNowAfterMoves(_ ref: TaskRef) {
         flushPendingEdits()
-        guard var note = note(at: ref.notePath) else { return }
-        let task = ref.task.forgettingMoves().settingDueDate(DateOnly.today())
-        guard task != ref.task, note.replace(task: task) else { return }
-        _ = save(note)
+        guard var note = note(at: ref.notePath), let live = note.liveTask(for: ref.task) else { return }
+        let task = live.forgettingMoves().settingDueDate(DateOnly.today())
+        guard task != live, note.replace(task: task), save(note) else { return }
         flash("Due today. The count of moves starts again.")
     }
 
@@ -31,8 +30,9 @@ extension AppModel {
     func splitAfterMoves(_ ref: TaskRef) {
         flushPendingEdits()
         guard var note = note(at: ref.notePath) else { return }
-        let task = ref.task.forgettingMoves()
-        if task != ref.task, note.replace(task: task) {
+        let live = note.liveTask(for: ref.task) ?? ref.task
+        let task = live.forgettingMoves()
+        if task != live, note.replace(task: task) {
             _ = save(note)
         }
         if let opened = self.note(at: ref.notePath) {

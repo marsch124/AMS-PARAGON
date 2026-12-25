@@ -3,7 +3,8 @@ import Foundation
 /// The box at the start of a task line, ticked right in the note's text (build 286).
 ///
 /// A tap (a click on the Mac) on `[ ]` ticks the task exactly as a task row does — done, with
-/// its `@done(…)` stamp, and a repeating task gets its next copy on the line below — so the
+/// its `@done(…)` stamp, and a repeating task gets its next copy on the line below (which goes
+/// again, untouched, when the box is opened again) — so the
 /// Reminders sync and the Done list cannot tell where it was ticked. A ticked or cancelled box
 /// opens again. Everything works on the text of one line, so it needs no note around it.
 public enum TaskBox {
@@ -51,8 +52,21 @@ public enum TaskBox {
         var replacement: String
         let ticksDone = !task.isDone
         if task.isDone {
+            let ticked = task
             task.markOpen()
             replacement = task.serialized
+            // The untouched line for next time goes too, as in `Note.reopen`.
+            let below = NSMaxRange(line)
+            if below < ns.length {
+                let nextLine = ns.lineRange(for: NSRange(location: below, length: 0))
+                let nextRaw = ns.substring(with: nextLine)
+                let nextContent = nextRaw.trimmingCharacters(in: .newlines)
+                if ticked.madeNextTime(nextContent, calendar: calendar) {
+                    let both = NSRange(location: line.location, length: line.length + nextLine.length)
+                    let end = String(nextRaw.dropFirst(nextContent.count))
+                    return Tick(text: ns.replacingCharacters(in: both, with: replacement + end), parentsDone: [])
+                }
+            }
         } else {
             task.markDone(at: date)
             replacement = task.serialized

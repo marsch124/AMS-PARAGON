@@ -59,7 +59,7 @@ public extension NoteIndex {
                       !task.tags.contains(where: { NoteIndex.normalized($0) == Note.nextActionTag })
                 else { continue }
                 found.append((TaskRef(notePath: note.relativePath, noteTitle: note.displayTitle, task: task),
-                              note.modifiedAt ?? .distantFuture))
+                              note.contentChangedAt ?? .distantFuture))
             }
         }
         return found.sorted { a, b in

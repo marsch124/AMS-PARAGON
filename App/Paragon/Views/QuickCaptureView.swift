@@ -502,8 +502,9 @@ struct QuickCaptureView: View {
         if CapturePlace.isOn {
             filing += 1
             withAnimation(Motion.arrive) { confirmation = "Saving\u{2026}" }
-            Task { @MainActor in
-                let place: String? = await CapturePlace.shared.name()
+            // Audit finding 48: never longer than a few seconds, and when the app closes or
+            // anything else is written meanwhile, the words are filed at once without the place.
+            CapturePlace.shared.wait(in: model) { place in
                 filing -= 1
                 file(save, at: place)
             }

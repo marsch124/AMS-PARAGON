@@ -49,6 +49,13 @@ public struct Note: Equatable, Identifiable, Sendable {
     /// the words that does not pass here would leave `tasks` answering for the old text.
     public var body: String { didSet { parsedTasks = ParsedTasks() } }
     public var modifiedAt: Date?
+    /// The file's lines end the Windows way (CR LF). In here every line ends with a plain line
+    /// feed; `fileText` puts the endings back, so a save does not change every line of a note
+    /// another program wrote (audit finding 46).
+    public var hasWindowsLines = false
+    /// The file is not UTF-8 and was read by guessing its letters. It is shown, but never
+    /// written: a wrong guess would be saved over the real letters (audit finding 46).
+    public var isOnlyForReading = false
     private var parsedTasks = ParsedTasks()
 
     public var id: String { relativePath }
@@ -64,6 +71,24 @@ public struct Note: Equatable, Identifiable, Sendable {
     public init(relativePath: String, kind: ParaKind, text: String, modifiedAt: Date? = nil) {
         let parsed = Frontmatter.parse(text)
         self.init(relativePath: relativePath, kind: kind, frontmatter: parsed.frontmatter, body: parsed.body, modifiedAt: modifiedAt)
+        hasWindowsLines = Self.endsLinesTheWindowsWay(text)
+    }
+
+    /// True when most line ends are CR LF.
+    private static func endsLinesTheWindowsWay(_ text: String) -> Bool {
+        guard text.utf8.contains(13) else { return false }
+        var windows = 0, plain = 0
+        var before: UInt8 = 0
+        for byte in text.utf8 {
+            if byte == 10 { if before == 13 { windows += 1 } else { plain += 1 } }
+            before = byte
+        }
+        return windows > plain
+    }
+
+    /// What is written into the file: `text`, with the line ends the file had.
+    public var fileText: String {
+        hasWindowsLines ? text.replacingOccurrences(of: "\n", with: "\r\n") : text
     }
 
     /// Full file contents.
@@ -73,6 +98,8 @@ public struct Note: Equatable, Identifiable, Sendable {
             let parsed = Frontmatter.parse(newValue)
             frontmatter = parsed.frontmatter
             body = parsed.body
+            // Text from the editor has plain line ends and says nothing about the file.
+            if Self.endsLinesTheWindowsWay(newValue) { hasWindowsLines = true }
         }
     }
 
@@ -87,6 +114,33 @@ public struct Note: Equatable, Identifiable, Sendable {
     /// Where this note sits when the list is arranged by hand (`order: 20`). Notes without
     /// one follow the arranged ones, by title.
     public var sortOrder: Int? { frontmatter.string("order").flatMap { Int($0.trimmingCharacters(in: .whitespaces)) } }
+
+    // MARK: Arranged, not changed (audit finding 32)
+
+    static let arrangedKey = "arranged"
+
+    /// This note, about to be saved with nothing but its place changed (the order of a list, its
+    /// box on the Map). The save moves the file's date, as it must — the other devices see by it
+    /// that there is something to read — so the day the note itself was last changed is written
+    /// beside it: `arranged: <now> <last changed>`.
+    public func markingArranged(at now: Date = Date()) -> Note {
+        guard let changed = contentChangedAt else { return self }
+        var copy = self
+        copy.frontmatter.set(Self.arrangedKey, "\(now.ISO8601Format()) \(changed.ISO8601Format())")
+        return copy
+    }
+
+    /// When the note itself was last changed: what "not changed for N days" goes by. That is
+    /// the file's date, unless the file still has the date of a save that only arranged it. Any
+    /// later save, here or in another app, has a later date and counts at once.
+    public var contentChangedAt: Date? {
+        guard let modifiedAt else { return nil }
+        let parts = (frontmatter.string(Self.arrangedKey) ?? "").split(separator: " ")
+        guard parts.count == 2, let saved = try? Date(String(parts[0]), strategy: .iso8601),
+              let changed = try? Date(String(parts[1]), strategy: .iso8601), changed < modifiedAt,
+              (-2...3).contains(modifiedAt.timeIntervalSince(saved)) else { return modifiedAt }
+        return changed
+    }
 
     /// Hand-arranged notes first in their order, then everything else by title.
     public static func byArrangedOrder(_ a: Note, _ b: Note) -> Bool {
@@ -139,7 +193,8 @@ public struct Note: Equatable, Identifiable, Sendable {
     public var dueDate: DateOnly? { frontmatter.string("due").flatMap(DateOnly.init) }
 
     /// `sync: false` in the frontmatter keeps a note out of Reminders.
-    public var isSyncEnabled: Bool { frontmatter.bool("sync") ?? true }
+    /// So does a file that is only shown: the sync could not write its marks into it.
+    public var isSyncEnabled: Bool { !isOnlyForReading && (frontmatter.bool("sync") ?? true) }
     /// `shared-with: [Anna]` (build 361): the people this note's Reminders list is shared with.
     public var sharedWith: [String] { frontmatter.list("shared-with").compactMap(SharedTasks.cleanName) }
     public var isShared: Bool { !sharedWith.isEmpty }
@@ -338,6 +393,25 @@ public struct Note: Equatable, Identifiable, Sendable {
 
     public func subtasks(of task: TaskItem) -> [TaskItem] {
         tasks.filter { $0.parentLineIndex == task.lineIndex }
+    }
+
+    /// Opens a ticked (or crossed out) task again. When ticking it had made the line for next
+    /// time and nobody has touched that line since, it is taken out again, so one task does not
+    /// come back as two (audit finding 41). "Untouched" is: straight below, still open, and word
+    /// for word what the tick wrote; the `^t` id a sync adds does not count.
+    /// Returns nil when the task is not in the note, else whether that line was removed.
+    @discardableResult
+    public mutating func reopen(task: TaskItem, calendar: Calendar = .current) -> Bool? {
+        guard let live = liveTask(for: task), live.isDone else { return nil }
+        var open = live
+        open.markOpen()
+        guard replace(task: open) else { return nil }
+        var current = lines
+        let below = live.lineIndex + 1
+        guard below < current.count, live.madeNextTime(current[below], calendar: calendar) else { return false }
+        current.remove(at: below)
+        lines = current
+        return true
     }
 
     /// Inserts a subtask after the parent's last descendant. Returns it with its final `lineIndex`.

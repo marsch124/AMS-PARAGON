@@ -31,21 +31,25 @@ public struct MovedTask: Equatable, Sendable {
     public var lineIndex: Int
     public var oldDate: DateOnly?
     public var newDate: DateOnly
+    /// The day of the month its repeat wanted, which only the old date carries (`repeatDay`).
+    public var oldRepeatDay: Int?
 
     public init(notePath: String, id: String?, title: String, lineIndex: Int,
-                oldDate: DateOnly?, newDate: DateOnly) {
+                oldDate: DateOnly?, newDate: DateOnly, oldRepeatDay: Int? = nil) {
         self.notePath = notePath
         self.id = id
         self.title = title
         self.lineIndex = lineIndex
         self.oldDate = oldDate
         self.newDate = newDate
+        self.oldRepeatDay = oldRepeatDay
     }
 
     /// The task as the screen handed it to the move, and the date it was moved to.
     public init(ref: TaskRef, to newDate: DateOnly) {
         self.init(notePath: ref.notePath, id: ref.task.id, title: ref.task.title,
-                  lineIndex: ref.task.lineIndex, oldDate: ref.task.dueDate, newDate: newDate)
+                  lineIndex: ref.task.lineIndex, oldDate: ref.task.dueDate, newDate: newDate,
+                  oldRepeatDay: ref.task.repeatDay)
     }
 
     /// False for a task that already had the new date: there is nothing to put back.
@@ -164,6 +168,7 @@ public extension Note {
                 back.moved = max(0, count - 1)
             }
             back.dueDate = move.oldDate
+            if let day = move.oldRepeatDay { back.repeatDay = day }
             if updated.replace(task: back) {
                 taken.insert(pick.lineIndex)
                 restored.append(move)

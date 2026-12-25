@@ -45,7 +45,8 @@ public extension NoteIndex {
                 if task.doneDay == today { counts.doneToday += 1 }
                 if !archived, !task.isDone {
                     counts.openTasks += 1
-                    if let due = task.dueDate, due <= today { counts.dueByToday += 1 }
+                    // `pressingDay`, as in `openTasks(dueOnOrBefore:)`: a deadline counts too.
+                    if let due = task.pressingDay, due <= today { counts.dueByToday += 1 }
                 }
             }
             switch note.kind {

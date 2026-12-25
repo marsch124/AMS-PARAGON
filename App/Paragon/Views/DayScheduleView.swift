@@ -210,7 +210,7 @@ struct DayScheduleView: View {
                 ForEach(laidOut) { placed in
                     ScheduleItemView(item: placed.item)
                         .frame(width: max(40, (width - 6) / CGFloat(placed.lanes)) - 4,
-                               height: max(18, height(of: placed.item)))
+                               height: max(Self.shortestCard, height(of: placed.item)))
                         .offset(x: Self.gutter + (width - 6) / CGFloat(placed.lanes) * CGFloat(placed.lane),
                                 y: offset(of: placed.item.start, in: range))
                         .onTapGesture { open(placed.item) }
@@ -311,32 +311,15 @@ struct DayScheduleView: View {
         return chips
     }
 
-    /// Overlapping items are put side by side: each one takes the first lane that is free.
+    /// The height a card is never drawn below, and the time that height stands for.
+    private static let shortestCard: CGFloat = 18
+    private static let shortestTime = TimeInterval((shortestCard + 2) / hourHeight * 3600)
+
+    /// Overlapping items are put side by side: each one takes the first lane that is free. Two
+    /// short ones close together overlap on screen though not by the clock (`ScheduleLanes`).
     private func lanes(for items: [ScheduleItem]) -> [PlacedItem] {
-        var result: [PlacedItem] = []
-        var cluster: [(item: ScheduleItem, lane: Int)] = []
-        var laneEnds: [Date] = []
-
-        func flush() {
-            let count = max(1, laneEnds.count)
-            result.append(contentsOf: cluster.map { PlacedItem(item: $0.item, lane: $0.lane, lanes: count) })
-            cluster.removeAll()
-            laneEnds.removeAll()
-        }
-
-        for item in items {
-            if let latest = laneEnds.max(), item.start >= latest { flush() }
-            var lane = laneEnds.firstIndex { $0 <= item.start }
-            if lane == nil {
-                laneEnds.append(item.end)
-                lane = laneEnds.count - 1
-            } else {
-                laneEnds[lane!] = item.end
-            }
-            cluster.append((item, lane!))
-        }
-        flush()
-        return result
+        let places = ScheduleLanes.places(for: items.map { ($0.start, $0.end) }, shortest: Self.shortestTime)
+        return zip(items, places).map { PlacedItem(item: $0, lane: $1.lane, lanes: $1.lanes) }
     }
 
     private func hourRange(_ items: [ScheduleItem]) -> ClosedRange<Int> {
@@ -470,6 +453,8 @@ struct TimeBlockSheet: View {
     @State private var notes = ""
     @State private var calendarID: String?
     @State private var saving = false
+    /// Why the last press of Save wrote nothing.
+    @State private var problem: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -493,6 +478,13 @@ struct TimeBlockSheet: View {
                     .lineLimit(2...4)
             }
             .formStyle(.grouped)
+            if let problem {
+                Text(problem)
+                    .font(Txt.label)
+                    .foregroundStyle(Theme.attention.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("timeblock.problem")
+            }
             HStack {
                 if let block {
                     Button("Delete", role: .destructive) {
@@ -536,11 +528,19 @@ struct TimeBlockSheet: View {
 
     private func save() {
         saving = true
+        problem = nil
         let end = startDate.addingTimeInterval(TimeInterval(minutes * 60))
         Task {
-            await model.saveTimeBlock(id: block?.id, title: title, start: startDate, end: end,
-                                      notes: notes, calendarID: calendarID)
-            finish()
+            if await model.saveTimeBlock(id: block?.id, title: title, start: startDate, end: end,
+                                         notes: notes, calendarID: calendarID) {
+                finish()
+            } else {
+                // Audit finding 48: not saved, so the sheet stays with everything in it and says
+                // why. The app's own message would stand behind the sheet.
+                saving = false
+                problem = "Not saved. " + (model.errorMessage ?? "Try again.")
+                model.errorMessage = nil
+            }
         }
     }
 

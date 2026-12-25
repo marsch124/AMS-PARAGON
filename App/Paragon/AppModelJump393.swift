@@ -109,12 +109,12 @@ extension AppModel {
         // names the note the task is open in again, and its Show button opens that note.
         case .done, .dropped:
             guard let ref = putAwayTask(for: entry) else { return }
-            toggle(ref)
+            guard toggle(ref) else { return }
             flash("\u{201C}\(entry.title)\u{201D} is open again in \(noteName(entry.notePath))",
                   showing: .note(entry.notePath))
         case .someday:
             guard let ref = putAwayTask(for: entry) else { return }
-            setSomeday(ref, false)
+            guard setSomeday(ref, false) else { return }
             flash("\u{201C}\(entry.title)\u{201D} is open again in \(noteName(entry.notePath))",
                   showing: .note(entry.notePath))
         case .archived:
@@ -122,7 +122,7 @@ extension AppModel {
             guard takeOutOfArchive(entry) else { return }
         case .deleted:
             guard let deleted = putAwayDeleted(for: entry) else { return }
-            putBack(deleted)
+            guard putBack(deleted) else { return }
         }
         forgetPutAway(entry)
     }
@@ -140,6 +140,7 @@ extension AppModel {
         do {
             let back = try vault.takeOutOfArchive(note, backTo: original, kind: kind, status: entry.originalStatus,
                                                   syncWasOff: entry.originalSyncOff ?? false)
+            noteMoves.record(from: note.relativePath, to: back.relativePath)
             reload()
             flash("\u{201C}\(back.displayTitle)\u{201D} is out of the Archive")
             show(back)

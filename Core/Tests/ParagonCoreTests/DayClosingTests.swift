@@ -64,7 +64,8 @@ final class DayClosingTests: XCTestCase {
         let after = note("Car", kind: .project, folder: "Projects", lines: [],
                          body: "- [ ] Something new on top\n- [ ] Pay the car tax\n")
         let moved = refs(after)[1]
-        XCTAssertNotEqual(refs(before)[0].id, moved.id)
+        XCTAssertNotEqual(refs(before)[0].task.lineIndex, moved.task.lineIndex)
+        XCTAssertEqual(refs(before)[0].id, moved.id, "the row keeps its identity (audit finding 46)")
         XCTAssertTrue(picks.isFirst(moved, on: tomorrow))
     }
 

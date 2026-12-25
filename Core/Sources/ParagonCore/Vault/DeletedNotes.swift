@@ -102,6 +102,7 @@ public extension Vault {
     /// it knows when it went and where it came from.
     func moveToDeleted(_ note: Note, at date: Date = Date()) throws {
         // Build 330: never the older copy into Deleted while a newer one is removed.
+        guard !note.isOnlyForReading else { throw VaultError.onlyForReading(note.displayTitle) }
         try stopIfNewerOnDisk(note)
         let manager = FileManager.default
         try manager.createDirectory(at: deletedFolderURL, withIntermediateDirectories: true)
@@ -130,11 +131,11 @@ public extension Vault {
         // Renamed or removed a moment ago (another device, or a rename that finished while
         // the question was up): writing here would make a second note out of the old words.
         guard manager.fileExists(atPath: from.path) else { throw VaultError.noteNotFound(note.relativePath) }
-        try deleted.text.write(to: from, atomically: true, encoding: .utf8)
+        try deleted.fileText.write(to: from, atomically: true, encoding: .utf8)
         do {
             try manager.moveItem(at: from, to: to)
         } catch {
-            try? note.text.write(to: from, atomically: true, encoding: .utf8)
+            try? note.fileText.write(to: from, atomically: true, encoding: .utf8)
             throw error
         }
     }

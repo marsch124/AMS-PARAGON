@@ -53,8 +53,10 @@ struct PlannerView: View {
     /// **Next free time**: placed, and the message says where — or says there is no room.
     private func placeAtNextFreeTime(_ ref: TaskRef) {
         // Round 352: the words come from Core, and say when the block runs past the working day.
-        let slot: DayPlan.FreeSlot? = model.planAtNextFreeTime(ref, on: model.plannerDay)
-        model.flash(DayPlan.nextFreeMessage(slot, workdayEnds: model.workdayEnds))
+        let (slot, written) = model.planAtNextFreeTime(ref, on: model.plannerDay)
+        if let message = DayPlan.nextFreeMessage(slot, written: written, workdayEnds: model.workdayEnds) {
+            model.flash(message)
+        }
     }
 
     var body: some View {
@@ -697,7 +699,7 @@ struct PlannerDayView: View {
         let title = planBlockTitle(from: ref.task)
         guard !title.isEmpty else { return }
         let start = hour * 60
-        model.addPlanBlock(PlanBlock(start: start, end: start + 60, title: title), on: day)
+        guard model.addPlanBlock(PlanBlock(start: start, end: start + 60, title: title), on: day) else { return }
         model.flash("Added to your plan at \(PlanBlock.clock(start)).")
     }
 

@@ -59,8 +59,25 @@ final class CapturePlace: NSObject, ObservableObject, CLLocationManagerDelegate 
 
     // MARK: Looking once
 
+    /// Files a capture with the place name, exactly once. While the place is looked up the
+    /// capture stands among the open editors, so whatever writes those (the app going to the
+    /// background or quitting, another change) files it there and then, without the place.
+    func wait(in model: AppModel, file: @escaping @MainActor (String?) -> Void) {
+        let id = UUID()
+        let capture = WaitingCapture { place in
+            // Out of the list first: filing writes the open editors itself.
+            MainActor.assumeIsolated {
+                model.openEditors.close(id)
+                file(place)
+            }
+        }
+        model.openEditors.open(id) { capture.finish(at: nil) }
+        Task { @MainActor in capture.finish(at: await self.name()) }
+    }
+
     /// The place name now, or nil when the setting is off, there is no permission, nothing was
-    /// found in time or the geocoder had no name. At most about four seconds.
+    /// found in time or the geocoder had no name. At most five seconds: 3.5 for the position
+    /// and 1.5 for its name.
     func name() async -> String? {
         guard Self.isOn else { return nil }
         readStatus()
@@ -75,7 +92,13 @@ final class CapturePlace: NSObject, ObservableObject, CLLocationManagerDelegate 
         }
         guard let location = found else { return nil }
         let geocoder = CLGeocoder()
+        // Without an answer in time the look-up is called off, and answers with an error.
+        let limit = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1.5))
+            if !Task.isCancelled { geocoder.cancelGeocode() }
+        }
         let marks: [CLPlacemark] = (try? await geocoder.reverseGeocodeLocation(location)) ?? []
+        limit.cancel()
         guard let mark = marks.first else { return nil }
         let spot: String? = mark.areasOfInterest?.first ?? mark.locality ?? mark.name
         return spot?.trimmingCharacters(in: .whitespacesAndNewlines)

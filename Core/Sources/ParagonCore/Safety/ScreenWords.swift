@@ -172,3 +172,80 @@ public extension Vault {
         }
     }
 }
+
+/// A capture that waits a moment for something nice to have (the name of the place), and is
+/// filed **exactly once** (audit finding 48): with the place when it is found, without it when
+/// the time is up — or at once when the app writes what is still open, because it is closing.
+public final class WaitingCapture {
+    private var file: ((String?) -> Void)?
+
+    public init(file: @escaping (String?) -> Void) { self.file = file }
+
+    public var isWaiting: Bool { file != nil }
+
+    public func finish(at place: String?) {
+        guard let file else { return }
+        self.file = nil
+        file(place)
+    }
+}
+
+/// Where notes went that were renamed, archived or taken out of the Archive while a screen still
+/// holds their old path (audit finding 43).
+public struct NoteMoves: Equatable, Sendable {
+    private var moves: [String: String] = [:]
+
+    public init() {}
+
+    public mutating func record(from old: String, to new: String) {
+        guard old != new else { return }
+        moves[old] = new
+        moves[new] = nil
+    }
+
+    /// The path the note has now. A path that still leads to a note is never changed, and one
+    /// whose trail ends nowhere stays as it is.
+    public func current(_ path: String, exists: (String) -> Bool) -> String {
+        var now = path
+        for _ in 0...moves.count {
+            if exists(now) { return now }
+            guard let next = moves[now] else { break }
+            now = next
+        }
+        return path
+    }
+}
+
+/// Which cards of a day stand side by side (audit finding 48).
+public enum ScheduleLanes {
+    public struct Place: Equatable, Sendable {
+        public let lane: Int
+        public let lanes: Int
+    }
+
+    /// One place for each span, in the order given (earliest start first). A card is never drawn
+    /// shorter than `shortest`, so that is how long it takes room, however short the event is.
+    public static func places(for spans: [(start: Date, end: Date)], shortest: TimeInterval) -> [Place] {
+        var result: [Place] = []
+        var cluster: [Int] = []
+        var laneEnds: [Date] = []
+        func close() {
+            result += cluster.map { Place(lane: $0, lanes: max(1, laneEnds.count)) }
+            cluster = []
+            laneEnds = []
+        }
+        for span in spans {
+            if let latest = laneEnds.max(), span.start >= latest { close() }
+            let end = max(span.end, span.start.addingTimeInterval(shortest))
+            if let free = laneEnds.firstIndex(where: { $0 <= span.start }) {
+                laneEnds[free] = end
+                cluster.append(free)
+            } else {
+                laneEnds.append(end)
+                cluster.append(laneEnds.count - 1)
+            }
+        }
+        close()
+        return result
+    }
+}

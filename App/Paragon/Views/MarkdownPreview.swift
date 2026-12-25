@@ -65,6 +65,7 @@ struct MarkdownPreview: View {
             }
         }
 
+        let twins = Dictionary(note.tasks.map { ($0.lineIndex, $0.twin) }, uniquingKeysWith: { a, _ in a })
         for (i, raw) in note.lines.enumerated() {
             let line = String(raw)
             let trimmed = line.trimmingCharacters(in: .whitespaces)
@@ -87,7 +88,8 @@ struct MarkdownPreview: View {
                 result.append(.blank)
                 continue
             }
-            if let task = TaskParser.parse(line: line, lineIndex: i) {
+            if var task = TaskParser.parse(line: line, lineIndex: i) {
+                task.twin = twins[i] ?? 0
                 flushParagraph()
                 result.append(.task(task))
                 continue
@@ -172,6 +174,9 @@ struct MarkdownPreview: View {
                 model.toggle(TaskRef(notePath: note.relativePath, noteTitle: note.displayTitle, task: task))
             }
             .padding(.leading, CGFloat(task.indentLevel) * 14)
+            // The task's own identity, not the place in the page: an open Rename field never
+            // passes to the task that moved into this row's place.
+            .id(TaskRef(notePath: note.relativePath, noteTitle: "", task: task).id)
         case .planBlock(let plan):
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(plan.timeText)
