@@ -196,8 +196,15 @@ struct TemplateEditorView: View {
     @State private var text = ""
     @State private var loaded = ""
     @State private var pending: Task<Void, Never>?
+    /// The template the text on screen belongs to, and its notes folder; nil until it is read.
+    @State private var shownName: String?
+    @State private var openedIn = ""
+    /// Why there is no text to edit yet; nil while it is being read or once it is here.
+    @State private var notHere: String?
+    @State private var editorID = UUID()
 
-    private var isDirty: Bool { text != loaded }
+    /// Never before the file was read: until then "" on screen is not its text.
+    private var isDirty: Bool { shownName != nil && text != loaded }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -206,7 +213,15 @@ struct TemplateEditorView: View {
             // The same editor the notes use. A plain SwiftUI TextEditor showed the file here
             // but would not take a keystroke (build 90); this one is proven in the note
             // screen, in this very column, and colours the markdown as a bonus.
-            MarkdownSyntaxEditor(text: $text, tint: ParaKind.resource.tint)
+            // It is there only once the file has been read: a template still with iCloud
+            // opened empty, and the first letter was saved over the real one.
+            if shownName != nil {
+                MarkdownSyntaxEditor(text: $text, tint: ParaKind.resource.tint)
+            } else {
+                CalmEmptyView(text: notHere ?? "", tint: SidebarSection.templates.tint,
+                              icon: notHere == nil ? nil : AnyView(MarkImage("icloud.and.arrow.down")))
+                    .accessibilityIdentifier("template.notHere")
+            }
         }
         .navigationTitle(name)
         .toolbar {
@@ -216,22 +231,22 @@ struct TemplateEditorView: View {
                 if isDirty {
                     Button("Save") { save() }
                         .keyboardShortcut("s", modifiers: [.command])
-                } else {
+                } else if shownName != nil {
                     Text("Saved")
                         .font(Txt.label)
                         .foregroundStyle(.soft)
                 }
             }
         }
-        .onAppear(perform: load)
-        .onChange(of: name) { _, _ in
-            saveIfNeeded()
-            load()
-        }
+        .onAppear { model.openEditors.open(editorID, flush: saveIfNeeded) }
+        .task(id: name) { await load() }
         // Typing is saved a moment after you stop, the way a note is, so the Save button is
         // a reassurance rather than something you must remember.
         .onChange(of: text) { _, _ in scheduleSave() }
-        .onDisappear { saveIfNeeded() }
+        .onDisappear {
+            model.openEditors.close(editorID)
+            putAway()
+        }
     }
 
     private var header: some View {
@@ -259,16 +274,69 @@ struct TemplateEditorView: View {
         return "One way to start a \(kind.displayName.lowercased()) note. Pick it under New note \u{203A} Start from."
     }
 
-    private func load() {
-        loaded = model.templateText(named: name)
-        text = loaded
+    /// Reads the file, and looks again every two seconds while it is not here.
+    private func load() async {
+        if shownName == name { return }
+        putAway()
+        let wanted = name
+        notHere = nil
+        openedIn = model.vaultPath ?? ""
+        if let unsaved = model.takeUnsaved(forTemplate: wanted) {
+            // Typed here before, and its save was refused: the words come back, unsaved.
+            show(unsaved.text, of: wanted, startedFrom: unsaved.startedFrom)
+            return
+        }
+        while !Task.isCancelled {
+            let read = await model.readTemplate(named: wanted)
+            guard !Task.isCancelled else { return }
+            switch read {
+            case .text(let words):
+                show(words, of: wanted, startedFrom: words)
+                return
+            case .none:
+                show("", of: wanted, startedFrom: "")
+                return
+            case .coming:
+                notHere = "This template is still coming from iCloud. It opens here by itself as soon as it has arrived."
+            case .unreadable:
+                notHere = "This template cannot be read just now, so it is not shown and nothing in it is changed. PARAGON tries again by itself."
+            }
+            try? await Task.sleep(for: .seconds(2))
+        }
+    }
+
+    private func show(_ words: String, of name: String, startedFrom: String) {
+        loaded = startedFrom
+        text = words
+        shownName = name
+        notHere = nil
+    }
+
+    /// Leaves the template on screen: what is unsaved is saved, or kept by the model.
+    private func putAway() {
+        pending?.cancel()
+        pending = nil
+        if let shownName, isDirty {
+            model.saveClosingTemplate(named: shownName, text: text, startedFrom: loaded, root: openedIn)
+        }
+        shownName = nil
+        text = ""
+        loaded = ""
     }
 
     private func save(announce: Bool = true) {
         pending?.cancel()
         pending = nil
-        model.saveTemplate(named: name, text: text, announce: announce)
-        loaded = text
+        guard let shownName else { return }
+        switch model.saveTemplate(named: shownName, text: text, startedFrom: loaded, announce: announce) {
+        case .saved:
+            loaded = text
+        case .replaced(let now):
+            loaded = now
+            text = now
+        case .failed:
+            break   // still unsaved: the next key, Save and leaving try again
+        }
     }
 
     private func saveIfNeeded() {

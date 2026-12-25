@@ -2855,7 +2855,7 @@ final class ScreenTests: XCTestCase {
         waitForExpectations(timeout: 10)
     }
 
-    /// Build 405: the "Delete all … for good?" question wears the same card as "What is next?";
+    /// Build 405: the "Remove these … for good?" question wears the same card as "What is next?";
     /// Cancel closes it. Skips when the test vault has nothing in Deleted (no Empty button).
     func testTheEmptyDeletedQuestionIsACard() throws {
         app.launch()

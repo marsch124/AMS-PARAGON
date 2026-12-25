@@ -190,6 +190,19 @@ public extension Vault {
         try FileManager.default.removeItem(at: deletedFolderURL.appendingPathComponent(deleted.fileName))
     }
 
+    /// Removes exactly these for good and hands back the ones that are still there. One that
+    /// was gone already (another device removed it) is no failure.
+    func purge(_ list: [DeletedNote]) -> [DeletedNote] {
+        list.filter { deleted in
+            do {
+                try purge(deleted)
+                return false
+            } catch {
+                return CloudFiles.exists(deletedFolderURL.appendingPathComponent(deleted.fileName))
+            }
+        }
+    }
+
     /// Clears out everything deleted longer ago than this, so the folder does not grow forever.
     func purgeDeleted(olderThan days: Int, now: Date = Date()) {
         let cutoff = now.addingTimeInterval(-Double(days) * 86_400)

@@ -6,7 +6,10 @@ import ParagonCore
 /// and on the phone, and nothing here is synced to Reminders.
 struct DeletedView: View {
     @EnvironmentObject private var model: AppModel
-    @State private var confirmEmpty = false
+    /// What the question is about, fixed when it is asked: a note that arrives while it is
+    /// open is not removed with the others.
+    @State private var emptying: [DeletedNote] = []
+    @State private var removing: DeletedNote?
 
     @Environment(\.phoneListQuery) private var phoneQuery
     private var listed: [DeletedNote] { model.deletedNotes.filter { $0.title.matchesListSearch(phoneQuery) } }
@@ -26,7 +29,7 @@ struct DeletedView: View {
                     Group {
                     Section {
                         ForEach(listed) { deleted in
-                            DeletedRow(deleted: deleted)
+                            DeletedRow(deleted: deleted) { removing = deleted }
                         }
                     } footer: {
                         Text("Kept for \(AppModel.deletedKeptForDays) days, then cleared out.")
@@ -42,24 +45,44 @@ struct DeletedView: View {
         .toolbar {
             if !listed.isEmpty {
                 ToolbarItem {
-                    Button("Empty") { confirmEmpty = true }
-                        .help("Delete everything here for good")
+                    Button("Empty") { emptying = listed }
+                        .help("Remove everything listed here for good")
                         .accessibilityIdentifier("deleted.empty")
                 }
             }
         }
-        .questionCard(isPresented: $confirmEmpty, title: "Delete all \(listed.count) for good?",
-                      message: "This cannot be undone.", mainTitle: "Delete for good", destructive: true,
+        .questionCard(isPresented: Binding(get: { !emptying.isEmpty }, set: { if !$0 { emptying = [] } }),
+                      title: emptyTitle, message: emptyMessage, mainTitle: "Remove for good", destructive: true,
                       cardID: "deleted.emptyCard", mainID: "deleted.emptyConfirm", secondID: "deleted.emptyCancel") {
-            model.emptyDeleted()
+            model.removeForGood(emptying)
+        }
+        .questionCard(isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                      title: "Remove \u{201C}\(removing?.title ?? "")\u{201D} for good?",
+                      message: "This cannot be undone.", mainTitle: "Remove for good", destructive: true,
+                      cardID: "deleted.removeCard", mainID: "deleted.removeConfirm", secondID: "deleted.removeCancel") {
+            if let removing { model.removeForGood([removing]) }
         }
         .onAppear { model.refreshDeleted() }
+    }
+
+    private var emptyTitle: String {
+        emptying.count == 1 ? "Remove \u{201C}\(emptying[0].title)\u{201D} for good?"
+                            : "Remove these \(emptying.count) notes for good?"
+    }
+
+    /// With a search on, only what is listed goes, and the card says what stays.
+    private var emptyMessage: String {
+        let others = model.deletedNotes.count - emptying.count
+        guard others > 0 else { return "This cannot be undone." }
+        return "This cannot be undone. The \(others) not listed here \(others == 1 ? "stays" : "stay") in Deleted."
     }
 }
 
 struct DeletedRow: View {
     @EnvironmentObject private var model: AppModel
     let deleted: DeletedNote
+    /// Asks first; the list has the question.
+    let remove: () -> Void
 
     private var when: String {
         guard deleted.deletedAt != .distantPast else { return "Deleted" }
@@ -83,19 +106,21 @@ struct DeletedRow: View {
             }
             Spacer(minLength: 6)
             Button("Put back") { model.putBack(deleted) }
+                // Two buttons in one list row: `.borderless`, or one press presses both.
+                .buttonStyle(.borderless)
                 .help("Return it to \(deleted.originalPath.isEmpty ? "its folder" : deleted.originalPath)")
-            Button {
-                model.deleteForGood(deleted)
-            } label: {
+            Button(action: remove) {
                 MarkImage("trash")
             }
-            .help("Delete this one for good")
-            .accessibilityLabel("Delete this one for good")
+            .buttonStyle(.borderless)
+            .help("Remove this one for good")
+            .accessibilityLabel("Remove this one for good")
+            .accessibilityIdentifier("deleted.remove")
         }
         .padding(.vertical, 2)
         .contextMenu {
             Button("Put back") { model.putBack(deleted) }
-            Button("Delete for good", role: .destructive) { model.deleteForGood(deleted) }
+            Button("Remove for good", role: .destructive, action: remove)
         }
     }
 }

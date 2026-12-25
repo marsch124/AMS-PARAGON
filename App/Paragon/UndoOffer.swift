@@ -21,6 +21,8 @@ enum UndoableChange {
     case dates([MovedTask])
     /// A task line deleted, with what was around it.
     case deletion(RemovedTask)
+    /// A captured note removed from the Inbox.
+    case inboxNote(InboxNotes.Removed)
 }
 
 /// Build 393: where a message's **Show** button goes.
@@ -53,6 +55,48 @@ extension AppModel {
             putDatesBack(moves)
         case .deletion(let removed):
             putLineBack(removed)
+        case .inboxNote(let removed):
+            putNoteBack(removed)
+        }
+    }
+
+    /// The bin on a captured note in the Inbox. No question first; the message has an **Undo**.
+    func removeInboxNote(_ line: InboxNotes.Line, from path: String) {
+        flushPendingEdits()
+        guard var inbox = note(at: path) else { return }
+        guard let removed = InboxNotes.remove(line, from: &inbox) else {
+            flash("\u{201C}\(line.text)\u{201D} has changed meanwhile, so it was not removed.")
+            return
+        }
+        guard withAnimation(Motion.settle, { save(inbox) }) else { return }
+        log("removed a captured note from \(path)")
+        flash("Removed \u{201C}\(removed.words)\u{201D}", offering: .inboxNote(removed))
+    }
+
+    /// Put back by adding its line, as a deleted task is (`putLineBack`), with the same refusals.
+    private func putNoteBack(_ removed: InboxNotes.Removed) {
+        guard let vault else { return }
+        guard let current = note(at: removed.notePath) else {
+            flash(UndoWording.noteMissing(title: removed.words))
+            return
+        }
+        guard !notesBeingUpdated.contains(removed.notePath) else {
+            flash(UndoWording.noteBeingUpdated(title: removed.words))
+            return
+        }
+        var added = false
+        let result = vault.saveEach([current]) { fresh in
+            var updated = fresh
+            added = InboxNotes.putBack(removed, into: &updated)
+            return added ? updated : nil
+        }
+        reload()
+        if !result.isComplete {
+            log("could not put a captured note back: \(result.failed)")
+            flash(UndoWording.notWritten(title: removed.words))
+        } else {
+            flash(added ? "\u{201C}\(removed.words)\u{201D} put back."
+                        : UndoWording.deletionUndone(title: removed.words, .alreadyThere))
         }
     }
 
