@@ -93,6 +93,12 @@ public struct SearchQuery: Equatable, Sendable {
         return rejoined(boxes + typed)
     }
 
+    /// True when two query texts have the same tick boxes, whatever their words: the text
+    /// changed by typing, not by a box (`SearchPause`, audit finding 37).
+    public static func sameBoxes(_ a: String, _ b: String) -> Bool {
+        tokenize(a).filter(isBoxToken) == tokenize(b).filter(isBoxToken)
+    }
+
     /// `tokenize` drops the quotes around a phrase, so putting tokens back together has to put
     /// them on again or `"two words"` would become two searches.
     private static func rejoined(_ tokens: [String]) -> String {

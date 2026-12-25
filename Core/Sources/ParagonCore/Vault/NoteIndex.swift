@@ -24,9 +24,21 @@ public struct NoteIndex: Sendable {
     public let notes: [Note]
     private let byLowercasedTitle: [String: Note]
     private let byPath: [String: Note]
+    /// Answers that depend on the notes alone, worked out once and kept (audit findings 37 to
+    /// 39). **The notes of an index never change** — a changed note is a new index with nothing
+    /// kept — so a kept answer can never be for older notes. Whatever else an answer depends
+    /// on (a day, a name) is part of what it is kept under. Nil: nothing is kept.
+    let kept: KeptAnswers?
 
     public init(notes: [Note]) {
+        self.init(notes: notes, keeping: true)
+    }
+
+    /// `keeping: false` works every answer out anew each time, as before: the tests set the
+    /// two side by side.
+    init(notes: [Note], keeping: Bool) {
         self.notes = notes
+        self.kept = keeping ? KeptAnswers() : nil
         var titles: [String: Note] = [:]
         var paths: [String: Note] = [:]
         for note in notes {
@@ -214,6 +226,18 @@ public struct NoteIndex: Sendable {
     /// The order is by the same day.
     public func openTasks(dueOnOrBefore limit: DateOnly? = nil, includeArchived: Bool = false,
                           byDeadlineToo: Bool = true) -> [TaskRef] {
+        // Audit finding 39: All actions, the week and the month each asked for this list
+        // several times per redraw, and each time every note's tasks were listed and sorted.
+        guard let kept else {
+            return openTasksWorkedOut(dueOnOrBefore: limit, includeArchived: includeArchived, byDeadlineToo: byDeadlineToo)
+        }
+        return kept.answer(.openTasks(limit: limit, archived: includeArchived, byDeadline: byDeadlineToo)) {
+            openTasksWorkedOut(dueOnOrBefore: limit, includeArchived: includeArchived, byDeadlineToo: byDeadlineToo)
+        }
+    }
+
+    private func openTasksWorkedOut(dueOnOrBefore limit: DateOnly?, includeArchived: Bool,
+                                    byDeadlineToo: Bool) -> [TaskRef] {
         var refs: [TaskRef] = []
         for note in notes where includeArchived || !note.isArchived {
             for task in note.openTasks {

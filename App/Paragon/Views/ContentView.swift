@@ -565,6 +565,8 @@ private struct MacToolbarSearch: ViewModifier {
     func body(content: Content) -> some View {
         content
             .searchable(text: $text, isPresented: $shown, placement: .toolbar, prompt: "Search")
+            // Audit finding 37: Return brings the results for every letter typed, at once.
+            .onSubmit(of: .search) { model.searchNow() }
             .onChange(of: text) { _, value in
                 let words = value.trimmingCharacters(in: .whitespaces)
                 if model.section != .search {

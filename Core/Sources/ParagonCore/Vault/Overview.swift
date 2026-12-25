@@ -86,12 +86,19 @@ public extension NoteIndex {
         return result
     }
 
+    /// Audit finding 39: the days of a week or a month from ONE walk (`dayOverviews`, build
+    /// 330), not one walk through every task of every note per day.
     func weekOverview(for week: WeekRef) -> WeekOverview {
-        WeekOverview(week: week, weeklyNotePath: weeklyNote(for: week)?.relativePath, days: week.days.map(dayOverview(for:)))
+        let days = week.days
+        let found = dayOverviews(for: days)
+        return WeekOverview(week: week, weeklyNotePath: weeklyNote(for: week)?.relativePath,
+                            days: days.map { found[$0] ?? dayOverview(for: $0) })
     }
 
     func monthOverview(for month: MonthRef) -> MonthOverview {
-        MonthOverview(month: month, days: month.days.map(dayOverview(for:)))
+        let days = month.days
+        let found = dayOverviews(for: days)
+        return MonthOverview(month: month, days: days.map { found[$0] ?? dayOverview(for: $0) })
     }
 
     /// Tasks whose `@done` stamp falls on a day. Through `TaskItem.doneDay` (build 263), the

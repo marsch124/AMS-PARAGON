@@ -76,7 +76,9 @@ struct SearchView: View {
                     .frame(maxHeight: filtersHeight > 0 ? nil : filtersCap)
             }
             Divider()
-            results(query)
+            // Audit finding 37: the list answers `searchedQuery`, which follows a typed letter
+            // after a fifth of a second; everything above reads the text as typed.
+            results(model.searchedQuery)
                 // A swipe down the results puts the keyboard away. It reaches every scroll
                 // view below, so the two result lists and the help text all have it.
                 .scrollDismissesKeyboard(.immediately)
@@ -152,7 +154,7 @@ struct SearchView: View {
                     .modifier(DateFieldLook(isPhone: isPhone))
                     .focused($focused)
                     .submitLabel(.search)
-                    .onSubmit { focused = false }
+                    .onSubmit { model.searchNow(); focused = false }
                     .onChange(of: fieldText) { _, value in
                         let rebuilt = SearchQuery.replacing(wordsIn: model.queryText, with: value)
                         if model.queryText != rebuilt { model.queryText = rebuilt }
@@ -443,7 +445,7 @@ struct SearchView: View {
         var wordsOnly = SearchQuery()
         wordsOnly.terms = query.terms
         // Build 295: words read in pictures count here too, as they do in the results.
-        let count = model.index.search(wordsOnly, pictureText: model.pictureText).count
+        let count = model.notesHolding(wordsOnly)
         guard count > 0 else { return query.summary }
         let notes = count == 1 ? "1 note" : "\(count) notes"
         return query.summary

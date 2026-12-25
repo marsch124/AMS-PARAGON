@@ -59,11 +59,27 @@ public extension NoteIndex {
     /// Every note whose `goal:` resolves to this goal — archived and finished ones included.
     /// `serving(_:)` is the active subset of this. The roll-up needs the finished work too, or
     /// a goal whose projects are all done would read as having nothing under it at all.
+    ///
+    /// Audit finding 39: which goal every note serves is read once per index. The Goals rooms
+    /// asked this several times for every goal at every redraw, and each asking went through
+    /// every note. The same notes in the same order as before.
     func linked(to goal: Note) -> [Note] {
-        notes.filter { candidate in
-            candidate.relativePath != goal.relativePath &&
-            candidate.goal.map { self.goal(matching: $0)?.relativePath == goal.relativePath } == true
+        guard let kept else {
+            return notes.filter { candidate in
+                candidate.relativePath != goal.relativePath &&
+                candidate.goal.map { self.goal(matching: $0)?.relativePath == goal.relativePath } == true
+            }
         }
+        let served = kept.answer(.servedGoals) { () -> [String: [Int]] in
+            var places: [String: [Int]] = [:]
+            for (place, candidate) in notes.enumerated() {
+                guard let reference = candidate.goal, let path = self.goal(matching: reference)?.relativePath,
+                      path != candidate.relativePath else { continue }
+                places[path, default: []].append(place)
+            }
+            return places
+        }
+        return (served[goal.relativePath] ?? []).map { notes[$0] }
     }
 
     /// How far this goal has come, rolled up from what serves it.

@@ -68,14 +68,20 @@ struct HelpDocument: View {
     /// Build 393 (pick 21): the screen he was on, and a request to open its part of the Guide.
     @ObservedObject private var desk = HelpDesk.shared
 
+    /// Audit finding 39: read and split once per document (`HelpKept`). This was done anew
+    /// every time the page asked — three times or more per redraw, so per letter typed into
+    /// its search — and "What's new" is three quarters of a megabyte.
     private var document: HelpParts {
+        if let kept = HelpKept.parts(of: fileName) { return kept }
         guard let url = Bundle.main.url(forResource: fileName, withExtension: "md"),
               let text = try? String(contentsOf: url, encoding: .utf8) else {
             return HelpParts(title: fileName,
                              intro: [.paragraph("The document \(fileName).md is missing from this build.")],
                              sections: [])
         }
-        return HelpParts(text: text)
+        let parts = HelpParts(text: text)
+        HelpKept.keep(parts, of: fileName)
+        return parts
     }
 
     private var query: String { search.trimmingCharacters(in: .whitespaces) }
@@ -257,6 +263,33 @@ struct HelpSection: Identifiable {
     }
 }
 
+/// What the Help pages have read from the app's own files (audit finding 39). Those files
+/// are part of the app and cannot change while it runs, so what was read once stays true.
+enum HelpKept {
+    private static let lock = NSLock()
+    private static var documents: [String: HelpParts] = [:]
+
+    static func parts(of fileName: String) -> HelpParts? {
+        lock.lock()
+        defer { lock.unlock() }
+        return documents[fileName]
+    }
+
+    static func keep(_ parts: HelpParts, of fileName: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        documents[fileName] = parts
+    }
+
+    /// The Guide's pictures, by file name with "-day" or "-night". The system empties it when
+    /// memory runs short.
+    #if os(macOS)
+    static let pictures = NSCache<NSString, NSImage>()
+    #else
+    static let pictures = NSCache<NSString, UIImage>()
+    #endif
+}
+
 /// A help document split into its title, whatever comes before the first heading, and
 /// the sections themselves.
 struct HelpParts {
@@ -411,14 +444,27 @@ struct GuidePicture: View {
 
     private var loaded: (image: Image, ratio: CGFloat)? {
         let file = name + (scheme == .dark ? "-night" : "-day")
+        // Audit finding 39: a picture read once is kept while there is room for it
+        // (`HelpKept`), not read from the app's files again at every redraw of the page.
+        #if os(macOS)
+        if let picture = HelpKept.pictures.object(forKey: file as NSString) {
+            return (Image(nsImage: picture), picture.size.width / picture.size.height)
+        }
+        #else
+        if let picture = HelpKept.pictures.object(forKey: file as NSString) {
+            return (Image(uiImage: picture), picture.size.width / picture.size.height)
+        }
+        #endif
         for kind in ["jpg", "png"] {
             guard let url = Bundle.main.url(forResource: file, withExtension: kind) else { continue }
             #if os(macOS)
             if let picture = NSImage(contentsOf: url), picture.size.height > 0 {
+                HelpKept.pictures.setObject(picture, forKey: file as NSString)
                 return (Image(nsImage: picture), picture.size.width / picture.size.height)
             }
             #else
             if let picture = UIImage(contentsOfFile: url.path), picture.size.height > 0 {
+                HelpKept.pictures.setObject(picture, forKey: file as NSString)
                 return (Image(uiImage: picture), picture.size.width / picture.size.height)
             }
             #endif
