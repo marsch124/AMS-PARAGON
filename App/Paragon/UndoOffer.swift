@@ -70,20 +70,24 @@ extension AppModel {
     /// Not through `trash(_:)`: that asks about the note's reminders, and those are the line's.
     private func unmakeNote(_ made: Note, puttingBack removed: RemovedTask) {
         guard let vault else { return }
-        guard !notesBeingUpdated.contains(made.relativePath),
+        // `undo()` has just written what the editors held, so typing shows in the file's words
+        // below. Typing whose save was refused does not, and it would go with the note.
+        guard !hasUnsavedWords(forNoteAt: made.relativePath),
+              !notesBeingUpdated.contains(made.relativePath),
               let now = try? vault.loadNote(relativePath: made.relativePath), now.text == made.text else {
             flash(UndoWording.madeNoteChanged(title: made.displayTitle))
             return
         }
         guard putLineBack(removed) else { return }
+        let place = note(at: removed.notePath)?.displayTitle ?? ((removed.notePath as NSString).lastPathComponent as NSString).deletingPathExtension
         do {
             try vault.trash(now)
             if selectedNotePath == made.relativePath { selectedNotePath = nil }
             reload()
-            flash(UndoWording.noteUnmade(title: made.displayTitle))
+            flash(UndoWording.noteUnmade(title: made.displayTitle, backIn: place))
         } catch {
             log("undo: the note could not be removed: \(error.localizedDescription)")
-            flash(UndoWording.madeNoteStays(title: made.displayTitle))
+            flash(UndoWording.madeNoteStays(title: made.displayTitle, backIn: place))
         }
     }
 

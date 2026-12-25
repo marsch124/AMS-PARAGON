@@ -28,6 +28,8 @@ public struct WidgetTick: Codable, Equatable, Sendable {
     public var at: Date
     /// False when the tick was taken back on the widget before the app wrote it.
     public var ticked: Bool
+    /// Since when the app has found this tick's note unreadable; nil while it can be read.
+    public var unreadableSince: Date?
 
     public init(key: String, notePath: String, taskID: String?, title: String, due: DateOnly?,
                 at: Date, ticked: Bool = true) {
@@ -57,8 +59,19 @@ public struct WidgetTick: Codable, Equatable, Sendable {
     /// `noteBeingUpdated` (review of build 317): the note is here, but as an older copy while
     /// iCloud holds a newer one. The other device may have ticked the task there already, so
     /// nothing is written into the old copy; the tick waits for the new one.
-    public func outcome(in note: Note?, notesStillArriving: Bool, noteBeingUpdated: Bool = false) -> Outcome {
-        guard let note else { return notesStillArriving ? .wait : .gone }
+    ///
+    /// `noteUnreadable`: the note's file is here but cannot be read. That may pass, so the tick
+    /// waits, but for a day at most from the first time it was seen (`markingUnreadable`); a
+    /// file that stays broken would keep it waiting for ever without a word.
+    public func outcome(in note: Note?, notesStillArriving: Bool, noteBeingUpdated: Bool = false,
+                        noteUnreadable: Bool = false, now: Date = Date()) -> Outcome {
+        guard let note else {
+            if noteUnreadable {
+                guard let since = unreadableSince else { return .wait }
+                return now.timeIntervalSince(since) > 86_400 ? .gone : .wait
+            }
+            return notesStillArriving ? .wait : .gone
+        }
         if noteBeingUpdated { return .wait }
         let open = note.tasks.filter { !$0.isDone }
         if let id = taskID {
@@ -75,6 +88,14 @@ public struct WidgetTick: Codable, Equatable, Sendable {
         let same = open.filter { $0.title == title && $0.dueDate == due }
         // Two open tasks with the same words and date cannot be told apart: neither is ticked.
         return same.count == 1 ? .tick(same[0]) : .gone
+    }
+
+    /// This tick as it goes back to wait: with the moment its note was first found unreadable,
+    /// or without one when it waits for another reason.
+    public func markingUnreadable(_ unreadable: Bool, now: Date = Date()) -> WidgetTick {
+        var copy = self
+        copy.unreadableSince = unreadable ? unreadableSince ?? now : nil
+        return copy
     }
 
     private func isMine(_ task: TaskItem) -> Bool {

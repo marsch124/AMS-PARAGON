@@ -12,16 +12,23 @@ import Foundation
 /// Goals window on the Mac), and the save before quitting then did nothing. Each editor now
 /// has its own entry and takes away only that.
 public final class OpenEditors {
-    private var entries: [(id: UUID, flush: () -> Void)] = []
+    private var entries: [(id: UUID, flush: () -> Void, unsavedPlace: () -> String?)] = []
 
     public init() {}
 
     public var count: Int { entries.count }
 
     /// An editor is on screen. Opening the same one again replaces its own entry.
-    public func open(_ id: UUID, flush: @escaping () -> Void) {
+    /// `unsavedPlace` answers the note's path while the editor holds words that are not saved.
+    public func open(_ id: UUID, flush: @escaping () -> Void, unsavedPlace: @escaping () -> String? = { nil }) {
         close(id)
-        entries.append((id, flush))
+        entries.append((id, flush, unsavedPlace))
+    }
+
+    /// Whether an open editor still holds unsaved words of this note: after `flushAll`, words
+    /// whose save was refused.
+    public func holdsUnsaved(_ place: String) -> Bool {
+        entries.contains { $0.unsavedPlace() == place }
     }
 
     /// This editor is gone; every other one stays.
@@ -60,6 +67,10 @@ public struct UnsavedWordsShelf: Equatable, Sendable {
     public init() {}
 
     public var isEmpty: Bool { kept.isEmpty }
+
+    public func holds(_ place: String, in root: String) -> Bool {
+        kept.contains { $0.place == place && $0.root == root }
+    }
 
     /// Two editors of one note may each leave something: both are kept, the same words once.
     public mutating func keep(_ words: UnsavedWords) {

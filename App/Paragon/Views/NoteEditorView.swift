@@ -139,7 +139,7 @@ struct NoteEditorView: View {
                 lastWritten = nil
                 text = displayText
             }
-            model.openEditors.open(editorID, flush: flushSave)
+            model.openEditors.open(editorID, flush: flushSave, unsavedPlace: { isDirty ? path : nil })
         }
         .onDisappear {
             // Only this editor's entry: the next one may be open already.

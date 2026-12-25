@@ -100,20 +100,60 @@ public enum DayPlan {
         numbered(blocksByLine(section(of: note.body).lines).compactMap { $0 })
     }
 
-    /// Each line's block, or nil for a line that is none. A line inside a code block is text,
-    /// never a block. (A code block that is not closed inside the section hides nothing.)
+    /// Each line's block, or nil for a line that is none. **Reading and writing both go by
+    /// this**, so a line is his text in both or a block in both.
+    ///
+    /// Only a line at the edge is a block; an indented one belongs to the line above it. The
+    /// run of blocks may be typed by hand in any form `lineRegex` reads. It ends at his own
+    /// text: a paragraph after a blank line, a heading, a checkbox or another bullet, a code
+    /// block. After that "- 14:00-15:00 Lunch with Anna" is a line of his journal, and only a
+    /// line that starts with `TB:` is a block (and starts a new run). A plain line right under
+    /// a block, or right under the heading, does not end the run: it belongs there.
+    ///
+    /// The run is counted from the block before, never over several, so moving a block with
+    /// the lines under it cannot turn his text into a block.
     private static func blocksByLine(_ lines: [String]) -> [PlanBlock?] {
-        var found = lines.map(block(in:))
-        var open: Int?
+        // A code block that is not closed inside the section hides nothing.
+        var isCode = lines.map { _ in false }
+        var fence: Int?
         for (i, line) in lines.enumerated() where isFence(line) {
-            if let start = open {
-                for inside in start...i { found[inside] = nil }
-                open = nil
+            if let start = fence {
+                for inside in start...i { isCode[inside] = true }
+                fence = nil
             } else {
-                open = i
+                fence = i
+            }
+        }
+        var found: [PlanBlock?] = []
+        var inRun = true
+        var attached = true
+        for (i, line) in lines.enumerated() {
+            if !isCode[i], !isIndented(line), let block = block(in: line), inRun || line.hasPrefix(PlanBlock.prefix) {
+                found.append(block)
+                inRun = true
+                attached = true
+                continue
+            }
+            found.append(nil)
+            if isCode[i] {
+                inRun = false
+            } else if isBlank(line) {
+                attached = false
+            } else if !isIndented(line), !(attached && isPlain(line)) {
+                inRun = false
             }
         }
         return found
+    }
+
+    private static func isIndented(_ line: String) -> Bool {
+        line.first == " " || line.first == "\t"
+    }
+
+    /// Ordinary words: no bullet, checkbox, heading, quote, table or code mark in front.
+    private static func isPlain(_ line: String) -> Bool {
+        guard let first = line.first else { return false }
+        return !"-*+>|`~".contains(first) && !Note.isHeading(line)
     }
 
     private static func isFence(_ line: String) -> Bool {
@@ -171,8 +211,10 @@ public enum DayPlan {
             swap(&above, &below)
         } else {
             let last = old.count - 1
+            // Only what belongs to the block (`blocksByLine`). Whatever ends the run stays with
+            // the lines after it, which are text because of it.
             let own = old[last].under.prefix {
-                !isBlank($0) && !isFence($0) && !$0.trimmingCharacters(in: .whitespaces).hasPrefix("#")
+                !isBlank($0) && !isFence($0) && (isIndented($0) || isPlain($0))
             }
             below = Array(old[last].under.dropFirst(own.count))
             old[last].under = Array(own)

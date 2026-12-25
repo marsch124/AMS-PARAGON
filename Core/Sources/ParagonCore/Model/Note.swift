@@ -450,7 +450,7 @@ public struct Note: Equatable, Identifiable, Sendable {
                 // the note, and that is not this task's.
                 guard let close = current[(i + 1)..<end].firstIndex(where: Self.isFence) else { break }
                 last = close
-            } else if trimmed.hasPrefix("#") {
+            } else if Self.isHeading(line) {
                 break
             }
             let isStep = steps.contains(i)
@@ -637,6 +637,13 @@ public struct Note: Equatable, Identifiable, Sendable {
     }
 
     // MARK: Helpers
+
+    /// Whether this line is a heading that ends what stood above it: one to six `#` and a space,
+    /// at the edge. "#idea think" is text with a tag, and an indented line belongs to the task
+    /// above it.
+    static func isHeading(_ line: String) -> Bool {
+        indentLevel(of: line) == 0 && headingLevel(line.trimmingCharacters(in: .whitespaces)) > 0
+    }
 
     static func headingLevel(_ line: String) -> Int {
         var count = 0

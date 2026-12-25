@@ -1558,6 +1558,12 @@ final class AppModel: ObservableObject {
         unsavedNotes.keep(UnsavedWords(place: path, text: text, startedFrom: startedFrom, root: root))
     }
 
+    /// Whether words typed in this note are still not in its file, in an open editor or kept
+    /// from a closed one. Asked right after `flushPendingEdits`: these were refused.
+    func hasUnsavedWords(forNoteAt path: String) -> Bool {
+        openEditors.holdsUnsaved(path) || unsavedNotes.holds(path, in: vaultPath ?? "")
+    }
+
     /// What was typed in this note and could not be saved, handed back to its editor.
     func takeUnsaved(forNoteAt path: String) -> UnsavedWords? {
         guard let root = vaultPath else { return nil }
