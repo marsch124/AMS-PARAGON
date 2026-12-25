@@ -164,9 +164,10 @@ public extension TaskItem {
 }
 
 public extension Note {
-    /// The open lines that count as waiting today: the open tasks without the snoozed ones.
+    /// The open lines that count as waiting today: the open tasks without the snoozed ones and
+    /// without the small steps under a line, which are filed with it.
     /// The Inbox list, the Inbox count, the widget and the review all ask this.
     func awaitingTasks(on day: DateOnly = .today()) -> [TaskItem] {
-        openTasks.filter { !$0.isSnoozed(on: day) }
+        openTasks.filter { !$0.isSubtask && !$0.isSnoozed(on: day) }
     }
 }

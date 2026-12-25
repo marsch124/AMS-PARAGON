@@ -12,6 +12,9 @@ public struct SidebarCounts: Equatable, Sendable {
     public var day: DateOnly
     /// Open tasks due today or earlier, archived notes left out: `openTasks(dueOnOrBefore: day)`.
     public var dueByToday = 0
+    /// What Today shows for today: `dueByToday` and the rest of today's own note, each task once
+    /// (`TodayTasks.count`).
+    public var today = 0
     /// Every open task outside the archive: `openTasks(includeArchived: false)`.
     public var openTasks = 0
     /// Tasks ticked on `day`: `tasksCompleted(on: day)`.
@@ -27,6 +30,45 @@ public struct SidebarCounts: Equatable, Sendable {
     public var notesByKind: [ParaKind: Int] = [:]
 
     public init(day: DateOnly = .today()) { self.day = day }
+}
+
+/// Today's lists before he picks: every task stands in one of them only. The number at **Today**
+/// counts the three that are for today; next actions and important ones without a date are
+/// suggestions.
+public struct TodayTasks: Sendable {
+    public let overdue: [TaskRef]
+    public let dueToday: [TaskRef]
+    public let fromTodayNote: [TaskRef]
+    public let important: [TaskRef]
+    public let nextActions: [TaskRef]
+
+    public var count: Int { overdue.count + dueToday.count + fromTodayNote.count }
+
+    /// The lines of today's note that no date puts in **Overdue** or **Due today**. One with a
+    /// do-day later on is not for today.
+    static func onlyFromItsNote(_ note: Note, today: DateOnly) -> [TaskItem] {
+        guard !note.isArchived else { return [] }
+        return note.openTasks.filter { task in
+            task.dueDate == nil && !(task.pressingDay.map { $0 <= today } ?? false)
+        }
+    }
+
+    public init(index: NoteIndex, today: DateOnly) {
+        let dated = index.openTasks(dueOnOrBefore: today)
+        // Build 325: by the earlier of do-day and deadline (`TaskItem.pressingDay`).
+        overdue = dated.filter { $0.task.isOverdue(on: today) }
+        dueToday = dated.filter { $0.task.isDue(on: today) }
+        fromTodayNote = index.dailyNote(for: today).map { note in
+            Self.onlyFromItsNote(note, today: today)
+                .map { TaskRef(notePath: note.relativePath, noteTitle: "Today's note", task: $0) }
+        } ?? []
+        var shown = Set((dated + fromTodayNote).map(\.id))
+        important = index.openTasks().filter {
+            $0.task.dueDate == nil && $0.task.priority >= 2 && !shown.contains($0.id)
+        }
+        shown.formUnion(important.map(\.id))
+        nextActions = index.nextActions().filter { !shown.contains($0.id) }
+    }
 }
 
 public extension NoteIndex {
@@ -61,6 +103,8 @@ public extension NoteIndex {
             }
         }
         counts.tags = tags.count
+        let ownNote = dailyNote(for: today).map { TodayTasks.onlyFromItsNote($0, today: today).count } ?? 0
+        counts.today = counts.dueByToday + ownNote
         return counts
     }
 }

@@ -58,8 +58,10 @@ enum SystemSearchOpening {
         if let note = model.index.note(path: path) {
             // The link path: the section first, the note on the next turn.
             model.show(note)
+        } else if model.isStillComing(path) {
+            model.flash("That note is still coming from iCloud. Try again in a moment.")
         } else {
-            model.flash("PARAGON could not find that note. It may have been moved or deleted.")
+            model.flash("PARAGON could not find that note. It may have been moved or removed.")
         }
     }
 }

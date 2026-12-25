@@ -293,6 +293,7 @@ final class AppModel: ObservableObject {
         didSet {
             stateGeneration &+= 1
             index = NoteIndex(notes: notes)
+            followInboxRows(from: oldValue)
             refreshProjectGroups()
             refreshSidebarCounts()
             // The one place that sees every change to the notes (build 271): `save` and
@@ -306,6 +307,19 @@ final class AppModel: ObservableObject {
             // from another device, so the bar shows the new name.
             if let moved = focus?.following(index) { focus = moved }
         }
+    }
+    /// The picked Inbox line, the ticked ones and an asked-for Rename follow their lines: a row's
+    /// identity holds its words, so a rename, an energy or `#next` gives it a new one. Here, the
+    /// one place that sees every change to the notes, also one from another device.
+    private func followInboxRows(from old: [Note]) {
+        guard inboxSelection != nil || inboxRenameRequest != nil || !inboxPickedIDs.isEmpty,
+              let path = vault?.config.inboxFile,
+              let before = old.first(where: { $0.relativePath == path }), let after = index.note(path: path) else { return }
+        let moved = RowIdentity.changes(from: before, to: after)
+        guard !moved.isEmpty else { return }
+        if let now = inboxSelection.flatMap({ moved[$0] }) { inboxSelection = now }
+        if let now = inboxRenameRequest.flatMap({ moved[$0] }) { inboxRenameRequest = now }
+        if !inboxPickedIDs.isEmpty { inboxPickedIDs = Set(inboxPickedIDs.map { moved[$0] ?? $0 }) }
     }
     /// Build 408: the clock's minutes per project, area and goal, added up from every daily
     /// note's `## Worked` lines. Worked out on a thread of its own after the notes change and
@@ -662,6 +676,9 @@ final class AppModel: ObservableObject {
     /// before every change the model makes to notes, before a sync, and when the app quits, so
     /// an editor's text and the model's copy never overwrite each other.
     let openEditors = OpenEditors()
+    /// Captures that wait a few seconds for the name of the place. Not among the editors: a tick
+    /// or an edit elsewhere must not cost them the place. Filed at once by `fileWaitingCaptures`.
+    let waitingCaptures = OpenEditors()
     /// Where notes went that were renamed or archived, for a screen that holds the old path.
     var noteMoves = NoteMoves()
     /// Typing whose editor closed while its save was refused: notes by path, templates by name.
@@ -810,6 +827,7 @@ final class AppModel: ObservableObject {
             // The editor first: saving the open note starts the two-second wait for the widgets,
             // and quitting would end the program before that wait is over (build 271).
             MainActor.assumeIsolated {
+                self?.fileWaitingCaptures()
                 self?.flushPendingEdits()
                 self?.flushWidgetSnapshot()
             }
@@ -1390,7 +1408,7 @@ final class AppModel: ObservableObject {
     func count(for section: SidebarSection) -> Int {
         switch section {
         case .inbox: return note(at: vault?.config.inboxFile)?.awaitingTasks().count ?? 0
-        case .today: return sidebarCounts.dueByToday + (todayNote?.openTasks.count ?? 0)
+        case .today: return sidebarCounts.today
         case .calendar, .map, .search, .voiceNotes, .putAway: return 0
         case .recent: return recentNotes.count
         case .deleted: return deletedNotes.count
@@ -1590,6 +1608,8 @@ final class AppModel: ObservableObject {
                 self.log("the folder's list is here: \(standing)")
                 vault.isArriving = false
                 if standing == .listed { try? vault.bootstrap() }
+                // At once: the Inbox and the folders just made are on screen, not in ten seconds.
+                self.reload()
                 self.drainOutbox()
                 self.updateHealthLine()
                 return
@@ -1643,6 +1663,10 @@ final class AppModel: ObservableObject {
         openEditors.flushAll()
         saveUnsavedWords()
     }
+
+    /// Files the captures that still wait for the name of the place, without it: the app goes to
+    /// the background or quits, the notes folder is left, or a restore starts.
+    func fileWaitingCaptures() { waitingCaptures.flushAll() }
 
     /// The editor of this note is closing with unsaved text. Nothing is written into the note yet
     /// (SwiftUI is swapping views); `saveUnsavedWords` does it right after.
@@ -1959,10 +1983,17 @@ final class AppModel: ObservableObject {
     /// are; a whole-vault write waits for them.
     @Published private(set) var notesBeingUpdated: [String] = []
 
-    /// True while the Inbox note itself has not reached this device (build 261).
+    /// True while the Inbox note itself has not reached this device (build 261), or the folder is
+    /// still being listed and it is not in the list yet.
     var inboxIsComingFromCloud: Bool {
         guard let vault else { return false }
-        return notesWaitingForCloud.contains(vault.config.inboxFile)
+        return isStillComing(vault.config.inboxFile)
+    }
+
+    /// True for a note that is not here, but may only not have come from iCloud yet.
+    func isStillComing(_ path: String) -> Bool {
+        guard let vault, index.note(path: path) == nil else { return false }
+        return vault.isArriving || notesWaitingForCloud.contains(path) || CloudFiles.presence(of: vault.url(for: path)) == .away
     }
 
     /// The one refusal for every write that reaches across the whole vault — a sync, its
@@ -3505,8 +3536,6 @@ final class AppModel: ObservableObject {
             // task ticked already and does nothing — no second "next time" for a repeat.
             guard !note.holdsDone(ref.task), let live = note.liveTask(for: ref.task) else { return false }
             completing = true
-            // Build 303: a gentle tap you can feel (iPhone and iPad only).
-            Haptics.done()
             if let next = note.complete(task: live) {
                 // Build 316: a repeat with only a deadline has no do-day to name.
                 said.append("Done. Next time: \((next.dueDate ?? next.deadline)?.description ?? "")")
@@ -3518,6 +3547,8 @@ final class AppModel: ObservableObject {
             }
         }
         guard saveSettling(note) else { return false }
+        // Build 303: a gentle tap you can feel (iPhone and iPad only). Only when it is saved.
+        if completing { Haptics.done() }
         if !said.isEmpty { flash(said.joined(separator: " ")) }
         // Build 393 (pick 24): a task ticked is put away; the log keeps where it was.
         if completing {
@@ -3632,12 +3663,17 @@ final class AppModel: ObservableObject {
         }
         reloadSettling()
         if result.isComplete {
-            let moved = refs.filter { result.saved.contains($0.notePath) }.count
-            let message = custom ?? (moved == 1 ? "1 task moved." : "\(moved) tasks moved.")
+            // Only what really got the new date: a task that is gone, or is on that day already,
+            // is not counted.
+            var found = 0
             var undoable: [MovedTask] = []
             for path in result.saved {
-                for record in movedByNote[path] ?? [] where record.changedTheDate { undoable.append(record) }
+                let records = movedByNote[path] ?? []
+                found += records.count
+                undoable += records.filter { $0.changedTheDate }
             }
+            let message = MovedWords.message(moved: undoable.count, alreadyThere: found - undoable.count,
+                                             notFound: refs.count - found, custom: custom)
             if offersUndo && !undoable.isEmpty {
                 flash(message, offering: .dates(undoable))
             } else {
@@ -5646,6 +5682,7 @@ final class AppModel: ObservableObject {
     /// clock). False when its time could not be written; the vault must then stay as it is, so
     /// nothing measured is lost.
     private func settleFocusBeforeLeavingVault() -> Bool {
+        fileWaitingCaptures()
         guard let running = focus, vault != nil else { return true }
         let now = Date()
         if running.workedSeconds(at: now) > FocusSession.forgottenAfter {
@@ -6718,15 +6755,18 @@ final class AppModel: ObservableObject {
     /// Held like a sync for the whole restore, so the timed sync, a tap on Sync now and the
     /// re-reads all wait: a sync that met half the notes put back would take the missing lines
     /// for removed actions. And every save through the app's own `Vault` is refused meanwhile.
-    private func holdForRestore(of backup: VaultBackup, in vault: Vault) {
+    private func holdForRestore(in vault: Vault) {
         isSyncing = true
         isRestoring = true
+        restoreCancelled = false
+        restoreStage = backupIsBeingMade ? .waitingForBackup : .copying
         vault.isHeldForRestore = true
-        defaults.set(DayWords.plainWithTime(backup.date), forKey: restoreUnderWayKey)
-        defaults.set(vault.rootURL.path, forKey: restoreUnderWayVaultKey)
     }
 
     private func letGoAfterRestore(in vault: Vault) {
+        restoreLongWait?.cancel()
+        restoreLongWait = nil
+        restoreStage = nil
         vault.isHeldForRestore = false
         isSyncing = false
         isRestoring = false
@@ -6734,14 +6774,48 @@ final class AppModel: ObservableObject {
         defaults.removeObject(forKey: restoreUnderWayVaultKey)
     }
 
+    /// Where the restore stands, for the cover (`RestoringCover`) and Settings.
+    @Published private(set) var restoreStage: RestoreStage?
+    private var restoreCancelled = false
+    private var restoreLongWait: Task<Void, Never>?
+
+    private var backupIsBeingMade: Bool { dailyBackupRunning || outsideBackupRunning || backupsOffMain > 0 }
+
+    /// **Cancel** on the cover: only while it still waits for a backup. Nothing was touched yet.
+    func cancelRestore() {
+        guard restoreStage?.mayCancel == true else { return }
+        restoreCancelled = true
+    }
+
     /// Waits until no backup is being made: one that ran beside the restore would hold half of
-    /// each. False when one is still at it after two minutes.
-    private func backupsAreDone() async -> Bool {
+    /// each. True when the copying may start **now** — only then is the mark "restore under way"
+    /// written, so a restore that never began is never told as one that was cut off. Otherwise
+    /// everything is let go and he is told why: he cancelled, or a backup still ran after two
+    /// minutes.
+    private func readyToCopy(_ backup: VaultBackup, in vault: Vault) async -> Bool {
         for _ in 0..<240 {
-            if !dailyBackupRunning, !outsideBackupRunning, backupsOffMain == 0 { return true }
+            if restoreCancelled || !backupIsBeingMade { break }
+            if restoreStage != .waitingForBackup { restoreStage = .waitingForBackup }
             try? await Task.sleep(for: .milliseconds(500))
         }
-        return false
+        // From here to the return nothing else runs on the main thread: no Cancel in between.
+        if restoreCancelled || backupIsBeingMade {
+            letGoAfterRestore(in: vault)
+            outsideRestoreChoice = nil
+            if restoreCancelled { flash("Cancelled. Nothing was restored.") } else { errorMessage = AppModel.restoreWaitsForBackup }
+            drainOutbox()   // lines caught meanwhile were kept
+            return false
+        }
+        restoreStage = .copying
+        defaults.set(DayWords.plainWithTime(backup.date), forKey: restoreUnderWayKey)
+        defaults.set(vault.rootURL.path, forKey: restoreUnderWayVaultKey)
+        restoreLongWait = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(RestoreStage.longCopy))
+            guard !Task.isCancelled, let self, self.restoreStage == .copying else { return }
+            self.log("the restore takes longer than \(Int(RestoreStage.longCopy)) seconds")
+            self.restoreStage = .takingLong
+        }
+        return true
     }
 
     static let restoreWaitsForBackup = "A backup is still being made, so nothing was restored. Try again when it has finished."
@@ -6876,7 +6950,7 @@ final class AppModel: ObservableObject {
     }
 
     func cancelOutsideRestore() {
-        if case .restoring = outsideRestoreChoice?.finding { return }
+        if case .restoring = outsideRestoreChoice?.finding { return cancelRestore() }
         outsideRestoreChoice = nil
     }
 
@@ -6898,20 +6972,16 @@ final class AppModel: ObservableObject {
             errorMessage = reason
             return
         }
+        fileWaitingCaptures()
         flushPendingEdits()
         outsideRestoreChoice?.finding = .restoring(backup)
         // The restore works off the main thread for up to a minute (`holdForRestore`).
-        holdForRestore(of: backup, in: vault)
+        holdForRestore(in: vault)
         let root: URL = vault.rootURL
         let config: VaultConfig = vault.config
         let device: String = deviceID
         Task { [weak self] in
-            guard await self?.backupsAreDone() == true else {
-                self?.letGoAfterRestore(in: vault)
-                self?.outsideRestoreChoice = nil
-                self?.errorMessage = AppModel.restoreWaitsForBackup
-                return
-            }
+            guard await self?.readyToCopy(backup, in: vault) == true else { return }
             let outcome: Result<RestoreResult, Error> = await AppModel.offMain {
                 let scoped = chosen?.startAccessingSecurityScopedResource() ?? false
                 defer { if scoped { chosen?.stopAccessingSecurityScopedResource() } }
@@ -7147,18 +7217,15 @@ final class AppModel: ObservableObject {
             errorMessage = reason
             return
         }
+        fileWaitingCaptures()
         flushPendingEdits()
         // Audit finding 30b: off the main thread, and nothing else saves or syncs meanwhile.
-        holdForRestore(of: backup, in: vault)
+        holdForRestore(in: vault)
         let root: URL = vault.rootURL
         let config: VaultConfig = vault.config
         let device: String = deviceID
         Task { [weak self] in
-            guard await self?.backupsAreDone() == true else {
-                self?.letGoAfterRestore(in: vault)
-                self?.errorMessage = AppModel.restoreWaitsForBackup
-                return
-            }
+            guard await self?.readyToCopy(backup, in: vault) == true else { return }
             let outcome: Result<RestoreResult, Error> = await AppModel.offMain {
                 Result { try Vault(rootURL: root, config: config).restore(backup, deviceID: device) }
             }

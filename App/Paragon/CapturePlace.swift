@@ -24,6 +24,8 @@ final class CapturePlace: NSObject, ObservableObject, CLLocationManagerDelegate 
 
     private let manager = CLLocationManager()
     private var waiting: CheckedContinuation<CLLocation?, Never>?
+    /// The look-up that runs now.
+    private var lookUp: Task<String?, Never>?
 
     override init() {
         super.init()
@@ -60,18 +62,18 @@ final class CapturePlace: NSObject, ObservableObject, CLLocationManagerDelegate 
     // MARK: Looking once
 
     /// Files a capture with the place name, exactly once. While the place is looked up the
-    /// capture stands among the open editors, so whatever writes those (the app going to the
-    /// background or quitting, another change) files it there and then, without the place.
+    /// capture stands among the waiting captures: the app going to the background or quitting
+    /// files it there and then, without the place. Another change elsewhere does not.
     func wait(in model: AppModel, file: @escaping @MainActor (String?) -> Void) {
         let id = UUID()
         let capture = WaitingCapture { place in
             // Out of the list first: filing writes the open editors itself.
             MainActor.assumeIsolated {
-                model.openEditors.close(id)
+                model.waitingCaptures.close(id)
                 file(place)
             }
         }
-        model.openEditors.open(id) { capture.finish(at: nil) }
+        model.waitingCaptures.open(id) { capture.finish(at: nil) }
         Task { @MainActor in capture.finish(at: await self.name()) }
     }
 
@@ -81,15 +83,30 @@ final class CapturePlace: NSObject, ObservableObject, CLLocationManagerDelegate 
     func name() async -> String? {
         guard Self.isOn else { return nil }
         readStatus()
-        guard allowed, waiting == nil else { return nil }
+        guard allowed else { return nil }
+        // A second capture while one look-up runs shares it: it is the same place.
+        if let lookUp { return await lookUp.value }
+        let started = Task { @MainActor in
+            let place = await self.lookOnce()
+            self.lookUp = nil
+            return place
+        }
+        lookUp = started
+        return await started.value
+    }
+
+    private func lookOnce() async -> String? {
+        // Its own limit, called off with it: it must not end the next look-up.
+        var limitOfPosition: Task<Void, Never>?
         let found: CLLocation? = await withCheckedContinuation { (continuation: CheckedContinuation<CLLocation?, Never>) in
             waiting = continuation
             manager.requestLocation()
-            Task { @MainActor in
+            limitOfPosition = Task { @MainActor in
                 try? await Task.sleep(for: .seconds(3.5))
-                self.finish(nil)
+                if !Task.isCancelled { self.finish(nil) }
             }
         }
+        limitOfPosition?.cancel()
         guard let location = found else { return nil }
         let geocoder = CLGeocoder()
         // Without an answer in time the look-up is called off, and answers with an error.

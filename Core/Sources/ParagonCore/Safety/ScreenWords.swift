@@ -373,3 +373,135 @@ public enum ScheduleLanes {
         return result
     }
 }
+
+// MARK: The second look of 25 December 2026
+
+/// Follows rows whose words changed (`TaskRef.id` holds the words): renaming the picked Inbox
+/// line, or giving it an energy or `#next`, must not lose the pick.
+public enum RowIdentity {
+    /// Old identity → new identity, only for the rows whose identity changed. By the `^t` id
+    /// first; then by place: the lines before and after the changed part, and inside it line by
+    /// line when it kept its length. A row whose words still stand there keeps its identity.
+    public static func changes(from before: Note, to after: Note) -> [String: String] {
+        guard before.text != after.text else { return [:] }
+        let old = before.lines, new = after.lines
+        let shorter = min(old.count, new.count)
+        var head = 0
+        while head < shorter, old[head] == new[head] { head += 1 }
+        var tail = 0
+        while tail < shorter - head, old[old.count - 1 - tail] == new[new.count - 1 - tail] { tail += 1 }
+        let sameLength = old.count == new.count
+
+        let afterTasks = after.tasks
+        var byLine: [Int: TaskItem] = [:]
+        var byMark: [String: TaskItem] = [:]
+        for task in afterTasks {
+            byLine[task.lineIndex] = task
+            if let mark = task.id { byMark[mark] = task }
+        }
+        func countOfWords(_ tasks: [TaskItem]) -> [String: Int] {
+            tasks.reduce(into: [:]) { $0[$1.title, default: 0] += 1 }
+        }
+        let beforeTasks = before.tasks
+        let wordsBefore = countOfWords(beforeTasks), wordsAfter = countOfWords(afterTasks)
+
+        var result: [String: String] = [:]
+        for task in beforeTasks {
+            let line = task.lineIndex
+            let now: TaskItem?
+            if let mark = task.id, let marked = byMark[mark] {
+                now = marked
+            } else if line < head {
+                now = byLine[line]
+            } else if line >= old.count - tail {
+                now = byLine[line + new.count - old.count]
+            } else if wordsBefore[task.title] == wordsAfter[task.title] {
+                now = nil
+            } else {
+                now = sameLength ? byLine[line] : nil
+            }
+            guard let now else { continue }
+            let was = TaskRef(notePath: before.relativePath, noteTitle: "", task: task).id
+            let new = TaskRef(notePath: after.relativePath, noteTitle: "", task: now).id
+            if was != new { result[was] = new }
+        }
+        return result
+    }
+}
+
+public extension NoteIndex {
+    /// The open task a stored Shortcut means: `t:` and the `^t` id, or `l:` and `TaskRef.id` for
+    /// a task that had no id then. The second is found also when the first sync has given it an
+    /// id since, and when it was stored by an older build with the line's number in the middle —
+    /// then by its note and words, when only one open task has them.
+    func openTask(storedAs identity: String) -> TaskRef? {
+        let open = openTasks()
+        if identity.hasPrefix("t:") {
+            let mark = String(identity.dropFirst(2))
+            return open.first { $0.task.id == mark }
+        }
+        guard identity.hasPrefix("l:") else { return nil }
+        let row = String(identity.dropFirst(2))
+        if let exact = open.first(where: { $0.id == row }) { return exact }
+        let same = open.filter {
+            guard row.hasPrefix($0.notePath + "#"), row.hasSuffix("#" + $0.task.title) else { return false }
+            let middle = row.dropFirst($0.notePath.count + 1).dropLast($0.task.title.count + 1)
+            return !middle.isEmpty && middle.allSatisfy(\.isNumber)
+        }
+        return same.count == 1 ? same[0] : nil
+    }
+}
+
+/// What **Move to…** says: only what was really moved, and the reason when nothing was.
+public enum MovedWords {
+    public static func message(moved: Int, alreadyThere: Int, notFound: Int, custom: String? = nil) -> String {
+        guard moved > 0 else {
+            if alreadyThere > 0 {
+                return alreadyThere == 1 ? "Nothing was moved: the task is on that day already."
+                    : "Nothing was moved: the tasks are on that day already."
+            }
+            return notFound == 1 ? "Not moved: the task was changed or is no longer in its note."
+                : "Not moved: the tasks were changed or are no longer in their notes."
+        }
+        let base = custom ?? (moved == 1 ? "1 task moved." : "\(moved) tasks moved.")
+        guard notFound > 0 else { return base }
+        return base + (notFound == 1 ? " 1 was not found." : " \(notFound) were not found.")
+    }
+}
+
+/// Where a restore stands, and what the cover over the notes says and offers.
+public enum RestoreStage: Equatable, Sendable {
+    /// A backup is still being made; nothing has been touched yet.
+    case waitingForBackup
+    case copying
+    /// The copying has had `longCopy` and is not done.
+    case takingLong
+
+    /// Longer than a notes folder with many pictures needs.
+    public static let longCopy: TimeInterval = 180
+
+    /// Only before the first file is written.
+    public var mayCancel: Bool { self == .waitingForBackup }
+
+    public var headline: String {
+        switch self {
+        case .waitingForBackup: return "Waiting for a backup to finish\u{2026}"
+        case .copying: return "Putting your backup back\u{2026}"
+        case .takingLong: return "This is taking longer than usual"
+        }
+    }
+
+    /// `quits`: this device can offer a Quit button (the Mac).
+    public func detail(quits: Bool) -> String {
+        switch self {
+        case .waitingForBackup:
+            return "Nothing has been put back yet. It starts by itself when the backup is done."
+        case .copying:
+            return "Your notes can be changed again when it is done. No note is removed."
+        case .takingLong:
+            let how = quits ? "quit PARAGON and open it again"
+                : "close PARAGON in the app switcher and open it again"
+            return "It may still finish, so you can keep waiting. If nothing happens, \(how): it then tells you how to finish or go back. No note is removed."
+        }
+    }
+}

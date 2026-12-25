@@ -201,6 +201,7 @@ struct ParagonApp: App {
                 .environment(\.focusBarShown, false)
                 .frame(minWidth: 720, minHeight: 480)
                 .modifier(HandsInMainWindowOpener(model: model))
+                .modifier(RestoringCover(model: model))
         }
         .defaultSize(width: 900, height: 620)
         // Build 285, his ask: the Map in a window of its own, so it has the whole width a
@@ -212,6 +213,7 @@ struct ParagonApp: App {
                 .environment(\.focusBarShown, false)
                 .frame(minWidth: 640, minHeight: 420)
                 .modifier(HandsInMainWindowOpener(model: model))
+                .modifier(RestoringCover(model: model))
         }
         .defaultSize(width: 1200, height: 800)
         MenuBarExtra(isInserted: $showMenuBarItem) {
@@ -374,27 +376,52 @@ struct PlannerMenuButton: View {
 struct RestoringCover: ViewModifier {
     @ObservedObject var model: AppModel
 
+    #if os(macOS)
+    static let quits = true
+    #else
+    static let quits = false
+    #endif
+
     func body(content: Content) -> some View {
         content
             .disabled(model.isRestoring)
             .overlay {
                 if model.isRestoring {
+                    let stage: RestoreStage = model.restoreStage ?? .copying
                     VStack(spacing: 8) {
-                        ProgressView()
-                        Text("Putting your backup back\u{2026}")
-                            .font(Txt.sectionTitle)
-                        Text("Your notes can be changed again when it is done. No note is removed.")
-                            .font(Txt.list)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
+                        VStack(spacing: 8) {
+                            ProgressView()
+                            Text(stage.headline)
+                                .font(Txt.sectionTitle)
+                                .multilineTextAlignment(.center)
+                            Text(stage.detail(quits: Self.quits))
+                                .font(Txt.list)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("restoring.cover")
+                        // Outside the disabled notes, so these can be pressed.
+                        if stage.mayCancel {
+                            Button("Cancel", role: .cancel) { model.cancelRestore() }
+                                .keyboardShortcut(.cancelAction)
+                                .quietSheetButton()
+                                .accessibilityIdentifier("restoring.cancel")
+                        }
+                        #if os(macOS)
+                        if stage == .takingLong {
+                            Button("Quit PARAGON") { NSApplication.shared.terminate(nil) }
+                                .buttonStyle(.filled(Theme.fallbackTint))
+                                .accessibilityIdentifier("restoring.quit")
+                        }
+                        #endif
                     }
                     .padding(20)
                     .frame(maxWidth: 340)
                     .background(Theme.canvas, in: RoundedRectangle(cornerRadius: 12))
                     .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.secondary.opacity(0.3), lineWidth: 1))
                     .padding(20)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityIdentifier("restoring.cover")
                 }
             }
     }
