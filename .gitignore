@@ -9,3 +9,10 @@ Package.resolved
 
 # PARAGON per-vault state lives inside the vault, not the repo
 .ams-para/
+
+# Build data and logs from releases on the Mac (audit 50). The repository is public.
+*.log
+*.xcresult/
+Work/**/dd*/
+/build/
+/build[0-9]*/

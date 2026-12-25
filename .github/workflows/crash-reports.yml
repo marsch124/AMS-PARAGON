@@ -1,51 +1,38 @@
-# Fetches the crash reports testers sent through TestFlight ("… crashed. Share?" → Share),
-# straight from App Store Connect, so nobody has to find a crash log on the phone.
+# Says how many crash reports testers sent through TestFlight ("… crashed. Share?" → Share),
+# and which builds Apple has. **This repository is public, so no report content is ever printed
+# or kept here** (audit 33, 25 December 2026): a report holds the tester's own comment, device
+# and crash log. To read the reports, run Tools/crash-reports.py on Martin's Mac.
 #
 # It uses the same App Store Connect key as the TestFlight upload (ASC_KEY_ID, ASC_ISSUER_ID,
 # ASC_KEY_P8). It only reads: nothing in App Store Connect or in the repository is changed.
-#
-# Each report is printed in the log of the "Fetch the crash reports" step and also kept as a
-# downloadable artifact called "crash-reports".
 name: Crash reports
 
 on:
   workflow_dispatch:
-    inputs:
-      how_many:
-        description: "How many of the newest crash reports to fetch"
-        required: false
-        default: "3"
 
 jobs:
-  fetch:
+  count:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - name: Install the tools
         run: pip install --quiet "pyjwt[crypto]" requests
 
-      - name: Fetch the crash reports
+      - name: Count the crash reports
         env:
           KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ISSUER: ${{ secrets.ASC_ISSUER_ID }}
           KEY: ${{ secrets.ASC_KEY_P8 }}
-          HOW_MANY: ${{ github.event.inputs.how_many }}
           # The bundle id never changed with the rename (it is one of the identifiers kept).
           BUNDLE_ID: com.schabbauer.AMSPara
         run: |
-          mkdir -p crash-reports
           python3 - <<'PY'
-          import json, os, sys, time
+          import os, sys, time
           import jwt, requests
 
           key_id, issuer, key = os.environ["KEY_ID"], os.environ["ISSUER"], os.environ["KEY"]
           if not (key_id and issuer and key):
               sys.exit("Missing one of the secrets ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8.")
-          try:
-              how_many = max(1, min(20, int(os.environ.get("HOW_MANY") or "3")))
-          except ValueError:
-              how_many = 3
-
           now = int(time.time())
           token = jwt.encode({"iss": issuer, "iat": now, "exp": now + 15 * 60,
                               "aud": "appstoreconnect-v1"},
@@ -58,7 +45,6 @@ jobs:
               response = session.get(base + path, params=params, timeout=60)
               if response.status_code != 200:
                   print(f"App Store Connect answered {response.status_code} for {path}:")
-                  print(response.text[:2000])
                   if must:
                       sys.exit(1)
                   return None
@@ -91,57 +77,9 @@ jobs:
                         f"  {a.get('processingState')}{'  EXPIRED' if a.get('expired') else ''}")
               print()
 
-          # Which build crashed: asked for alongside the list, since the report's own "build"
-          # link answers 403 ("no allowed operations"). If Apple refuses that too, the list is
-          # fetched without it and each report says it does not know.
-          listing = get(f"/v1/apps/{app_id}/betaFeedbackCrashSubmissions", must=False,
-                        sort="-createdDate", limit=how_many, include="build",
-                        **{"fields[builds]": "version,uploadedDate"})
-          if listing is None:
-              listing = get(f"/v1/apps/{app_id}/betaFeedbackCrashSubmissions",
-                            sort="-createdDate", limit=how_many)
-          submissions = listing["data"]
-          builds = {item["id"]: item.get("attributes", {})
-                    for item in listing.get("included", []) if item.get("type") == "builds"}
-          if not submissions:
-              print("No crash reports have been shared through TestFlight for this app.")
-              sys.exit(0)
-
-          print(f"{len(submissions)} newest crash report(s):")
-          for number, submission in enumerate(submissions, start=1):
-              attributes = submission.get("attributes", {})
-              print()
-              print("=" * 78)
-              print(f"CRASH REPORT {number}")
-              for field in ("createdDate", "comment", "deviceModel", "osVersion",
-                            "appPlatform", "devicePlatform", "buildBundleId"):
-                  if attributes.get(field) is not None:
-                      print(f"  {field}: {attributes[field]}")
-              # Which build crashed. CFBundleVersion is "<BuildStamp.number>.<run number>", so the
-              # part before the dot is the build number shown at the foot of the sidebar.
-              link = ((submission.get("relationships") or {}).get("build") or {}).get("data") or {}
-              build_attributes = builds.get(link.get("id"), {})
-              if build_attributes.get("version"):
-                  version = build_attributes["version"]
-                  print(f"  build: {version.split('.')[0]}  (CFBundleVersion {version})")
-                  attributes["build"] = version
-              else:
-                  print("  build: (App Store Connect did not say)")
-              # Apple keeps no log for some reports (older ones especially). That report is
-              # still listed, with its date and comment, and the run carries on.
-              log = get(f"/v1/betaFeedbackCrashSubmissions/{submission['id']}/crashLog", must=False)
-              text = ((log or {}).get("data") or {}).get("attributes", {}).get("logText") or ""
-              name = f"crash-reports/{number}-{(attributes.get('createdDate') or 'unknown')[:19].replace(':', '')}.txt"
-              with open(name, "w") as handle:
-                  handle.write(json.dumps(attributes, indent=2) + "\n\n" + text)
-              print("-" * 78)
-              print(text if text else "(Apple sent no crash log text for this report.)")
+          # Only the number: nothing from inside a report may reach this public log.
+          listing = get(f"/v1/apps/{app_id}/betaFeedbackCrashSubmissions", limit=200)
+          total = ((listing.get("meta") or {}).get("paging") or {}).get("total", len(listing["data"]))
+          print(f"Crash reports shared through TestFlight: {total}")
+          print("To read them: run Tools/crash-reports.py on the Mac.")
           PY
-
-      - name: Keep the reports
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: crash-reports
-          path: crash-reports
-          if-no-files-found: ignore

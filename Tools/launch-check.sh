@@ -7,6 +7,10 @@
 # iPhone simulator and on the Mac with the test vault, waits, and asks two questions of each:
 # is it still running, and is it quiet? A layout loop answers "100 %" for ever.
 #
+# A frozen start can be quiet too (a main thread waiting for ever), so it also looks whether
+# the main thread is back waiting for the next event (audit 50). That only **warns**: it reads
+# macOS's `sample` text, and a wrong guess must not block a release.
+#
 # Exit 0 = both settled. Anything else = do NOT upload. The ship script runs this first.
 #
 #   Tools/launch-check.sh            # both
@@ -18,8 +22,24 @@ LIMIT=${LAUNCH_CHECK_CPU:-30}
 DD=${LAUNCH_CHECK_DD:-/tmp/paragon-launch-check}
 WHICH=${1:-both}
 FAILED=0
+WARNED=0
 
 cpu_of() { ps -o %cpu= -p "$1" 2>/dev/null | tr -d ' ' | cut -d. -f1; }
+
+# Says whether the main thread sits in its run loop, ready for a click or a tap.
+life_sign() { # name pid
+  local name=$1 pid=$2 main
+  main=$(/usr/bin/sample "$pid" 1 -mayDie 2>/dev/null \
+    | awk '/com\.apple\.main-thread/ {on=1; print; next} on && (/ Thread_[0-9]/ || /^$/ || /^Total number/) {exit} on')
+  if [ -z "$main" ]; then
+    echo "  WARNING $name: could not look at the main thread; a silent freeze would not be seen."
+  elif ! echo "$main" | grep -q '__CFRunLoopServiceMachPort'; then
+    echo "  WARNING $name: the main thread is not waiting for events — it may be FROZEN. Open it and look."
+    WARNED=1
+  else
+    echo "  $name main thread is waiting for events."
+  fi
+}
 
 judge() { # name pid
   local name=$1 pid=$2 cpu
@@ -38,6 +58,7 @@ judge() { # name pid
     echo "FAIL $name: still busy after $WAIT s — it is hanging at start."; FAILED=1
   else
     echo "OK   $name settled."
+    life_sign "$name" "$pid"
   fi
 }
 
@@ -93,5 +114,6 @@ if [ "$WHICH" != ios ]; then
   fi
 fi
 
+[ "$WARNED" -eq 1 ] && echo "!!! LAUNCH CHECK WARNING: an app may be frozen at start (see above)."
 [ "$FAILED" -eq 0 ] && echo "LAUNCH CHECK PASSED" || echo "LAUNCH CHECK FAILED — do not upload"
 exit "$FAILED"

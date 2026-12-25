@@ -3,6 +3,10 @@
 #
 #   Tools/ship.sh 305            # the commit at HEAD, as 1.0.305 (305.1)
 #
+# **It stops when a tracked file has unsaved changes or HEAD is not on GitHub** (audit 50):
+# only the commit is shipped, and it must not exist on this Mac alone. Untracked files are
+# ignored.
+#
 # **The rule tests and the launch check run first and stop the upload when one fails**
 # (the Core package's tests, build 326; Tools/launch-check.sh, build 305).
 # Builds 301–303 went out hanging at start; this is the gate that would have stopped them.
@@ -28,6 +32,19 @@ if [ -n "$STRAY" ]; then
 fi
 
 COMMIT=$(git -C "$R" rev-parse HEAD)
+
+DIRTY=$(git -C "$R" status --porcelain --untracked-files=no)
+if [ -n "$DIRTY" ]; then
+  echo "NOT UPLOADED: these files have changes that are not committed, so they would be left out:"
+  echo "$DIRTY"
+  echo "Commit them (and push), or put them back, then run this again."
+  exit 1
+fi
+git -C "$R" fetch --quiet origin || echo "(could not reach GitHub; going by what was seen there last)"
+if [ -z "$(git -C "$R" for-each-ref --contains "$COMMIT" refs/remotes/origin/)" ]; then
+  echo "NOT UPLOADED: commit ${COMMIT:0:7} is not on GitHub. Push it, then run this again."
+  exit 1
+fi
 git -C "$R" worktree add --detach "$W" "$COMMIT" >/dev/null
 trap 'git -C "$R" worktree remove --force "$W" 2>/dev/null || true' EXIT
 cd "$W"
@@ -46,6 +63,19 @@ grep -E "Executed [0-9]+ tests" "$OUT/rule-tests.log" | tail -1
 # the newest finished CI run is read here, and a red one is named with its red jobs.
 echo "== GitHub's last test run"
 if command -v gh >/dev/null 2>&1; then
+  # Audit 50: this commit's own run first. It is only said, never waited for.
+  if OWN=$(gh run list -R marsch124/AMS-PARAGON --workflow CI --commit "$COMMIT" -L 1 --json status,conclusion \
+      -q '.[0] | "\(.status) \(.conclusion)"' 2>/dev/null); then
+    case "$OWN" in
+      "completed success") echo "This commit (${COMMIT:0:7}): green." ;;
+      "completed "*) echo "!!! This commit (${COMMIT:0:7}): its test run ended '${OWN#completed }'." ;;
+      ""|"null null") echo "This commit (${COMMIT:0:7}): no test run found yet, so it is NOT tested by GitHub." ;;
+      *) echo "This commit (${COMMIT:0:7}): its test run is NOT FINISHED yet." ;;
+    esac
+  else
+    echo "This commit (${COMMIT:0:7}): could not read its test run."
+  fi
+  echo "Newest finished run, of any commit:"
   LAST=$(gh run list -R marsch124/AMS-PARAGON --workflow CI -L 10 --json databaseId,conclusion,headSha,createdAt \
     -q '[.[] | select(.conclusion=="success" or .conclusion=="failure")][0] | "\(.databaseId) \(.conclusion) \(.headSha[0:7]) \(.createdAt[0:16])"' 2>/dev/null || true)
   if [ -z "$LAST" ]; then
