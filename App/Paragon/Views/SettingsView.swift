@@ -225,6 +225,15 @@ struct SettingsView: View {
                     #endif
                     Spacer()
                 }
+                if model.isRestoring {
+                    HStack(spacing: 6) {
+                        ProgressView().controlSize(.small)
+                        Text("Restoring\u{2026} Your notes can be changed again when it is done.")
+                            .font(Txt.label)
+                            .foregroundStyle(.soft)
+                    }
+                    .accessibilityIdentifier("settings.backups.restoring")
+                }
                 if model.backups.isEmpty {
                     Text("No backups yet. One is saved automatically each day and before each sync. Older ones are thinned out: one a day for two weeks, one a week for two months.")
                         .font(Txt.label)
@@ -238,9 +247,15 @@ struct SettingsView: View {
                                     Text("\(backup.noteCount) notes · \(backup.reason)")
                                         .font(Txt.label)
                                         .foregroundStyle(.soft)
+                                    if let missing = backup.missingWords {
+                                        Text(missing)
+                                            .font(Txt.label)
+                                            .foregroundStyle(Theme.attention.ink)
+                                    }
                                 }
                                 Spacer()
                                 Button("Restore…") { backupToRestore = backup }
+                                    .disabled(model.isRestoring)
                             }
                         }
                     }
@@ -528,6 +543,7 @@ struct SettingsView: View {
                             .minimumScaleFactor(0.6)
                             .textSelection(.enabled)
                     }
+                    LastStartsRows()
                     Text("PARAGON remembers on each device what it has synced, and marks each task with a small hidden code so a task and its reminder stay linked.")
                         .font(Txt.label)
                         .foregroundStyle(.soft)
@@ -586,7 +602,7 @@ struct SettingsView: View {
         }
         .questionCard(isPresented: Binding(get: { backupToRestore != nil }, set: { if !$0 { backupToRestore = nil } }),
                       title: "Restore the backup from \(backupToRestore.map { DayWords.plainWithTime($0.date) } ?? "")?",
-                      message: backupToRestore.map { "\($0.noteCount) notes are written back into your notes folder, replacing the current versions. What you have now is saved as a backup first." },
+                      message: backupToRestore.map { "\($0.noteCount) notes\($0.missingWords.map { " (\($0) in this copy)" } ?? "") are written back into your notes folder, replacing the current versions. What you have now is saved as a backup first." },
                       mainTitle: "Restore", destructive: true,
                       cardID: "settings.restoreCard", mainID: "settings.restoreConfirm", secondID: "settings.restoreCancel") {
             if let backup = backupToRestore { model.restore(backup) }
@@ -668,6 +684,7 @@ struct OutsideRestoreView: View {
     /// The smaller line of a copy's row: how many notes, and what sets it apart.
     static func rowDetail(_ copy: OutsideCopy) -> String {
         var parts = [FolderChoiceView.notes(copy.backup.noteCount)]
+        if let missing = copy.backup.missingWords { parts.append(missing) }
         if copy.isBeforeRestore { parts.append("made just before a restore") }
         if let folders = copy.unmarkedFolders {
             parts.append("made before build 315")
@@ -1259,6 +1276,45 @@ struct WorkdayEndRow: View {
                 minutes = (parts.hour ?? 16) * 60 + (parts.minute ?? 0)
             }
         )
+    }
+}
+
+// MARK: - The last starts (audit finding 35)
+
+/// Settings › About › Details › **Last starts**: the steps of the last five starts and, when the
+/// system has handed over a report about a crash or a freeze, those files. Kept on this
+/// device; they leave it only by a press on Share.
+struct LastStartsRows: View {
+    @State private var lines: [String] = []
+    @State private var files: [URL] = []
+    @State private var reports = 0
+
+    var body: some View {
+        DisclosureGroup("Last starts") {
+            ForEach(lines.indices, id: \.self) { index in
+                Text(lines[index])
+                    .font(Txt.label)
+                    .foregroundStyle(.soft)
+            }
+            Text(reports == 0 ? "No reports from Apple about a crash or a freeze."
+                 : "\(reports) report\(reports == 1 ? "" : "s") from Apple about a crash or a freeze.")
+                .font(Txt.label)
+                .foregroundStyle(.soft)
+            if !files.isEmpty {
+                ShareLink("Share the list and the reports", items: files)
+                    .accessibilityIdentifier("settings.starts.share")
+            }
+            Text("Kept on \(AppModel.thisDevice) only. The list holds times and a number of notes, never their names or words.")
+                .font(Txt.label)
+                .foregroundStyle(.soft)
+        }
+        .accessibilityIdentifier("settings.starts")
+        .onAppear {
+            lines = StartLog.words(for: StartRecord.log.starts())
+            let found = StartRecord.reports()
+            reports = found.count
+            files = [StartRecord.log.fileURL].filter { FileManager.default.fileExists(atPath: $0.path) } + found
+        }
     }
 }
 

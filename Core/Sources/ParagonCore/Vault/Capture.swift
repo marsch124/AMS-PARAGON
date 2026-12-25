@@ -334,7 +334,7 @@ public extension Vault {
         case .inbox:
             note = try inboxNote()
         case .today:
-            note = try dailyNote(for: today)
+            note = try dailyNote(for: today, byItself: true)
         case .note(let path):
             // The path may come from a link another app opened: it has to be a note inside the vault.
             if isNotePath(path), CloudFiles.exists(url(for: path)) {
@@ -371,6 +371,9 @@ public extension Vault {
         // still the Inbox, and a fresh one beside it would leave iCloud two to choose between
         // (build 95's rule, missed here until build 261).
         if !CloudFiles.exists(url(for: config.inboxFile)) {
+            try stopIfHeld()
+            // Audit finding 31: "not there" may be "not listed yet"; the line waits instead.
+            if isArriving { throw VaultError.notDownloadedYet(config.inboxFile) }
             try Templates.inbox.write(to: url(for: config.inboxFile), atomically: true, encoding: .utf8)
         }
         return try loadNote(relativePath: config.inboxFile)

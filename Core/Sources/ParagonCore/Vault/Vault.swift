@@ -22,6 +22,8 @@ public enum VaultError: Error, LocalizedError, Equatable {
     /// Build 414: the settings arrived while the standard ones stood in; they are taken over
     /// and the change has to be made again, on the real settings.
     case settingsJustArrived
+    /// A backup is being put back (audit finding 30b): nothing else is written meanwhile.
+    case restoreUnderWay
 
     public var errorDescription: String? {
         switch self {
@@ -40,6 +42,7 @@ public enum VaultError: Error, LocalizedError, Equatable {
         case .listNotHereYet(let n): return "\(n) are still coming from iCloud, so nothing was changed. Try again in a moment."
         case .settingsNotHereYet: return "The settings of this notes folder are still coming from iCloud, so the change was not saved. Try again in a moment."
         case .settingsJustArrived: return "The settings of this notes folder arrived from iCloud just now. Please make the change again."
+        case .restoreUnderWay: return "PARAGON is putting a backup back, so this was not saved. Try again in a moment."
         }
     }
 }
@@ -54,7 +57,19 @@ public final class Vault {
     /// over the other device's folder names and sync choices. While this is true nothing is
     /// written over the file and `bootstrap()` makes no standard folders.
     public private(set) var configIsStandIn = false
+    /// True while the list of files in the folder is still coming from iCloud (audit finding
+    /// 31, `VaultArrival`): "not there" may be "not listed yet", so nothing is made here
+    /// without his asking.
+    public var isArriving = false
+    /// True on the app's own `Vault` while a restore, on a `Vault` of its own, writes the notes
+    /// (audit finding 30b). Every save through this one is refused, so none lands between.
+    public var isHeldForRestore = false
     private let fm = FileManager.default
+
+    /// The one question every write asks first.
+    func stopIfHeld() throws {
+        if isHeldForRestore { throw VaultError.restoreUnderWay }
+    }
 
     public static let stateFolderName = ".ams-para"
 
@@ -134,6 +149,7 @@ public final class Vault {
     }
 
     public func save(config: VaultConfig) throws {
+        try stopIfHeld()
         if configIsStandIn {
             // Build 414: what is being saved was made from the standard settings, not from the
             // vault's own. It never goes over the file the other device wrote.
@@ -149,8 +165,11 @@ public final class Vault {
             // Gone, or here and not readable at all: there is nothing to protect.
             configIsStandIn = false
         }
-        // An older copy is here and iCloud holds a newer one: never written over it.
-        if fm.fileExists(atPath: configURL.path), CloudFiles.presence(of: configURL) == .stale {
+        // An older copy is here and iCloud holds a newer one: never written over it. The same
+        // when iCloud has taken the contents off this device since the folder was opened
+        // (audit finding 47): the file it holds may be another device's newer one.
+        if fm.fileExists(atPath: CloudFiles.placeholderURL(for: configURL).path)
+            || (fm.fileExists(atPath: configURL.path) && CloudFiles.presence(of: configURL) != .here) {
             CloudFiles.startDownload(configURL)
             throw VaultError.settingsNotHereYet
         }
@@ -254,6 +273,7 @@ public final class Vault {
 
     /// Build 288: a file that is not a note (a sketch's picture or drawing), written whole.
     public func writeFile(_ data: Data, at relativePath: String) throws {
+        try stopIfHeld()
         let fileURL = url(for: relativePath)
         try fm.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         try data.write(to: fileURL, options: .atomic)
@@ -495,11 +515,16 @@ public final class Vault {
     }
 
     /// Loads the daily note for a date, creating it from the `Daily` template when missing.
-    public func dailyNote(for date: DateOnly) throws -> Note {
+    ///
+    /// `byItself` is true for what PARAGON does without his asking (the health line, a waiting
+    /// line filed): while the folder's list is still coming (`isArriving`) the note is then not
+    /// made, and `notDownloadedYet` says to try again (audit finding 31).
+    public func dailyNote(for date: DateOnly, byItself: Bool = false) throws -> Note {
         let path = dailyNotePath(for: date)
         if CloudFiles.exists(url(for: path)) {
             return try loadNote(relativePath: path)
         }
+        if byItself, isArriving { throw VaultError.notDownloadedYet(path) }
         let template = (try? String(contentsOf: templatesURL.appendingPathComponent("Daily.md"), encoding: .utf8)) ?? Templates.daily
         let text = Templates.fill(template, title: Note.dailyHeading(for: date), date: date)
         let note = Note(relativePath: path, kind: .daily, text: text, modifiedAt: nil)
@@ -603,6 +628,7 @@ public final class Vault {
     /// removing it would throw the newer words away without a word. So these three stop here
     /// with `modifiedOnDisk`, exactly as `save` does, and the caller reads the note again.
     func stopIfNewerOnDisk(_ note: Note) throws {
+        try stopIfHeld()
         if let loaded = note.modifiedAt, let onDisk = modificationDate(of: note.relativePath),
            Vault.isAnotherVersion(onDisk: onDisk, loaded: loaded) {
             throw VaultError.modifiedOnDisk(note.relativePath)
@@ -628,6 +654,7 @@ public final class Vault {
     /// modification date, which callers should keep so their next save is accepted.
     @discardableResult
     public func save(_ note: Note, force: Bool = false) throws -> Note {
+        try stopIfHeld()
         let fileURL = url(for: note.relativePath)
         if !force, let loaded = note.modifiedAt, let onDisk = modificationDate(of: note.relativePath),
            Vault.isAnotherVersion(onDisk: onDisk, loaded: loaded) {

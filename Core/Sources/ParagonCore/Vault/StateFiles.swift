@@ -61,6 +61,7 @@ public extension Vault {
     /// `listNotHereYet` while the file is still coming, so the caller writes nothing.
     func stateFileForChange<Value: Decodable>(_ url: URL, as type: Value.Type, called name: String,
                                               decoder: JSONDecoder = JSONDecoder()) throws -> Value? {
+        try stopIfHeld()
         switch readStateFile(url, as: type, decoder: decoder) {
         case .coming: throw VaultError.listNotHereYet(name)
         case .value(let value):

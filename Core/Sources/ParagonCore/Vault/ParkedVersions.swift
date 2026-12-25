@@ -35,11 +35,22 @@ public struct ParkedVersionsFound: Equatable, Sendable {
     public var kept: [Kept] = []
     /// Notes with a parked version that could not be read yet. They are asked about again.
     public var notYet: [String] = []
+    /// The small shared lists the other version was put into (audit finding 47), by file name.
+    public var listsJoined: [String] = []
+    /// True when the settings had a second, different version; it is kept in a file of its own.
+    public var settingsKept = false
 
     public init() {}
 
     /// What the app tells him, in the editor's own words for a conflict. Nil when nothing was kept.
     public var message: String? {
+        let settings = settingsKept
+            ? "The settings of this notes folder were changed on two devices at the same time. One version is in use, so please look at them once; the other is kept in the folder." : nil
+        guard let notes = messageForNotes else { return settings }
+        return settings.map { "\(notes)\n\n\($0)" } ?? notes
+    }
+
+    private var messageForNotes: String? {
         guard let first = kept.first else { return nil }
         let notes = Set(kept.map(\.note))
         if kept.count == 1 {
@@ -115,6 +126,10 @@ public extension Vault {
         var found = ParkedVersionsFound()
         for path in relativePaths {
             let fileURL = url(for: path)
+            if isSharedStateFile(path) {
+                settleParkedList(path, into: &found)
+                continue
+            }
             guard FileManager.default.fileExists(atPath: fileURL.path),
                   let parked = NSFileVersion.unresolvedConflictVersionsOfItem(at: fileURL), !parked.isEmpty else { continue }
             // The note itself has to be here and current: a copy is "the other version", and
@@ -147,5 +162,121 @@ public extension Vault {
             }
         }
         return found
+    }
+}
+
+// MARK: Beyond the ordinary notes (audit finding 47)
+
+public extension Vault {
+    /// What the ten-minute look asks about besides the notes: work notes, templates, the
+    /// settings and the small shared lists. Until audit finding 47 a second version of one of
+    /// these stayed out of sight for good. Names only; no file is opened.
+    func pathsBesidesNotes() -> [String] {
+        let work = ((try? FileManager.default.contentsOfDirectory(atPath: workURL.path)) ?? [])
+            .filter { !$0.hasPrefix(".") && $0.lowercased().hasSuffix(".md") }
+            .map { "\(config.workFolder)/\($0)" }
+        let templates = templateNames().filter { !$0.hasPrefix(".") }.map { "\(config.templatesFolder)/\($0).md" }
+        return work.sorted() + templates + sharedStateFiles.map { "\(Vault.stateFolderName)/\($0.lastPathComponent)" }
+    }
+
+    private func isSharedStateFile(_ path: String) -> Bool {
+        path.hasPrefix(Vault.stateFolderName + "/")
+            && sharedStateFiles.contains { $0.lastPathComponent == (path as NSString).lastPathComponent }
+    }
+
+    private func settleParkedList(_ path: String, into found: inout ParkedVersionsFound) {
+        let fileURL = url(for: path)
+        guard FileManager.default.fileExists(atPath: fileURL.path),
+              let parked = NSFileVersion.unresolvedConflictVersionsOfItem(at: fileURL), !parked.isEmpty else { return }
+        guard CloudFiles.presence(of: fileURL) == .here else {
+            found.notYet.append(path)
+            return
+        }
+        for version in parked {
+            // Only a version that is safely in the file, or in one of its own, is let go.
+            guard let data = try? CloudFiles.read(version.url, waitingUpTo: CloudFiles.longestWait),
+                  let outcome = try? takeInOtherVersion(data, of: fileURL.lastPathComponent,
+                                                        at: version.modificationDate ?? Date()) else {
+                if !found.notYet.contains(path) { found.notYet.append(path) }
+                continue
+            }
+            switch outcome {
+            case .nothingNew: break
+            case .joined: found.listsJoined.append(fileURL.lastPathComponent)
+            case .keptBeside: found.settingsKept = true
+            }
+            version.isResolved = true
+            try? version.remove()
+        }
+    }
+}
+
+enum OtherVersionOutcome: Equatable { case nothingNew, joined, keptBeside }
+
+extension Vault {
+    /// Another device's version of one small shared file. A list gets what only the other
+    /// version had: a row he removed on one device may come back, a row is never lost. The
+    /// settings cannot be put together, so a different version is kept in a file beside them.
+    /// The same goes for a version that cannot be read as what it should be.
+    func takeInOtherVersion(_ data: Data, of name: String, at date: Date) throws -> OtherVersionOutcome {
+        let decoder = JSONDecoder()
+        switch name {
+        case "searches.json":
+            guard let theirs = try? decoder.decode([SavedSearch].self, from: data) else { break }
+            let before = try savedSearchesForChange()
+            let after = SavedSearch.joined(before, with: theirs)
+            guard after != before else { return .nothingNew }
+            try save(searches: after)
+            return .joined
+        case "tags.json":
+            guard let theirs = try? decoder.decode([String].self, from: data) else { break }
+            let before = Set(knownTags().map { $0.lowercased() })
+            let fresh = theirs.filter { !before.contains($0.lowercased()) }
+            for tag in fresh { try rememberTag(tag) }
+            return fresh.isEmpty ? .nothingNew : .joined
+        case "first.json":
+            guard let theirs = try? decoder.decode(FirstPicks.self, from: data) else { break }
+            let before = try firstPicksForChange()
+            var after = before
+            for (day, picks) in theirs.byDay {
+                let here = after.byDay[day] ?? []
+                let all = here + picks.filter { !here.contains($0) }
+                if !all.isEmpty { after.byDay[day] = all }
+            }
+            guard after != before else { return .nothingNew }
+            try saveFirstPicks(after)
+            return .joined
+        default:
+            if let theirs = try? decoder.decode(VaultConfig.self, from: data), theirs == configOnDisk() { return .nothingNew }
+        }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd HHmmss"
+        let base = (name as NSString).deletingPathExtension
+        let aside = stateFolderURL.appendingPathComponent("\(base) (other version \(formatter.string(from: date))).json")
+        try data.write(to: aside, options: .atomic)
+        return name == configURL.lastPathComponent ? .keptBeside : .nothingNew
+    }
+}
+
+extension SavedSearch {
+    /// `here`, and after it what only `there` has. One name with two different searches gets
+    /// both, the second as "Name 2".
+    static func joined(_ here: [SavedSearch], with there: [SavedSearch]) -> [SavedSearch] {
+        var all = here
+        for other in there {
+            let same = all.filter { $0.id == other.id || sameName($0.name, other.name) }
+            if same.contains(where: { $0.query == other.query }) { continue }
+            var name = other.name
+            var number = 2
+            while all.contains(where: { sameName($0.name, name) }) {
+                name = "\(other.name) \(number)"
+                number += 1
+            }
+            let id = all.contains { $0.id == other.id } ? UUID().uuidString : other.id
+            if all.contains(where: { $0.name.hasPrefix(other.name) && $0.query == other.query }) { continue }
+            all.append(SavedSearch(id: id, name: name, query: other.query))
+        }
+        return all
     }
 }

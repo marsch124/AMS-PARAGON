@@ -23,7 +23,7 @@ extension AppModel {
         flushPendingEdits()
         let existed: Bool = vault.dailyNoteExists(for: day)
         do {
-            let note: Note = try vault.dailyNote(for: day)
+            let note: Note = try vault.dailyNote(for: day, byItself: true)
             let updated: Note = HealthLine.note(note, settingLine: line)
             guard updated != note else { return }
             if save(updated), !existed { reload() }
@@ -65,6 +65,8 @@ final class HealthLineWriter {
     /// Reads today and writes the line. At most once in half an hour unless `force`.
     func update(_ model: AppModel, force: Bool) async {
         guard UserDefaults.standard.bool(forKey: HealthLineSetting.key), isAvailable, !running else { return }
+        // Audit finding 31: today's note may be on its way; asked again when the list is here.
+        guard model.vault?.isArriving != true else { return }
         let now = Date()
         guard force || HealthLine.isDue(lastRead: lastRead, now: now) else { return }
         running = true
