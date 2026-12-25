@@ -119,17 +119,13 @@ struct TodayView: View {
     var body: some View {
         let index = model.index
         let today = DateOnly.today()
-        let dated = index.openTasks(dueOnOrBefore: today)
-        // Build 325: by the earlier of do-day and deadline (`TaskItem.pressingDay`).
-        let allOverdue = dated.filter { $0.task.isOverdue(on: today) }
-        let allDueToday = dated.filter { $0.task.isDue(on: today) }
-        let allImportant = index.openTasks().filter { $0.task.dueDate == nil && $0.task.priority >= 2 }
-        let shown = Set((dated + allImportant).map(\.id))
-        let allNextActions = index.nextActions().filter { !shown.contains($0.id) }
-        let todayNotePath = model.vault?.dailyNotePath(for: today)
-        let allFromTodayNote = (model.todayNote?.openTasks ?? [])
-            .filter { $0.dueDate == nil }
-            .map { TaskRef(notePath: todayNotePath ?? "", noteTitle: "Today's note", task: $0) }
+        // Each task in one list only, the same rule as the number at Today (`TodayTasks`).
+        let all = TodayTasks(index: index, today: today)
+        let allOverdue = all.overdue
+        let allDueToday = all.dueToday
+        let allImportant = all.important
+        let allNextActions = all.nextActions
+        let allFromTodayNote = all.fromTodayNote
         // **Build 335: Start turns this list into the picking list.** Nothing below moves; the
         // rows get a Pick in front, and what was marked First last evening comes first, once.
         let picking = model.isPickingToday

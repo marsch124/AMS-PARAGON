@@ -496,6 +496,7 @@ struct TimeBlockSheet: View {
                 }
                 Spacer()
                 Button("Cancel") { finish() }
+                    .disabled(saving)
                 Button(block == nil ? "Add" : "Save") { save() }
                     .keyboardShortcut(.defaultAction)
                     .disabled(title.trimmingCharacters(in: .whitespaces).isEmpty || saving)

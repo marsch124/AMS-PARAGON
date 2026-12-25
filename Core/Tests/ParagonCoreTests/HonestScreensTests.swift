@@ -266,4 +266,78 @@ final class HonestScreensTests: XCTestCase {
         try Vault(rootURL: vault.rootURL).bootstrap()
         XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
     }
+
+    // MARK: The second look
+
+    private func inbox(_ body: String) -> Note {
+        Note(relativePath: "Inbox.md", kind: .inbox, text: "# Inbox\n\n" + body)
+    }
+    private func row(_ note: Note, _ at: Int) -> String {
+        TaskRef(notePath: note.relativePath, noteTitle: "", task: note.tasks[at]).id
+    }
+
+    func testAPickFollowsALineWhoseWordsChange() {
+        let before = inbox("- [ ] Buy milk\n- [ ] Buy rope\n- [ ] Buy milk\n")
+        let renamed = inbox("- [ ] Buy oats\n- [ ] Buy rope\n- [ ] Buy milk\n")
+        let moves = RowIdentity.changes(from: before, to: renamed)
+        XCTAssertEqual(moves[row(before, 0)], row(renamed, 0))
+        XCTAssertNil(moves[row(before, 1)], "an untouched line keeps its identity")
+        XCTAssertEqual(moves[row(before, 2)], row(renamed, 2), "the twin is now the only one with its words")
+
+        // Tagged, with a new line above it at the same time: found by its id.
+        let marked = inbox("- [ ] Call Kim ^tabc123\n")
+        let tagged = inbox("- [ ] New line\n- [ ] Call Kim #next ^tabc123\n")
+        XCTAssertEqual(RowIdentity.changes(from: marked, to: tagged)[row(marked, 0)], row(tagged, 1))
+
+        // Two lines that changed places are the same two lines.
+        let swapped = inbox("- [ ] Buy rope\n- [ ] Buy milk\n- [ ] Buy milk\n")
+        XCTAssertNil(RowIdentity.changes(from: before, to: swapped)[row(before, 1)])
+    }
+
+    func testAStoredShortcutStillFindsItsTask() {
+        let index = NoteIndex(notes: [project("- [ ] Paint the hull ^tabc123\n- [ ] Buy rope\n- [ ] Buy rope\n")])
+        XCTAssertEqual(index.openTask(storedAs: "t:tabc123")?.task.title, "Paint the hull")
+        XCTAssertEqual(index.openTask(storedAs: "l:Projects/Boat.md#0#Paint the hull")?.task.id, "tabc123",
+                       "stored before the first sync gave it an id")
+        XCTAssertNotNil(index.openTask(storedAs: "l:Projects/Boat.md#14#Paint the hull"), "an older build's line number")
+        XCTAssertNil(index.openTask(storedAs: "l:Projects/Boat.md#14#Buy rope"), "two of them: never a guess")
+    }
+
+    func testTodayShowsAndCountsEachTaskOnce() {
+        let today = day("2026-03-10")
+        let daily = Note(relativePath: "Calendar/20260310.md", kind: .daily, text: """
+        # 2026-03-10
+        - [ ] Plain line
+        - [ ] !! Important line
+        - [ ] Due today >2026-03-10
+        - [ ] Send the form @deadline(2026-03-10)
+        - [ ] Later >2026-03-20
+        """)
+        let index = NoteIndex(notes: [daily, project("- [ ] !! Late form @deadline(2026-03-09)\n- [ ] Buy rope #next\n")])
+        let lists = TodayTasks(index: index, today: today)
+        let all = lists.overdue + lists.dueToday + lists.fromTodayNote + lists.important + lists.nextActions
+        XCTAssertEqual(Set(all.map(\.id)).count, all.count, "no task twice")
+        XCTAssertEqual(lists.fromTodayNote.count, 2)
+        XCTAssertEqual(lists.count, 5)
+        XCTAssertEqual(index.sidebarCounts(today: today, config: VaultConfig()).today, lists.count)
+    }
+
+    func testSmallStepsAreNotCountedAsInboxLines() {
+        XCTAssertEqual(inbox("- [ ] Plan the trip\n    - [ ] Book the boat\n- [ ] Buy rope\n").awaitingTasks().count, 2)
+    }
+
+    func testOnlyMovedTasksAreCountedAndNoneGivesTheReason() {
+        XCTAssertEqual(MovedWords.message(moved: 2, alreadyThere: 1, notFound: 0), "2 tasks moved.")
+        XCTAssertEqual(MovedWords.message(moved: 1, alreadyThere: 0, notFound: 1, custom: "Moved to tomorrow."),
+                       "Moved to tomorrow. 1 was not found.")
+        XCTAssertTrue(MovedWords.message(moved: 0, alreadyThere: 1, notFound: 0, custom: "Moved to tomorrow.").hasPrefix("Nothing was moved"))
+        XCTAssertTrue(MovedWords.message(moved: 0, alreadyThere: 0, notFound: 1).hasPrefix("Not moved"))
+    }
+
+    func testARestoreCanBeCancelledOnlyBeforeItCopies() {
+        XCTAssertTrue(RestoreStage.waitingForBackup.mayCancel)
+        XCTAssertFalse(RestoreStage.copying.mayCancel)
+        XCTAssertFalse(RestoreStage.takingLong.mayCancel)
+        XCTAssertTrue(RestoreStage.takingLong.detail(quits: true).contains("quit PARAGON and open it again"))
+    }
 }

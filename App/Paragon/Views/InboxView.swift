@@ -55,8 +55,9 @@ enum InboxItems {
     static func file(_ ref: TaskRef, into path: String, model: AppModel) {
         let ids = waiting(model).map(\.triageID)
         let after = ids.firstIndex(of: ref.triageID).map { $0 + 1 } ?? 0
-        model.moveTask(ref, to: path)
+        // Picked before the line goes: a pick follows its line through the change (`RowIdentity`).
         model.inboxSelection = after < ids.count ? ids[after] : nil
+        model.moveTask(ref, to: path)
     }
 }
 
@@ -116,7 +117,8 @@ struct InboxTriageView: View {
     /// the other lists are for. The screen test still passes because it waits for the
     /// `isSelected` trait and never for a colour (build 191).
     private func dimmed(_ ref: TaskRef) -> Bool {
-        model.inboxSelection != nil && ref.triageID != model.inboxSelection
+        // Only while the picked line is really there: a pick that leads nowhere dims nothing.
+        ref.triageID != model.inboxSelection && selected != nil
     }
 
     private var inbox: Note? { InboxItems.note(model) }
@@ -166,7 +168,7 @@ struct InboxTriageView: View {
                 // and an empty Inbox is something this app may only say when it knows.
                 EmptyStateView(title: "Still coming from iCloud",
                                markName: "icloud.and.arrow.down",
-                               message: "The Inbox note has not reached this device yet. Its lines appear here as soon as it arrives.",
+                               message: "The Inbox note has not reached this device yet. Its lines appear here as soon as it arrives. What you add now is kept and filed then.",
                                tint: .orange,
                                actionTitle: "Ask iCloud again",
                                action: { model.fetchMissingNotes() },
@@ -395,10 +397,9 @@ struct InboxTriageView: View {
 
     private func capture() {
         let text = newItem.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, let inbox else { return }
+        guard !text.isEmpty else { return }
         // Build 316: date words that were read ("tomorrow 14:00") are saved as the date mark.
         let line: String = PlainDateChip.line(text, ignoring: ignoredDateWords)
-        let path: String = inbox.relativePath
         // Round 352: with **Add the place name** on (Settings), the same look-up as Quick
         // capture: a few seconds at most, and with no answer the line is saved as written.
         // The place goes at the end of the words; `addTask` moves the date mark behind it.
@@ -410,14 +411,21 @@ struct InboxTriageView: View {
             findingPlace += 1
             CapturePlace.shared.wait(in: model) { place in
                 findingPlace -= 1
-                if !model.addTask(CaptureLines.placed(line, at: place), to: path) {
+                if !file(CaptureLines.placed(line, at: place)) {
                     newItem = TypedField.puttingBack([text], typedSince: newItem, separator: " ")
                 }
             }
-        } else if model.addTask(line, to: path) {
+        } else if file(line) {
             newItem = ""
             ignoredDateWords = nil
         }
+    }
+
+    /// Into the Inbox note; while that has not come from iCloud, the line is kept and filed when
+    /// it is here (`AppModel.capture` says so). False when it is nowhere: it stays in the field.
+    private func file(_ line: String) -> Bool {
+        if let inbox { return model.addTask(line, to: inbox.relativePath) }
+        return model.capture(text: line, target: .inbox) != .lost
     }
 
     /// Runs a single-key action on the selected line, unless you are typing in the capture box.
@@ -425,8 +433,9 @@ struct InboxTriageView: View {
         guard !captureFocused, let ref = selected else { return .ignored }
         let ids = items.map(\.triageID)
         let after = ids.firstIndex(of: ref.triageID).map { $0 + 1 } ?? 0
-        work(ref)
+        // Before the work, as in `InboxItems.file`.
         model.inboxSelection = after < ids.count ? ids[after] : ids.last
+        work(ref)
         return .handled
     }
 

@@ -327,6 +327,7 @@ struct ContentView: View {
                 if phase == .background { VoiceLiveCenter.shared.wentAway() }
                 #endif
                 // Going to the background (or being quit on iOS): write what is being typed.
+                model.fileWaitingCaptures()
                 model.flushPendingEdits()
                 // And let the widgets have the latest at once, not in two seconds (build 271).
                 model.flushWidgetSnapshot()

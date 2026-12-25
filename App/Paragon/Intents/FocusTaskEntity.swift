@@ -35,7 +35,7 @@ struct FocusTaskEntity: AppEntity {
     /// The open task with this identity, as the vault is now.
     @MainActor
     static func ref(for identity: String, in model: AppModel) -> TaskRef? {
-        model.index.openTasks().first { Self.identity(of: $0) == identity }
+        model.index.openTask(storedAs: identity)
     }
 }
 
@@ -45,9 +45,12 @@ struct FocusTaskQuery: EntityStringQuery {
         let model = AppModel.shared
         // Audit 49: Shortcuts may start PARAGON in the background and ask before the notes are open.
         await model.vaultOnceOpen()
-        let open = model.index.openTasks()
         return identifiers.compactMap { wanted in
-            open.first { FocusTaskEntity.identity(of: $0) == wanted }.map(FocusTaskEntity.init)
+            guard let ref = FocusTaskEntity.ref(for: wanted, in: model) else { return nil }
+            var entity = FocusTaskEntity(ref)
+            // The name the Shortcut asked for: the task may have been given its mark since.
+            entity.id = wanted
+            return entity
         }
     }
 

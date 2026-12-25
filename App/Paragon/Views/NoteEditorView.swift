@@ -60,8 +60,11 @@ struct NoteEditorView: View {
     /// Read, whatever was chosen, for a file that is only shown (`Note.isOnlyForReading`).
     private var mode: EditorMode {
         get { note?.isOnlyForReading == true ? .preview : chosenMode }
-        nonmutating set { chosenMode = newValue }
+        // The choice is for every note: a file that is only shown never changes it.
+        nonmutating set { if note?.isOnlyForReading != true { chosenMode = newValue } }
     }
+    /// Edit and Find (which needs the text field) are offered only where he can type.
+    private var canEdit: Bool { note?.isOnlyForReading != true }
     /// The settings block at the top folded out of the editor (build 246). One setting for
     /// every note: he asked to compress "this area of each note", not one at a time.
     /// **Build 312 (flow-02): folded to begin with.** A fresh install starts folded, and an
@@ -278,12 +281,14 @@ struct NoteEditorView: View {
                       // Build 401: every line's mark at `Marks.menu` (his "four times bigger").
                       Group {
                         // Round 8 (build 315): find a word in this note, and send the note on.
-                        Button {
-                            findInNote()
-                        } label: {
-                            MarkLabel("Find in note", "magnifyingglass", size: Marks.bar)
+                        if canEdit {
+                            Button {
+                                findInNote()
+                            } label: {
+                                MarkLabel("Find in note", "magnifyingglass", size: Marks.bar)
+                            }
+                            .accessibilityIdentifier("note.find")
                         }
-                        .accessibilityIdentifier("note.find")
                         shareMenu
                         if let note, note.kind != .inbox {
                             // Build 401: Pin was the one line without a mark.
@@ -349,19 +354,23 @@ struct NoteEditorView: View {
                 // The same control as the phone's, for the same reason: one symbol whose
                 // state you can see, rather than a row of words where the selected one is
                 // easy to miss.
-                StateToggle(markName: "pencil", title: "Edit", isOn: mode == .edit,
-                            tint: note?.tint ?? Theme.fallbackTint) {
-                    mode = mode == .edit ? .preview : .edit
+                if canEdit {
+                    StateToggle(markName: "pencil", title: "Edit", isOn: mode == .edit,
+                                tint: note?.tint ?? Theme.fallbackTint) {
+                        mode = mode == .edit ? .preview : .edit
+                    }
                 }
                 // Build 316: the iPad at full width had no way to Find in note (the Mac has
                 // ⌘F in the Edit menu, the iPhone its ⋯ menu). Beside the note's other actions.
                 #if os(iOS)
-                Button {
-                    findInNote()
-                } label: {
-                    MarkLabel("Find in note", "magnifyingglass", size: Marks.bar)
+                if canEdit {
+                    Button {
+                        findInNote()
+                    } label: {
+                        MarkLabel("Find in note", "magnifyingglass", size: Marks.bar)
+                    }
+                    .accessibilityIdentifier("note.find")
                 }
-                .accessibilityIdentifier("note.find")
                 #endif
                 if let note, model.canArchive(note) {
                     Button {
@@ -420,6 +429,11 @@ struct NoteEditorView: View {
     /// note that is in Read is turned to Edit first.
     private func findInNote() {
         guard note != nil else { return }
+        // ⌘F reaches this from the menu too.
+        guard canEdit else {
+            model.flash("This note is only shown here, so Find is not available in it.")
+            return
+        }
         let wait = mode == .preview ? 0.3 : 0.0
         if mode == .preview { mode = .edit }
         DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
@@ -1155,7 +1169,7 @@ struct NoteEditorView: View {
             // Read — the thing you would get, not the thing you are in — and an eye reads
             // just as easily as "you are reading now". It is always a pencil now, lit while
             // Edit is on. No Split on the phone: he asked for it gone.
-            if isPhone {
+            if isPhone, canEdit {
                 StateToggle(markName: "pencil", title: "Edit", isOn: mode == .edit,
                             tint: note?.tint ?? Theme.fallbackTint) {
                     mode = mode == .edit ? .preview : .edit

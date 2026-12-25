@@ -226,13 +226,20 @@ struct SettingsView: View {
                     Spacer()
                 }
                 if model.isRestoring {
+                    let stage: RestoreStage = model.restoreStage ?? .copying
                     HStack(spacing: 6) {
                         ProgressView().controlSize(.small)
-                        Text("Restoring\u{2026} Your notes can be changed again when it is done.")
+                        Text("\(stage.headline) \(stage.detail(quits: RestoringCover.quits))")
                             .font(Txt.label)
                             .foregroundStyle(.soft)
+                            .accessibilityIdentifier("settings.backups.restoring")
+                        if stage.mayCancel {
+                            Spacer(minLength: 0)
+                            Button("Cancel") { model.cancelRestore() }
+                                .buttonStyle(.borderless)
+                                .accessibilityIdentifier("settings.backups.restoring.cancel")
+                        }
                     }
-                    .accessibilityIdentifier("settings.backups.restoring")
                 }
                 if model.backups.isEmpty {
                     Text("No backups yet. One is saved automatically each day and before each sync. Older ones are thinned out: one a day for two weeks, one a week for two months.")
@@ -671,6 +678,9 @@ struct OutsideRestoreView: View {
                         "What you have now is saved as a backup first, so you can go back. Notes you made since that copy are left alone. Nothing is deleted."]
             return ("Restore the outside copy from \(DayWords.plainWithTime(copy.backup.date))?", details, true, false)
         case .restoring(let copy):
+            if let stage = model.restoreStage, stage != .copying {
+                return (stage.headline, [stage.detail(quits: RestoringCover.quits)], false, true)
+            }
             return ("Restoring the copy from \(DayWords.plainWithTime(copy.date))\u{2026}",
                     ["Saving what you have now first, then putting the copy back. With many pictures this can take a minute."], false, true)
         }
@@ -753,7 +763,7 @@ struct OutsideRestoreView: View {
                 Button("Cancel", role: .cancel) { model.cancelOutsideRestore() }
                     .keyboardShortcut(.cancelAction)
                     .quietSheetButton()
-                    .disabled(isRestoring)
+                    .disabled(isRestoring && model.restoreStage?.mayCancel != true)
                     .accessibilityIdentifier("outsideRestore.cancel")
                 if words.canRestore {
                     Button("Restore") { model.restoreOutsideCopy() }
