@@ -488,11 +488,13 @@ struct TimeBlockSheet: View {
             HStack {
                 if let block {
                     Button("Remove", role: .destructive) {
+                        saving = true
                         Task {
                             await model.deleteTimeBlock(block)
                             finish()
                         }
                     }
+                    .disabled(saving)
                 }
                 Spacer()
                 Button("Cancel") { finish() }
@@ -507,6 +509,7 @@ struct TimeBlockSheet: View {
         }
         .padding(16)
         .frame(minWidth: 380, minHeight: 380)
+        .interactiveDismissDisabled(saving)
         .onAppear(perform: load)
     }
 

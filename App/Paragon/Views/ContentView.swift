@@ -215,6 +215,10 @@ struct ContentView: View {
                             }
                         }
                 }
+                // A restore is started here: this sheet has its own cover. It would take
+                // "disabled" from the window behind it, and the cover's Cancel with it.
+                .modifier(RestoringCover(model: model))
+                .environment(\.isEnabled, true)
             }
         }
         // Build 332: **Search…** in File it. A second sheet of the window, because a menu
@@ -1715,7 +1719,8 @@ struct DetailView: View {
             CalendarDetailView()
         } else if model.section == .templates {
             if let name = model.templateSelection {
-                TemplateEditorView(name: name).id(name)
+                // No `.id(name)`: when his words go into a copy, the editor stays with its cursor.
+                TemplateEditorView(name: name)
             } else {
                 EmptyStateView(title: "Pick a template",
                                markName: SidebarSection.templates.markName,

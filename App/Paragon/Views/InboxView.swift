@@ -55,9 +55,25 @@ enum InboxItems {
     static func file(_ ref: TaskRef, into path: String, model: AppModel) {
         let ids = waiting(model).map(\.triageID)
         let after = ids.firstIndex(of: ref.triageID).map { $0 + 1 } ?? 0
-        // Picked before the line goes: a pick follows its line through the change (`RowIdentity`).
-        model.inboxSelection = after < ids.count ? ids[after] : nil
-        model.moveTask(ref, to: path)
+        movePick(to: after < ids.count ? ids[after] : nil, model: model) { model.moveTask(ref, to: path) }
+    }
+
+    /// The pick goes to `next` when the work was saved, and stays where it was when not. It is
+    /// set before the work, because a pick follows its line through the change (`RowIdentity`).
+    static func movePick(to next: String?, model: AppModel, when work: () -> Bool) {
+        let before = model.inboxSelection
+        model.inboxSelection = next
+        if !work() { model.inboxSelection = before }
+    }
+
+    /// His own press on a line (or an arrow key): the line's choices take the place of the note
+    /// that was open. A pick that only follows its changed line does not come here, so an open
+    /// note stays open while he types.
+    static func closeOpenNote(_ model: AppModel) {
+        model.afterUpdate {
+            model.inboxShowsNote = false
+            model.selectedNotePath = nil
+        }
     }
 }
 
@@ -199,7 +215,7 @@ struct InboxTriageView: View {
                 if !phoneLook { header }
                 // Round 350 (pick 31): **Select**, then file many lines at once.
                 InboxSelectBar(items: items)
-                List(selection: $model.inboxSelection) {
+                List(selection: Binding(get: { model.inboxSelection }, set: { pick($0) })) {
                     ForEach(items, id: \.triageID) { ref in
                         InboxRow(ref: ref)
                             .tag(ref.triageID)
@@ -290,15 +306,6 @@ struct InboxTriageView: View {
         .onKeyPress(KeyEquivalent("r")) { renameSelected() }
         .onKeyPress(.return) { renameSelected() }
         .onAppear {
-            model.afterUpdate {
-                model.inboxShowsNote = false
-                model.selectedNotePath = nil
-            }
-        }
-        .onChange(of: model.inboxSelection) { _, new in
-            guard new != nil else { return }
-            // Round 9 (build 316): pressing a line on the iPhone puts the keyboard away too.
-            if isPhone, captureFocused { captureFocused = false }
             model.afterUpdate {
                 model.inboxShowsNote = false
                 model.selectedNotePath = nil
@@ -429,13 +436,12 @@ struct InboxTriageView: View {
     }
 
     /// Runs a single-key action on the selected line, unless you are typing in the capture box.
-    private func act(_ work: @escaping (TaskRef) -> Void) -> KeyPress.Result {
+    private func act(_ work: @escaping (TaskRef) -> Bool) -> KeyPress.Result {
         guard !captureFocused, let ref = selected else { return .ignored }
         let ids = items.map(\.triageID)
         let after = ids.firstIndex(of: ref.triageID).map { $0 + 1 } ?? 0
-        // Before the work, as in `InboxItems.file`.
-        model.inboxSelection = after < ids.count ? ids[after] : ids.last
-        work(ref)
+        InboxItems.movePick(to: after < ids.count ? ids[after] : ids.last, model: model) { work(ref) }
+        InboxItems.closeOpenNote(model)
         return .handled
     }
 
@@ -450,8 +456,17 @@ struct InboxTriageView: View {
         let ids = items.map(\.triageID)
         let current = model.inboxSelection.flatMap { ids.firstIndex(of: $0) } ?? -1
         let next = min(max(current + delta, 0), ids.count - 1)
-        model.inboxSelection = ids[next]
+        pick(ids[next])
         return .handled
+    }
+
+    private func pick(_ id: String?) {
+        let changed = id != model.inboxSelection
+        model.inboxSelection = id
+        guard changed, id != nil else { return }
+        // Round 9 (build 316): pressing a line on the iPhone puts the keyboard away too.
+        if isPhone, captureFocused { captureFocused = false }
+        InboxItems.closeOpenNote(model)
     }
 }
 
@@ -975,8 +990,11 @@ struct InboxFileItView: View {
 
     private func make(_ kind: ParaKind) {
         guard let ref = selected else { return }
-        model.inboxSelection = nil
-        model.makeNote(from: ref, kind: kind)
+        // Still in the list: no note was made of it, and it stays picked.
+        InboxItems.movePick(to: nil, model: model) {
+            model.makeNote(from: ref, kind: kind)
+            return !InboxItems.waiting(model).contains { $0.triageID == ref.triageID }
+        }
     }
 }
 

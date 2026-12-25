@@ -230,18 +230,13 @@ struct SettingsView: View {
                 }
                 if model.isRestoring {
                     let stage: RestoreStage = model.restoreStage ?? .copying
+                    // Cancel is on the cover (`RestoringCover`), which lies over this page.
                     HStack(spacing: 6) {
                         ProgressView().controlSize(.small)
                         Text("\(stage.headline) \(stage.detail(quits: RestoringCover.quits))")
                             .font(Txt.label)
                             .foregroundStyle(.soft)
                             .accessibilityIdentifier("settings.backups.restoring")
-                        if stage.mayCancel {
-                            Spacer(minLength: 0)
-                            Button("Cancel") { model.cancelRestore() }
-                                .buttonStyle(.borderless)
-                                .accessibilityIdentifier("settings.backups.restoring.cancel")
-                        }
                     }
                 }
                 if let waits = model.dailyCopyWaitWords {
@@ -692,18 +687,7 @@ struct OutsideRestoreView: View {
             details += ["Restoring puts those notes, pictures and sketches back into the notes folder \(vault), over the versions you have now.",
                         "What you have now is saved as a backup first, so you can go back. Notes you made since that copy are left alone. Nothing is removed."]
             return ("Restore the outside copy from \(DayWords.plainWithTime(copy.backup.date))?", details, true, false)
-        case .restoring(let copy):
-            if let stage = model.restoreStage, stage != .copying {
-                return (stage.headline, [stage.detail(quits: RestoringCover.quits)], false, true)
-            }
-            return ("Restoring the copy from \(DayWords.plainWithTime(copy.date))\u{2026}",
-                    ["Saving what you have now first, then putting the copy back. With many pictures this can take a minute."], false, true)
         }
-    }
-
-    private var isRestoring: Bool {
-        if case .restoring = model.outsideRestoreChoice?.finding { return true }
-        return false
     }
 
     /// The smaller line of a copy's row: how many notes, and what sets it apart.
@@ -778,7 +762,6 @@ struct OutsideRestoreView: View {
                 Button("Cancel", role: .cancel) { model.cancelOutsideRestore() }
                     .keyboardShortcut(.cancelAction)
                     .quietSheetButton()
-                    .disabled(isRestoring && model.restoreStage?.mayCancel != true)
                     .accessibilityIdentifier("outsideRestore.cancel")
                 if words.canRestore {
                     Button("Restore") { model.restoreOutsideCopy() }
@@ -800,7 +783,6 @@ struct OutsideRestoreView: View {
         // showed through the words. The app's own page colour, by day and at night.
         .presentationBackground(Theme.canvas)
         #endif
-        .interactiveDismissDisabled(isRestoring)
         .accessibilityIdentifier("outsideRestore.sheet")
     }
 }
