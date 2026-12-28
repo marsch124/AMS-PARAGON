@@ -328,6 +328,18 @@ final class ShareModel: ObservableObject {
 }
 
 /// A sheet of paper with a folded corner, drawn: the PDF's mark.
+/// Build 421: the tick of "Added to <project>", on the 24-point grid.
+struct TickMark: Shape {
+    func path(in rect: CGRect) -> Path {
+        let u = min(rect.width, rect.height) / 24
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX + 7 * u, y: rect.minY + 12.5 * u))
+        path.addLine(to: CGPoint(x: rect.minX + 10.6 * u, y: rect.minY + 16 * u))
+        path.addLine(to: CGPoint(x: rect.minX + 17 * u, y: rect.minY + 8.5 * u))
+        return path
+    }
+}
+
 struct PageMark: Shape {
     func path(in rect: CGRect) -> Path {
         let sheet = rect.insetBy(dx: rect.width * 0.2, dy: rect.height * 0.12)
@@ -455,7 +467,12 @@ struct ShareCaptureView: View {
     /// In place of the form for a moment, then the sheet closes.
     private func confirmation(_ title: String) -> some View {
         VStack(spacing: 8) {
-            Image(systemName: "checkmark.circle.fill").font(.largeTitle).foregroundStyle(tint)
+            // A drawn tick on a full-colour circle: this app has no stock icons (LookRulesTests).
+            TickMark()
+                .stroke(.white, style: StrokeStyle(lineWidth: 3.2, lineCap: .round, lineJoin: .round))
+                .frame(width: 40, height: 40)
+                .background(tint, in: Circle())
+                .accessibilityHidden(true)
             Text("Added to \(title)").font(.headline)
                 .multilineTextAlignment(.center).lineLimit(3).truncationMode(.middle)
         }
