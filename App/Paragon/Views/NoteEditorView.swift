@@ -1133,7 +1133,8 @@ struct NoteEditorView: View {
                     .onChange(of: linkDraft) { _, _ in linkChoice = 0 }
             }
             if mode != .edit, let note {
-                MarkdownPreview(note: note, beforeToggle: flushSave, root: model.vault?.rootURL)
+                MarkdownPreview(note: note, beforeToggle: flushSave, root: model.vault?.rootURL,
+                                archiveFolder: model.vault?.config.archiveFolder)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }

@@ -83,9 +83,17 @@ public enum UnreadHandOvers {
         count <= 0 ? "None" : "\(count) kept"
     }
 
-    public static func hint(_ count: Int) -> String {
-        count <= 0
-            ? "What another app hands to PARAGON and PARAGON cannot read is kept and counted here."
-            : "Kept, not lost. PARAGON tries again each time it opens; an update may be able to read \(count == 1 ? "it" : "them")."
+    /// `damaged`: how many of the kept lines are not whole (cut off half-way). No update will
+    /// read those, and the line must not promise it.
+    public static func hint(_ count: Int, damaged: Int = 0) -> String {
+        guard count > 0 else {
+            return "What another app hands to PARAGON and PARAGON cannot read is kept and counted here."
+        }
+        let again = "PARAGON tries again each time it opens; an update may be able to read"
+        if damaged <= 0 { return "Kept, not lost. \(again) \(count == 1 ? "it" : "them")." }
+        if damaged >= count {
+            return "Kept, not lost. \(count == 1 ? "It is" : "They are") damaged (cut off half-way) and cannot be read."
+        }
+        return "Kept, not lost. \(damaged) \(damaged == 1 ? "is" : "are") damaged (cut off half-way) and cannot be read. \(again) the rest."
     }
 }

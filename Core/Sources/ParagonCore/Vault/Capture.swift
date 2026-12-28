@@ -237,16 +237,7 @@ public struct CaptureOutbox: Sendable {
     }()
 
     public func append(_ item: CaptureItem) throws {
-        try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        var line = try Self.encoder.encode(item)
-        line.append(contentsOf: [0x0A])
-        // O_APPEND makes each line land at the end even when the app and the share
-        // extension write at the same moment.
-        let fd = open(fileURL.path, O_WRONLY | O_APPEND | O_CREAT, 0o644)
-        guard fd >= 0 else { throw CocoaError(.fileWriteUnknown) }
-        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
-        defer { try? handle.close() }
-        try handle.write(contentsOf: line)
+        try append(raw: try Self.encoder.encode(item))
     }
 
     /// Items waiting in the outbox, oldest first. Lines that fail to decode are skipped
@@ -259,7 +250,10 @@ public struct CaptureOutbox: Sendable {
     /// Returns the waiting items and empties the outbox. The file is renamed first, so an
     /// item the share extension appends meanwhile lands in a fresh outbox and is not lost.
     /// Build 420: a line this build cannot read goes into the unread file first; when that
-    /// cannot be written, nothing is taken and the outbox is put back as it was.
+    /// cannot be written, nothing is returned and the taken file stays for `drain(filing:)`.
+    /// **The app uses `drain(filing:)`**; this and `requeue` are left for the tests of the
+    /// outbox itself (`requeue` writes a line anew, so it must not be used for a line that
+    /// came from another app).
     public func drain() -> [CaptureItem] {
         let taken = folder.appendingPathComponent("capture-outbox.\(UUID().uuidString).jsonl")
         guard (try? FileManager.default.moveItem(at: fileURL, to: taken)) != nil else { return [] }
@@ -322,7 +316,9 @@ public struct CaptureOutbox: Sendable {
             // A writer that had this file open before it was taken may still add a line to
             // it: whatever stands after the bytes last seen is read as well.
             func takeWhatWasAdded() {
-                guard let now = try? Data(contentsOf: batch), now.count > onDisk.count, now.starts(with: onDisk) else { return }
+                // The size first: the file is read again only when it grew.
+                guard let size = (try? fm.attributesOfItem(atPath: batch.path))?[.size] as? Int, size > onDisk.count,
+                      let now = try? Data(contentsOf: batch), now.count > onDisk.count, now.starts(with: onDisk) else { return }
                 let added = Self.lines(in: now.dropFirst(onDisk.count))
                 waiting += added.read
                 if !keepUnread(added.unread) { unreadHere += added.unread }
@@ -397,9 +393,15 @@ public struct CaptureOutbox: Sendable {
     }
 
     /// How many lines are kept because this build cannot read them (Settings › Quick capture).
-    public var unreadCount: Int {
-        guard let data = try? Data(contentsOf: unreadURL) else { return 0 }
-        return Self.lines(in: data).unread.count
+    public var unreadCount: Int { unread.kept }
+
+    /// The kept lines, and how many of them are damaged: not a whole JSON object (cut off
+    /// half-way, glued together), so no later build will read them either.
+    public var unread: (kept: Int, damaged: Int) {
+        guard let data = try? Data(contentsOf: unreadURL) else { return (0, 0) }
+        let lines = Self.lines(in: data).unread
+        let damaged = lines.filter { ((try? JSONSerialization.jsonObject(with: $0)) as? [String: Any]) == nil }.count
+        return (lines.count, damaged)
     }
 
     /// Every item id that stands anywhere in the waiting files — the outbox, the taken files
@@ -423,15 +425,31 @@ public struct CaptureOutbox: Sendable {
     private static let idPattern = try! NSRegularExpression(
         pattern: "[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}")
 
-    /// One line at the end of a waiting file, as it stands.
+    /// One line at the end of a waiting file, as it stands, in one write: `O_APPEND` makes it
+    /// land at the end even when the app and the share extension write at the same moment.
+    /// When the file ends in the middle of a line (a writer was stopped, the disk was full),
+    /// a line break goes first, so this line is not glued onto that half and lost with it.
     private func append(raw line: Data, to url: URL? = nil) throws {
         let url = url ?? fileURL
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        var bytes = Data()
+        if Self.endsInsideALine(url) { bytes.append(0x0A) }
+        bytes.append(line)
+        bytes.append(0x0A)
         let fd = open(url.path, O_WRONLY | O_APPEND | O_CREAT, 0o644)
         guard fd >= 0 else { throw CocoaError(.fileWriteUnknown) }
         let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
         defer { try? handle.close() }
-        try handle.write(contentsOf: line + [0x0A])
+        try handle.write(contentsOf: bytes)
+    }
+
+    /// True when the file has bytes and the last one is not a line break.
+    static func endsInsideALine(_ url: URL) -> Bool {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
+        defer { try? handle.close() }
+        guard let end = try? handle.seekToEnd(), end > 0, (try? handle.seek(toOffset: end - 1)) != nil,
+              let last = try? handle.read(upToCount: 1) else { return false }
+        return last.first != 0x0A
     }
 
     /// `capture-outbox.<id>.jsonl`: lines a run took out of the outbox and has not finished.

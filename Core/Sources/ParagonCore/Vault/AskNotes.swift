@@ -90,7 +90,7 @@ public enum AskNotes {
     ///   - leavingOut: notes that are never read (the Work folder is kept apart).
     ///   - pictureText: the words read in the vault's pictures, as the Search page hands them in.
     public static func sources(for question: String, in index: NoteIndex,
-                               pictureText: [String: String] = [:],
+                               pictureText: [String: String] = [:], archiveFolder: String? = nil,
                                leavingOut: (Note) -> Bool = { _ in false }) -> [Source] {
         let wanted = words(in: question)
         guard !wanted.isEmpty else { return [] }
@@ -100,7 +100,7 @@ public enum AskNotes {
         for word in wanted {
             var query = SearchQuery()
             query.terms = [word]
-            for hit in index.search(query, pictureText: pictureText) where !leavingOut(hit.note) {
+            for hit in index.search(query, pictureText: pictureText, archiveFolder: archiveFolder) where !leavingOut(hit.note) {
                 let before = found[hit.note.relativePath]
                 found[hit.note.relativePath] = (hit.note, (before?.words ?? 0) + 1, (before?.score ?? 0) + hit.score)
             }

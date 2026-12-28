@@ -61,6 +61,40 @@ final class SafeHandOversTests: XCTestCase {
         XCTAssertEqual(lines(outbox.unreadURL), [newKind, cutOff])
         XCTAssertEqual(UnreadHandOvers.value(outbox.unreadCount), "2 kept")
         XCTAssertEqual(UnreadHandOvers.value(0), "None")
+        // The cut-off line is damaged: the words do not promise that an update will read it.
+        XCTAssertEqual(outbox.unread.damaged, 1)
+        XCTAssertTrue(UnreadHandOvers.hint(2, damaged: 1).contains("1 is damaged"))
+        XCTAssertFalse(UnreadHandOvers.hint(1, damaged: 1).contains("update"))
+
+        // Another app writes into the taken file while PARAGON is filing from it (it had the
+        // outbox open before it was taken): its line is filed too, not removed with the file.
+        try Data((plain + "\n").utf8).write(to: outbox.fileURL)
+        var late: [String] = []
+        outbox.drain { item in
+            late.append(item.text)
+            guard item.text == "Buy stamps" else { return }
+            let taken = try XCTUnwrap(try self.fm.contentsOfDirectory(atPath: folder.path).first { CaptureOutbox.isTakenFile($0) })
+            let handle = try FileHandle(forWritingTo: folder.appendingPathComponent(taken))
+            try handle.seekToEnd()
+            try handle.write(contentsOf: Data((self.withMore + "\n").utf8))
+            try handle.close()
+        }
+        XCTAssertEqual(late, ["Buy stamps", "Book the ferry"])
+
+        // A file that ends in the middle of a line: the next line is not glued onto the half.
+        try Data(cutOff.utf8).write(to: outbox.fileURL)
+        try outbox.append(CaptureItem(text: "Whole line"))
+        XCTAssertEqual(outbox.peek().map(\.text), ["Whole line"])
+
+        // The unread file cannot be written: the line stays in its taken file, which stays.
+        try fm.removeItem(at: outbox.unreadURL)
+        try fm.createDirectory(at: outbox.unreadURL, withIntermediateDirectories: true)
+        try fm.removeItem(at: outbox.fileURL)
+        try Data((newKind + "\n").utf8).write(to: outbox.fileURL)
+        outbox.drain { _ in }
+        let left = try fm.contentsOfDirectory(atPath: folder.path).filter { CaptureOutbox.isTakenFile($0) }
+        XCTAssertEqual(left.count, 1)
+        XCTAssertEqual(lines(folder.appendingPathComponent(try XCTUnwrap(left.first))), [newKind])
     }
 
     /// Rule 2: PARAGON says in the app group which build it is and what it understands — in
@@ -101,6 +135,18 @@ final class SafeHandOversTests: XCTestCase {
         XCTAssertEqual(again.frontmatter.string("type"), "project")
         XCTAssertEqual(again.frontmatter.list("tags"), ["one two", "three"])
         XCTAssertEqual(again.frontmatter, note.frontmatter, "what is held is what is read back")
+
+        // A title a build before 420 wrote over two lines is healed when it is read, and the
+        // file is one line again once the title changes. Prose between two rules stays prose.
+        var broken = Note(relativePath: "Projects/Old.md", kind: .project,
+                          text: "---\ntitle: \"Trip: plan\nfor Rome\"\ntype: project\ndue: 2027-03-01\n---\nBody\n")
+        XCTAssertEqual(broken.title, "Trip: plan for Rome")
+        XCTAssertEqual(broken.frontmatter.string("due"), "2027-03-01")
+        XCTAssertTrue(broken.text.hasPrefix("---\ntitle: \"Trip: plan\nfor Rome\"\ntype"), "untouched until changed")
+        broken.frontmatter.set("title", "Rome")
+        XCTAssertTrue(broken.text.hasPrefix("---\ntitle: Rome\ntype: project\n"))
+        let prose = Note(relativePath: "Resources/Rule.md", kind: .resource, text: "---\nNote: a draft\nmore words\n---\nBody\n")
+        XCTAssertTrue(prose.frontmatter.isEmpty)
 
         // A new note and a rename: the title is one line before it reaches the file.
         let root = try tempFolder()
@@ -154,6 +200,11 @@ final class SafeHandOversTests: XCTestCase {
         archived.body += SharedFiles.link(toFile: "Later.png", fromNote: archived.relativePath) + "\n"
         archived = try vault.save(archived)
         XCTAssertEqual(pictures(archived), ["Pictures/Boat.png", "Archive/Pictures/Gone.png", "Pictures/Later.png"])
+
+        // A former path is words in a note: one that climbs out of the notes folder is not used.
+        var climbing = archived
+        climbing.frontmatter.set(Note.formerPathsKey, list: ["../../outside/Note.md", "/tmp/Note.md", "Areas/Sailing.md"])
+        XCTAssertEqual(LinkPlaces.formerPlaces(of: climbing, archiveFolder: "Archive"), ["Areas/Sailing.md"])
 
         // Put back (an area remembers no former path): both the old and the later link open.
         let back = try vault.takeOutOfArchive(archived, backTo: note.relativePath, kind: .area, status: nil)

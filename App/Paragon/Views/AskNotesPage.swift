@@ -52,6 +52,7 @@ extension AppModel {
     /// The notes a question takes. Work is kept apart: nothing from a Work note is read.
     func askSources(for question: String) -> [AskNotes.Source] {
         AskNotes.sources(for: question, in: index, pictureText: pictureText,
+                         archiveFolder: vault?.config.archiveFolder,
                          leavingOut: { self.isWorkNote($0) })
     }
 }

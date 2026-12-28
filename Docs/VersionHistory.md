@@ -7,13 +7,14 @@ The version is shown as 1.0 (420) in Settings › About, at the foot of the Mac 
 **Safe hand-overs.** The ground under "from idea to project": what other apps hand to PARAGON is never lost. Nothing looks different, except one new line in Settings.
 
 ### New
-- **Settings › Quick capture › Hand-overs not read.** It says **None**, or how many are kept, for example **2 kept**. The line under it says what that means.
+- **Settings › Quick capture › Hand-overs not read.** It says **None**, or how many are kept, for example **2 kept**. The line under it says what that means, and whether one is damaged (cut off half-way) and can never be read.
 
 ### Fixed
-- **A hand-over PARAGON could not read was thrown away.** Other apps hand lines to PARAGON: Share, Seedboard, Packing, Beast Mode and SimCard Menu. Before: a line PARAGON could not read (a newer kind, or a line cut off half-way) was dropped without a word. Now: it is kept in a file of its own, counted in Settings, and tried again each time PARAGON opens. After an update that can read it, it is taken in like any other.
+- **A hand-over PARAGON could not read was thrown away.** Other apps hand lines to PARAGON: Share, Seedboard, Packing and Beast Mode. Before: a line PARAGON could not read (a newer kind, or a line cut off half-way) was dropped without a word. Now: it is kept in a file of its own, counted in Settings, and tried again each time PARAGON opens. After an update that can read it, it is taken in like any other.
 - **Pictures that wait for such a line** are kept too. Before: they were cleared away after a day.
+- **A new line is never glued onto half a line.** Before: when a waiting line was cut off half-way, the next one was written straight after it and both were unreadable. Now: the next one starts on its own line.
 - **A line that has to wait keeps everything in it.** Before: a line that could not be filed yet was written again in PARAGON's own words, and anything a newer app had added was lost. Now: it goes back exactly as it came.
-- **A line break in a title could lose a note's facts.** Before: a title pasted or dictated with a line break was written over two lines, and the note then lost its title, its due day and its status. Now: the break becomes a space. The same goes for every other fact at the top of a note.
+- **A line break in a title could lose a note's facts.** Before: a title pasted or dictated with a line break was written over two lines, and the note then lost its title, its due day and its status. Now: the break becomes a space. The same goes for every other fact at the top of a note. A title that an older build already broke this way (also on a device still on build 419) is read whole again.
 - **Pictures and PDFs in an archived note.** Before: after Archive they no longer showed, because only the note moves and its links pointed at the wrong place. Now: they show, also in notes archived long ago, and after Put back. The words in the note are not changed.
 
 ### Under the hood

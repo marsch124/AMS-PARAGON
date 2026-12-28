@@ -5916,8 +5916,11 @@ final class AppModel: ObservableObject {
 
     /// Build 420: how many hand-over lines are kept because this build cannot read them
     /// (Settings › Quick capture). Read from the file each time it is asked: it is tiny.
-    var unreadHandOvers: Int {
-        Self.outboxURLs.reduce(0) { $0 + CaptureOutbox(fileURL: $1).unreadCount }
+    var unreadHandOvers: (kept: Int, damaged: Int) {
+        Self.outboxURLs.reduce((0, 0)) { sum, url in
+            let here = CaptureOutbox(fileURL: url).unread
+            return (sum.0 + here.kept, sum.1 + here.damaged)
+        }
     }
 
     /// Files everything the share extension left in the outbox. Returns how many items were filed.
@@ -6043,7 +6046,7 @@ final class AppModel: ObservableObject {
         let stamp = SearchStamp(words: searchedText, notes: stateGeneration, pictures: pictureGeneration,
                                 day: DateOnly.today())
         if let kept = searchKept, kept.stamp == stamp { return kept.hits }
-        let hits = index.search(searchedQuery, pictureText: pictureText)
+        let hits = index.search(searchedQuery, pictureText: pictureText, archiveFolder: vault?.config.archiveFolder)
         searchKept = (stamp, hits)
         return hits
     }
@@ -6084,7 +6087,7 @@ final class AppModel: ObservableObject {
         let stamp = SearchStamp(words: words.terms.joined(separator: "\n"), notes: stateGeneration,
                                 pictures: pictureGeneration, day: DateOnly.today())
         if let kept = wordsKept, kept.stamp == stamp { return kept.count }
-        let count = index.search(words, pictureText: pictureText).count
+        let count = index.search(words, pictureText: pictureText, archiveFolder: vault?.config.archiveFolder).count
         wordsKept = (stamp, count)
         return count
     }

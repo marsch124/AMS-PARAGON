@@ -9,6 +9,8 @@ struct MarkdownPreview: View {
     let beforeToggle: () -> Void
     /// Build 318: the vault's folder, so pictures and PDFs can be shown. Nil on paper.
     var root: URL? = nil
+    /// Build 420: the Archive folder's name, for a link added while the note was archived.
+    var archiveFolder: String? = nil
 
     static let linkScheme = "amspara"
 
@@ -56,7 +58,7 @@ struct MarkdownPreview: View {
         var paragraph: [String] = []
         // Build 420: a picture or PDF link of an archived note is read from where the note was.
         // From `root`, not the model: the printed note has no model.
-        let places = root.map { LinkPlaces(for: note, root: $0, archiveFolder: nil) }
+        let places = root.map { LinkPlaces(for: note, root: $0, archiveFolder: archiveFolder) }
         // Only the blocks Plan and Today count: a line with times under `## Worked` or in his
         // journal is not one, and must not be drawn in the plan's orange (build 256).
         let planBlocks = DayPlan.blocksByLine(in: note)

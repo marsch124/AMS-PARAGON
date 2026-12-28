@@ -106,8 +106,13 @@ public struct LinkPlaces: Sendable {
     /// a link was added. `archiveFolder` nil: taken from an archived note's own path.
     public static func formerPlaces(of note: Note, archiveFolder: String?) -> [String] {
         var places: [String] = []
+        // `former-paths:` is words in a note: a place that climbs out of the notes folder
+        // (`../../x.md`) or starts at the disk's root is never taken.
         func add(_ path: String) {
-            if !path.isEmpty, path != note.relativePath, !places.contains(path) { places.append(path) }
+            guard !path.isEmpty, !path.hasPrefix("/"), !path.contains("\\"),
+                  !path.split(separator: "/").contains(where: { $0 == ".." || $0 == "." }),
+                  path != note.relativePath, !places.contains(path) else { return }
+            places.append(path)
         }
         let parts = note.relativePath.split(separator: "/").map(String.init)
         let archive = archiveFolder ?? (note.kind == .archive ? parts.first : nil)
@@ -124,7 +129,10 @@ public struct LinkPlaces: Sendable {
     /// The file a link means, from the vault's root.
     func resolve(_ path: String, from notePath: String) -> String? {
         let asWritten = Sketches.resolve(path, from: notePath)
-        guard !former.isEmpty else { return asWritten }
+        // Only a picture or a PDF is looked for on the disk: a link to a note or a web page
+        // costs nothing more than before.
+        let ending = (path as NSString).pathExtension.lowercased()
+        guard !former.isEmpty, Pictures.extensions.contains(ending) || ending == "pdf" else { return asWritten }
         if let asWritten, exists(asWritten) { return asWritten }
         for place in former {
             if let there = Sketches.resolve(path, from: place), exists(there) { return there }

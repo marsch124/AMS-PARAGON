@@ -110,7 +110,9 @@ public struct Frontmatter: Equatable, Sendable {
             order[at] = .shadowed(key, sources[key]?.lines ?? [])
         }
         order.append(.key(key))
-        storage[key] = value
+        // Build 420: one line also when read (a lone CR or U+2028 inside a value survives the
+        // split into lines), so a value and a link written to it say the same.
+        storage[key] = Self.oneLine(value)
         sources[key] = Source(lines: lines)
     }
 
@@ -186,11 +188,16 @@ public struct Frontmatter: Equatable, Sendable {
             held.forEach { fm.appendRaw($0) }
             held = []
         }
+        // Build 420: the `title:` line just read, as it stands after the colon, while the very
+        // next line may still be the rest of it (see below).
+        var titleRest: String?
         var at = 1
         while at < closing {
             let line = lines[at].trimmingCharacters(in: .init(charactersIn: "\r"))
             at += 1
             let trimmed = line.trimmingCharacters(in: .whitespaces)
+            let openTitle = titleRest
+            titleRest = nil
             if trimmed.isEmpty || trimmed.hasPrefix("#") {
                 if pendingListKey != nil { held.append(line) } else { fm.appendRaw(line) }
                 continue
@@ -211,6 +218,20 @@ public struct Frontmatter: Equatable, Sendable {
                 // An indented line belongs to a nested block we keep as written; an
                 // unindented line without a colon is prose, so this is not frontmatter.
                 if indented { fm.appendRaw(line); continue }
+                // Build 420: **a title broken over two lines is healed when it is read.** A
+                // build before 420 (still on another device, or long ago) wrote a title with a
+                // line break as `title: Trip` + `to Rome`, and that second line made the whole
+                // block "not frontmatter": title, due day and status were gone. A line without
+                // a colon straight after the `title:` line is the rest of the title. Only for
+                // `title`: for any key, prose between two rules would pass for a note's facts.
+                // The lines stay as they are in the file until the title is next changed.
+                if let rest = openTitle {
+                    let whole = rest + " " + trimmed
+                    fm.storage["title"] = .string(oneLine(unquote(whole)))
+                    fm.sources["title"]?.lines.append(line)
+                    titleRest = whole
+                    continue
+                }
                 return (Frontmatter(), cleaned)
             }
             pendingListKey = nil
@@ -238,6 +259,7 @@ public struct Frontmatter: Equatable, Sendable {
                 fm.read(key, .string(words.joined(separator: " ")), from: [line] + block)
             } else {
                 fm.read(key, .string(unquote(rest)), from: [line])
+                if key == "title" { titleRest = rest }
             }
         }
         letGo()

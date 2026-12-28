@@ -6144,5 +6144,8 @@ The shared "All keys" window (AMS-Keys package, fixed-keys form `KeysWindow(grou
 - **`Abilities.paragon` gets a word in the same commit as the code that keeps it.** Empty in 420. `targetID`, `key`, `pickProject` belong to 421.
 - **A frontmatter value is one line** (`Frontmatter.oneLine`, in the setter). Text put into a template's frontmatter by hand (`Templates.fill`) must be made one line first.
 - **File links are read through `LinkPlaces`** (`vault.linkPlaces(for:)`, or `LinkPlaces(for:root:archiveFolder:)` off the main actor). A new screen that shows a note's pictures or PDFs passes `places:`; never rewrite the links when a note moves.
+- **A title broken over two lines by an older build is healed in `Frontmatter.parse`** — for `title` only. Do not widen it to every key: prose between two `---` rules would pass for a note's facts.
+- **Before the first new `kind` or field ships (R2):** decide what happens to old lines in `capture-unread.jsonl` (they are all taken in at once when a build can read them), and remember the ability file is never taken back when PARAGON is removed. Writers look at the ability file before they write a new shape.
+- Left open on purpose: no screen to look into or clear the unread file; SimCard Menu (Mac) writes into the group folder without the Team ID, which this app cannot read.
 - Not touched: the Reminders sync (that is R4).
 

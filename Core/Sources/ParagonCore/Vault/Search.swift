@@ -234,7 +234,7 @@ public extension NoteIndex {
     /// Build 294: `pictureText` is what was read in the vault's pictures (file path from the
     /// root → its words). A note is found by the words in the pictures it shows, too.
     func search(_ query: SearchQuery, today: DateOnly = .today(), calendar: Calendar = DateOnly.calendar,
-                pictureText: [String: String] = [:]) -> [SearchHit] {
+                pictureText: [String: String] = [:], archiveFolder: String? = nil) -> [SearchHit] {
         guard !query.isEmpty else { return [] }
         let terms = query.terms.map { $0.lowercased() }
         var hits: [SearchHit] = []
@@ -248,7 +248,7 @@ public extension NoteIndex {
                 // Build 420: an archived note's pictures are found where they are; "is there"
                 // is "was read", since only files that are there have words.
                 Pictures.matches(in: note.body, notePath: note.relativePath,
-                                 places: LinkPlaces(former: LinkPlaces.formerPlaces(of: note, archiveFolder: nil)) { pictureText[$0] != nil })
+                                 places: LinkPlaces(former: LinkPlaces.formerPlaces(of: note, archiveFolder: archiveFolder)) { pictureText[$0] != nil })
                     .compactMap { m in pictureText[m.path].map { (Pictures.isSketch(m.path), $0) } }
             let pictures = read.map(\.text).joined(separator: "\n")
             let pictureLower = pictures.lowercased()
