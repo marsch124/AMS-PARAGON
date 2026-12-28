@@ -521,6 +521,10 @@ final class AppModel: ObservableObject {
     /// setting it. Two things that must live and die together are tied here, once, so no caller
     /// has to remember.
     /// Set only in here and in `AppModelMessages.swift` (audit finding 57): never by a view.
+    /// Build 420: hand-over lines kept because this build cannot read them, and how many of
+    /// those are damaged. Set only by `readUnreadHandOvers`.
+    @Published private(set) var unreadHandOvers = 0
+    @Published private(set) var damagedHandOvers = 0
     @Published var lastCaptureMessage: String? {
         didSet {
             if !keepingUndoOffer {
@@ -5916,11 +5920,19 @@ final class AppModel: ObservableObject {
 
     /// Build 420: how many hand-over lines are kept because this build cannot read them
     /// (Settings › Quick capture). Read from the file each time it is asked: it is tiny.
-    var unreadHandOvers: (kept: Int, damaged: Int) {
-        Self.outboxURLs.reduce((0, 0)) { sum, url in
+    /// Read again after every look at the waiting list (`drainOutbox`) and when the Settings
+    /// row appears; the two numbers are published, so the row follows without asking.
+    func readUnreadHandOvers() {
+        var kept = 0
+        var damaged = 0
+        for url in Self.outboxURLs {
             let here = CaptureOutbox(fileURL: url).unread
-            return (sum.0 + here.kept, sum.1 + here.damaged)
+            kept += here.kept
+            damaged += here.damaged
         }
+        if kept != unreadHandOvers { unreadHandOvers = kept }
+        if damaged != damagedHandOvers { damagedHandOvers = damaged }
+        if kept > 0 { log("capture: \(kept) line\(kept == 1 ? "" : "s") this build cannot read, kept in \(CaptureOutbox.unreadFileName)") }
     }
 
     /// Files everything the share extension left in the outbox. Returns how many items were filed.
@@ -5964,9 +5976,6 @@ final class AppModel: ObservableObject {
             filed += result.filed - tickLines
             tickLines = 0
             kept += result.kept.count
-            // Build 420: said in the log each time, so a line that waits there is not a secret.
-            let unread = outbox.unreadCount
-            if unread > 0 { log("capture: \(unread) line\(unread == 1 ? "" : "s") this build cannot read, kept in \(CaptureOutbox.unreadFileName)") }
             // Build 318: files of a share that was closed half-way, once they are a day old.
             if FileManager.default.fileExists(atPath: outbox.filesURL.path) {
                 // Build 420: also the files of a line this build cannot read, or that still
@@ -5975,6 +5984,8 @@ final class AppModel: ObservableObject {
                     .union(outbox.idsNamedInWaitingFiles()))
             }
         }
+        // Build 420: counted (and said in the log) after each look, so Settings is never behind.
+        readUnreadHandOvers()
         guard filed + kept + ticked > 0 else { return 0 }
         reload()
         guard filed > 0 || kept > 0 else { return 0 }

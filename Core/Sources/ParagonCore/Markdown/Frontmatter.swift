@@ -203,7 +203,7 @@ public struct Frontmatter: Equatable, Sendable {
                 continue
             }
             if let key = pendingListKey, let item = listItem(line) {
-                fm.storage[key] = .list(fm.list(key) + [item])
+                fm.storage[key] = .list(fm.list(key) + [oneLine(item)])
                 fm.sources[key]?.lines += held + [line]
                 fm.sources[key]?.notValue += held
                 held = []
@@ -225,10 +225,13 @@ public struct Frontmatter: Equatable, Sendable {
                 // a colon straight after the `title:` line is the rest of the title. Only for
                 // `title`: for any key, prose between two rules would pass for a note's facts.
                 // The lines stay as they are in the file until the title is next changed.
-                if let rest = openTitle {
+                // A line that starts a list, a task or a quote is never part of a title. The
+                // healed title has no lines of its own any more, so the next save of the note
+                // writes it on one line and a device on an older build reads it again too.
+                if let rest = openTitle, !Self.startsAListOrQuote(trimmed) {
                     let whole = rest + " " + trimmed
-                    fm.storage["title"] = .string(oneLine(unquote(whole)))
-                    fm.sources["title"]?.lines.append(line)
+                    fm.storage["title"] = .string(oneLine(whole))
+                    fm.sources["title"] = nil
                     titleRest = whole
                     continue
                 }
@@ -257,9 +260,19 @@ public struct Frontmatter: Equatable, Sendable {
                 }
                 let words = block.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
                 fm.read(key, .string(words.joined(separator: " ")), from: [line] + block)
+            } else if key == "title", rest.hasPrefix("\""), !closesItsQuote(rest),
+                      let end = (at..<closing).first(where: { closesItsQuote(lines[$0].trimmingCharacters(in: .whitespacesAndNewlines)) }) {
+                // Build 420: a title with a line break that the older build put in quotes
+                // (`title: "Trip` + `Rome: day 1"`). Everything up to the line that closes the
+                // quote is the title, whatever those lines look like.
+                let more = lines[at...end].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+                at = end + 1
+                fm.read(key, .string(oneLine(unquote(([rest] + more).joined(separator: " ")))), from: [])
+                fm.sources[key] = nil
             } else {
                 fm.read(key, .string(unquote(rest)), from: [line])
-                if key == "title" { titleRest = rest }
+                // Not after a value in quotes: that one is whole.
+                if key == "title", !rest.hasPrefix("\""), !rest.hasPrefix("'") { titleRest = rest }
             }
         }
         letGo()
@@ -286,6 +299,17 @@ public struct Frontmatter: Equatable, Sendable {
         }
         items.append(current)
         return items.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    }
+
+    /// `"…"` whose last quote mark is the closing one (not `\"`).
+    private static func closesItsQuote(_ s: String) -> Bool {
+        guard s.count >= 2, s.hasSuffix("\"") else { return false }
+        let slashes = s.dropLast().reversed().prefix(while: { $0 == "\\" }).count
+        return slashes % 2 == 0
+    }
+
+    private static func startsAListOrQuote(_ trimmed: String) -> Bool {
+        trimmed == "-" || ["- ", "* ", "+ ", ">"].contains(where: { trimmed.hasPrefix($0) })
     }
 
     private static func listItem(_ line: String) -> String? {

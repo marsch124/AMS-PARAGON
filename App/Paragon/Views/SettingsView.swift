@@ -1701,30 +1701,19 @@ struct VoiceSection: View {
 }
 #endif
 
-/// Build 420, Settings › Quick capture: how many hand-over lines are kept unread.
-/// The count is read when the row comes on screen and when the app comes to the front, not at
-/// every redraw of Settings.
+/// Build 420, Settings › Quick capture: how many hand-over lines are kept unread. The model
+/// counts after every look at the waiting list; the row asks once more when it appears.
 struct UnreadHandOversRow: View {
     @EnvironmentObject private var model: AppModel
-    @Environment(\.scenePhase) private var scenePhase
-    @State private var kept = 0
-    @State private var damaged = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            LabeledContent("Hand-overs not read", value: UnreadHandOvers.value(kept))
+            LabeledContent("Hand-overs not read", value: UnreadHandOvers.value(model.unreadHandOvers))
                 .accessibilityIdentifier("settings.capture.unread")
-            Text(UnreadHandOvers.hint(kept, damaged: damaged))
+            Text(UnreadHandOvers.hint(model.unreadHandOvers, damaged: model.damagedHandOvers))
                 .font(Txt.label)
                 .foregroundStyle(.soft)
         }
-        .onAppear(perform: read)
-        .onChange(of: scenePhase) { _, phase in if phase == .active { read() } }
-    }
-
-    private func read() {
-        let now = model.unreadHandOvers
-        kept = now.kept
-        damaged = now.damaged
+        .onAppear { model.readUnreadHandOvers() }
     }
 }

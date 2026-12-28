@@ -136,17 +136,27 @@ final class SafeHandOversTests: XCTestCase {
         XCTAssertEqual(again.frontmatter.list("tags"), ["one two", "three"])
         XCTAssertEqual(again.frontmatter, note.frontmatter, "what is held is what is read back")
 
-        // A title a build before 420 wrote over two lines is healed when it is read, and the
-        // file is one line again once the title changes. Prose between two rules stays prose.
-        var broken = Note(relativePath: "Projects/Old.md", kind: .project,
-                          text: "---\ntitle: \"Trip: plan\nfor Rome\"\ntype: project\ndue: 2027-03-01\n---\nBody\n")
-        XCTAssertEqual(broken.title, "Trip: plan for Rome")
-        XCTAssertEqual(broken.frontmatter.string("due"), "2027-03-01")
-        XCTAssertTrue(broken.text.hasPrefix("---\ntitle: \"Trip: plan\nfor Rome\"\ntype"), "untouched until changed")
-        broken.frontmatter.set("title", "Rome")
-        XCTAssertTrue(broken.text.hasPrefix("---\ntitle: Rome\ntype: project\n"))
-        let prose = Note(relativePath: "Resources/Rule.md", kind: .resource, text: "---\nNote: a draft\nmore words\n---\nBody\n")
-        XCTAssertTrue(prose.frontmatter.isEmpty)
+        // A title a build before 420 wrote over two lines is healed when it is read — plain,
+        // or in quotes with a colon on its second line — and the note's next save writes it on
+        // one line, so the older build reads it again too.
+        func read(_ block: String) -> Note {
+            Note(relativePath: "Projects/Old.md", kind: .project, text: "---\n" + block + "\n---\nBody\n")
+        }
+        let plain = read("title: Trip\nto Rome\nin March\ntype: project\ndue: 2027-03-01")
+        XCTAssertEqual(plain.title, "Trip to Rome in March")
+        XCTAssertEqual(plain.frontmatter.string("due"), "2027-03-01")
+        XCTAssertTrue(plain.text.hasPrefix("---\ntitle: Trip to Rome in March\ntype: project\ndue: 2027-03-01\n---\n"))
+        let quoted = read("title: \"Trip\nRome: day 1, \\\"old\\\" town\"\ndue: 2027-03-01")
+        XCTAssertEqual(quoted.title, "Trip Rome: day 1, \"old\" town")
+        XCTAssertEqual(quoted.frontmatter.keys, ["title", "due"])
+        XCTAssertEqual(read(quoted.frontmatter.serialized().dropFirst(4).dropLast(5).description).title, quoted.title)
+        // What was read correctly before is read the same way.
+        XCTAssertEqual(read("title: \"Trip: one\"\ndue: 2027-03-01").title, "Trip: one")
+        XCTAssertEqual(read("title: Trip\n# a comment\ndue: 2027-03-01").frontmatter.string("due"), "2027-03-01")
+        // Not a title: a task under it, words after a title in quotes, prose between two rules.
+        XCTAssertTrue(read("title: Today\n- [ ] Call Anna").frontmatter.isEmpty)
+        XCTAssertTrue(read("title: \"Trip\"\nmore words").frontmatter.isEmpty)
+        XCTAssertTrue(read("Note: a draft\nmore words").frontmatter.isEmpty)
 
         // A new note and a rename: the title is one line before it reaches the file.
         let root = try tempFolder()
