@@ -1,6 +1,35 @@
 # Version history
 
-The version is shown as 1.0 (420) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (421) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 421 · 28 December 2026
+
+**A project knows its things.** Second step of "from idea to project": every project has a hidden name that never changes, a place for everything that belongs to it, and other apps can hand things straight into it.
+
+### New
+- **Material on the project page.** A new panel under Tasks lists what belongs to the project and lives somewhere else, in four groups: **Mind maps**, **Files and scans**, **Pages and videos**, **Mails**. One tap on a line opens it. Before: such links were loose lines somewhere in the note.
+- **Add link** and **Add file** under the list. **Add link** takes a web address (there is a **Paste** button) and says at once which group it goes to. **Add file** takes pictures and PDFs. **Add mind map** shows only once a Seedboard that can open a project's map is on the device.
+- **Remove from Material**: hold a line (iPhone, iPad) or right-click it (Mac). Only the line goes, never the page, file or mail itself. The message has **Undo**.
+- **Share into a project.** In any app: Share, PARAGON, then tap a project. Three taps, and the page says **Added to** and the project's name. Before: everything shared landed in the Inbox. With more than 6 projects there is a **Find a project** field; the project you changed last is on top.
+- **The project chooser.** Another app can hand something to PARAGON and ask you where it belongs. PARAGON then shows **Add to a project**: tap a project, or **Inbox**, or **Cancel**. What was handed over waits for your answer, also when PARAGON is closed in between.
+- **Settings › Quick capture › Hand-overs not read › Show.** When PARAGON keeps a line it could not read, the row now has **Show**. The page lists each kept line in plain words: the app it came from when that can be told, the words, the day; a line that was cut off says "Damaged, cut off half-way". **Remove** on a line asks first ("It cannot be brought back") and also removes the pictures that waited with it. Before: the row only said how many are kept, with no way to look or clear. With nothing kept the row says **None** and has no button.
+- **Added to …** with **Show**. When something lands in a project, the message at the foot of the window names the project, and **Show** opens it.
+
+### Changed
+- **Links to a project survive a rename.** Before: a link found a project by its title, so it stopped working after a rename. Now: every project carries a hidden id, and links made from this build on (time blocks in the calendar) go by it.
+- **What you share reaches the other devices after PARAGON was opened on the device you shared from.** The share page now says "on this device".
+- **Two devices adding Material at the same moment.** Before: two changes in the same place of a note made a second copy of the note. Now: when both only added Material lines, the project gets the lines of both. A line one of them removed is never brought back.
+
+### Fixed
+- **On the Mac, Return in the share page's search field** does not save to the Inbox by accident.
+
+### Under the hood
+- A project's id is one line at the top of its note (`id: p-…`). New projects get it when they are made. Older projects get it the next time you tick a task in them, add one, rename, archive, put back or add Material; until then PARAGON works it out, the same on every device, and writes nothing.
+- A copy of a project (a conflict copy) never answers to the project's id.
+- Other apps can now send three more facts with a hand-over: which project, what it becomes (task, milestone or Material), and a key. The same key is never added twice, also when two devices send it. A PARAGON on build 420 files such a line in the Inbox, as before.
+- A hand-over for a project that has not reached this device yet waits, and PARAGON says so once: "1 hand-over waits for its project to arrive from iCloud." After a day, and a second look, it goes to the Inbox and says so. A hand-over for an archived project goes to the Inbox and says so.
+- A hand-over that waited more than a week for an update of PARAGON is not acted on as if it were new: it goes to the Inbox with its day.
+- PARAGON's small file for the other apps now says it understands `targetID`, `key` and `pickProject`.
 
 ## Build 420 · 28 December 2026
 

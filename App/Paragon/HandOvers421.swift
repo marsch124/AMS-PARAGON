@@ -1,0 +1,255 @@
+import SwiftUI
+import ParagonCore
+
+/// Build 421: **a hand-over goes into its project** — by the project's hidden id when the line
+/// names one (`targetID`), or after he picked the project in the chooser (`…&pick=project`).
+/// The rules are in the Core (`HandOver.swift`, `ProjectIdentity.swift`, tested in
+/// `Build421Tests`); this file is what the app does with their answers and what it says.
+extension AppModel {
+    /// What filing one line did, for the message.
+    struct HandOverFiling {
+        var note: Note
+        /// "Added to Summer cabin", when it went into a project.
+        var addedTo: String?
+        /// It was there already (the same key, the same address): nothing was written.
+        var wasThere = false
+        /// Why it went to the Inbox instead of its project.
+        var detour: HandOverDetour?
+    }
+
+    /// Files one line: into its project, into the Inbox with a reason, or — thrown as
+    /// `notDownloadedYet` — not yet, because its project has not come to this device.
+    /// Called for every waiting line (`drainOutbox`) and for a capture link.
+    func fileHandOver(_ item: CaptureItem, in vault: Vault, filesRoot: URL?) throws -> HandOverFiling {
+        var item = item
+        // The age rule (review of build 420): a line that waited in the unread file for more
+        // than a week is shown to him in the Inbox, with its day; it is not acted on as new.
+        if item.isLate() {
+            log("capture: a line from \(DateOnly(item.createdAt)) was read only now; it goes to the Inbox with its day")
+            item = item.lateForm()
+        }
+        // The same key never twice, wherever its task is by now.
+        let mark = item.taskMark
+        let makesTask = item.asKind == .task || item.asKind == .milestone || (item.asKind == nil && item.asTask)
+        if let mark, makesTask, (item.files ?? []).isEmpty,
+           handOverMarksFiled.contains(mark) || marksInNotes().contains(mark) {
+            log("capture: key \(mark) is in the notes already; not added again")
+            let there = try index.notes.first { $0.holdsTask(marked: mark) } ?? vault.inboxNote()
+            return HandOverFiling(note: there, wasThere: true)
+        }
+        // A keyed line of notes or a Material line that stands in the Inbox already is not
+        // written again (`Vault.capture`); then it is "there", not "filed".
+        let inboxBefore = (item.key != nil || item.asKind == .material) && (item.files ?? []).isEmpty ? try? vault.inboxNote() : nil
+        func wasThere(_ note: Note) -> Bool {
+            guard let inboxBefore else { return false }
+            return inboxBefore.relativePath == note.relativePath && inboxBefore.text == note.text
+        }
+        switch index.place(for: item, arriving: vault.isArriving, firstMiss: handOverFirstMiss[item.id]) {
+        case .asItSays:
+            let note = try vault.capture(item, today: DateOnly(item.createdAt), filesRoot: filesRoot)
+            if let mark, makesTask { handOverMarksFiled.insert(mark) }
+            return HandOverFiling(note: note, wasThere: wasThere(note))
+        case .project(let path, let title):
+            let project = index.note(path: path)
+            let result = try vault.hand(item, intoProjectAt: path, idToWrite: project.flatMap { index.idToWrite(for: $0) },
+                                        filesRoot: filesRoot)
+            handOverFirstMiss[item.id] = nil
+            if let mark, makesTask { handOverMarksFiled.insert(mark) }
+            switch result {
+            case .added(let note): return HandOverFiling(note: note, addedTo: title)
+            case .alreadyThere(let note): return HandOverFiling(note: note, addedTo: title, wasThere: true)
+            }
+        case .wait:
+            // Not while the folder's list is still coming: that is no look for the project yet.
+            if handOverFirstMiss[item.id] == nil, !vault.isArriving { handOverFirstMiss[item.id] = Date() }
+            handOverWaitingNow.insert(item.id)
+            log("capture: the project \(item.targetID ?? "?") is not on this device yet; the line waits")
+            throw VaultError.notDownloadedYet("Its project")
+        case .inbox(let detour):
+            var plain = item
+            plain.targetID = nil
+            let note = try vault.capture(plain, today: DateOnly(item.createdAt), filesRoot: filesRoot)
+            handOverFirstMiss[item.id] = nil
+            log("capture: filed in the Inbox instead of its project (\(detour))")
+            return HandOverFiling(note: note, wasThere: wasThere(note), detour: detour)
+        }
+    }
+
+    /// The task marks in the notes, read once for a whole look at the waiting list.
+    private func marksInNotes() -> Set<String> {
+        if let known = handOverMarksInNotes { return known }
+        let marks = index.taskMarks()
+        handOverMarksInNotes = marks
+        return marks
+    }
+
+    /// "1 hand-over waits for its project to arrive from iCloud."
+    static func waitMessage(_ count: Int) -> String {
+        count == 1 ? "1 hand-over waits for its project to arrive from iCloud."
+                   : "\(count) hand-overs wait for their projects to arrive from iCloud."
+    }
+
+    // MARK: When a line's project was first missed (kept over a restart)
+
+    private static let firstMissKey = "handOverFirstMiss421"
+
+    /// Read at the start: a line older than a day goes to the Inbox only after a second look
+    /// at least 5 minutes after the first miss, and that first miss must survive a restart
+    /// (second review: in memory only, the second look needed one long run of the app).
+    static func storedFirstMisses() -> [UUID: Date] {
+        let stored = UserDefaults.standard.dictionary(forKey: firstMissKey) as? [String: Double] ?? [:]
+        let tooOld = Date().addingTimeInterval(-30 * 24 * 3600).timeIntervalSince1970
+        var out: [UUID: Date] = [:]
+        for (id, at) in stored where at > tooOld {
+            if let id = UUID(uuidString: id) { out[id] = Date(timeIntervalSince1970: at) }
+        }
+        return out
+    }
+
+    func keepFirstMisses() {
+        guard !handOverFirstMiss.isEmpty else {
+            UserDefaults.standard.removeObject(forKey: Self.firstMissKey)
+            return
+        }
+        var stored: [String: Double] = [:]
+        for (id, at) in handOverFirstMiss { stored[id.uuidString] = at.timeIntervalSince1970 }
+        UserDefaults.standard.set(stored, forKey: Self.firstMissKey)
+    }
+
+    // MARK: The list for the share sheet
+
+    /// Writes the projects the share sheet offers into the app group (`ShareProjects`).
+    /// **Only when the notes folder is settled**: a folder still coming from iCloud lists fewer
+    /// projects than there are, and a short list would hide projects from the share sheet.
+    /// Only when what it says changed.
+    func noteShareProjects() {
+        // No notes at all read yet is "not settled" too: an empty list is never written over a
+        // full one because the notes had not been read.
+        guard let vault, !vault.isArriving, !notes.isEmpty else { return }
+        let group = Self.outboxURL.deletingLastPathComponent()
+        do {
+            let list = ShareProjects(build: BuildStamp.number, projects: ShareProjects.projects(in: index))
+            if try list.write(inGroup: group) { log("share sheet: \(list.projects.count) projects listed") }
+        } catch {
+            log("share sheet: the project list could not be written: \(error.localizedDescription)")
+        }
+    }
+
+    // MARK: The project chooser
+
+    private static let projectPicksKey = "projectPicksWaiting421"
+
+    /// Another app (or a link) handed something over and asked for the chooser. It is kept on
+    /// this device until he has picked a project, the Inbox, or Cancel — also over a restart:
+    /// a hand-over is never lost because the app was closed with the chooser open.
+    func askForProject(_ item: CaptureItem) {
+        // What waited from the last run first (second review: a pick link that started the
+        // app came before the first look at the waiting list, and the kept ones were written over).
+        loadProjectPicks()
+        guard !projectPicks.contains(where: { $0.id == item.id }) else { return }
+        projectPicks.append(item)
+        keepProjectPicks()
+        showProjectChooserWhenFree()
+    }
+
+    /// Opens the chooser for what still waits (after a start, when the folder is open).
+    func showProjectChooserWhenFree() {
+        guard vault != nil, !projectPicks.isEmpty, activeSheet != .projectPick else { return }
+        afterUpdate {
+            guard !self.projectPicks.isEmpty, self.activeSheet != .projectPick else { return }
+            if self.activeSheet != nil || self.focusQuestionPending || self.whatNext != nil {
+                self.openWhenFree(.projectPick)
+            } else {
+                self.activeSheet = .projectPick
+            }
+        }
+    }
+
+    /// Reads what waited for the chooser when the app was closed.
+    /// Put in front of what came in this run; one that is in the list already is not doubled.
+    /// The kept list is written again at every change, so reading it twice adds nothing.
+    func loadProjectPicks() {
+        guard let data = UserDefaults.standard.data(forKey: Self.projectPicksKey) else { return }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let kept = (try? decoder.decode([CaptureItem].self, from: data)) ?? []
+        let here = Set(projectPicks.map(\.id))
+        let missing = kept.filter { !here.contains($0.id) }
+        if !missing.isEmpty { projectPicks = missing + projectPicks }
+    }
+
+    private func keepProjectPicks() {
+        guard !projectPicks.isEmpty else {
+            UserDefaults.standard.removeObject(forKey: Self.projectPicksKey)
+            return
+        }
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        if let data = try? encoder.encode(projectPicks) { UserDefaults.standard.set(data, forKey: Self.projectPicksKey) }
+    }
+
+    /// False for half a second after the thing on top changed: the second tap of a double tap
+    /// (or a held Escape) lands on the next thing, which he has not read yet.
+    private var pickIsMeant: Bool { Date().timeIntervalSince(projectPickChangedAt) > 0.5 }
+
+    /// The projects the chooser offers: the same list the share sheet gets.
+    var projectsToPick: [ShareProjects.Project] { ShareProjects.projects(in: index) }
+
+    /// He picked a project for the thing on top of the list.
+    /// `for id`: the thing the chooser showed when he tapped. A second tap of a double tap
+    /// comes when the next thing is on top already, and must not file that one unseen.
+    func pickProject(_ project: ShareProjects.Project, for id: UUID?) {
+        guard var item = projectPicks.first, id == nil || item.id == id, pickIsMeant else { return }
+        item.targetID = project.id
+        // What it becomes, when the sender did not say: a thing with a link is Material.
+        if item.asKind == nil, !Material.line(text: item.text, url: item.url).address.isEmpty {
+            item.asWord = CaptureAs.material.rawValue
+        }
+        finishPick(filing: item)
+    }
+
+    /// He chose the Inbox instead.
+    func pickInbox(for id: UUID?) {
+        guard var item = projectPicks.first, id == nil || item.id == id, pickIsMeant else { return }
+        item.targetID = nil
+        item.target = .inbox
+        finishPick(filing: item)
+    }
+
+    /// Cancel: the thing on top is not added anywhere.
+    func dropProjectPick(for id: UUID?) {
+        guard let first = projectPicks.first, id == nil || first.id == id, pickIsMeant else { return }
+        projectPickChangedAt = Date()
+        projectPicks.removeFirst()
+        keepProjectPicks()
+        if projectPicks.isEmpty, activeSheet == .projectPick { activeSheet = nil }
+        flash("Not added.")
+    }
+
+    private func finishPick(filing item: CaptureItem) {
+        // Out of the list only when it is somewhere: filed, or kept in the waiting list.
+        guard capture(item) != .lost else { return }
+        projectPickChangedAt = Date()
+        projectPicks.removeAll { $0.id == item.id }
+        keepProjectPicks()
+        if projectPicks.isEmpty, activeSheet == .projectPick { activeSheet = nil }
+    }
+
+    // MARK: Links
+
+    /// `amspara://<title>?id=<project id>`: the link to a note; for a project it carries the
+    /// hidden id, so it still opens after a rename. An older PARAGON reads only the title.
+    func link(to note: Note) -> String {
+        let plain = WidgetSnapshot.link(toNoteTitled: note.displayTitle)
+        guard let id = index.projectID(of: note) else { return plain }
+        return plain + "?id=" + id
+    }
+
+    /// The note a link names: the project with the link's id first, else the note with the title.
+    func note(forLink url: URL) -> Note? {
+        let id = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "id" }?.value
+        if let project = index.project(withID: id) { return project }
+        guard let host = url.host?.removingPercentEncoding, !host.isEmpty else { return nil }
+        return index.note(matching: host)
+    }
+}

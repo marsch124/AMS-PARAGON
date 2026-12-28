@@ -166,13 +166,15 @@ enum AppSheet: String, Identifiable {
     case jump
     /// Build 405 (his pick): **Ask your notes** — a question, answered on the device from his notes.
     case ask
+    /// Build 421: the project chooser, for a thing another app handed over (`…&pick=project`).
+    case projectPick
 
     var id: String { rawValue }
 }
 
 /// Bumped on every push so the running build can be told apart from an older one.
 enum BuildStamp {
-    static let number = 420
+    static let number = 421
 }
 
 @MainActor
@@ -525,6 +527,22 @@ final class AppModel: ObservableObject {
     /// those are damaged. Set only by `readUnreadHandOvers`.
     @Published private(set) var unreadHandOvers = 0
     @Published private(set) var damagedHandOvers = 0
+    /// Build 421: when this device first looked for a waiting line's project and did not find
+    /// it, by the line's id (`NoteIndex.place`). Kept over a restart (`keepFirstMisses`).
+    var handOverFirstMiss: [UUID: Date] = AppModel.storedFirstMisses() { didSet { keepFirstMisses() } }
+    /// When the thing on top of the chooser last changed (`pickIsMeant`).
+    var projectPickChangedAt = Date.distantPast
+    /// The lines that wait for their project in this look, and those he was told about.
+    var handOverWaitingNow: Set<UUID> = []
+    var handOverWaitSaid: Set<UUID> = []
+    /// The task marks in the notes, read once per look at the waiting list (nil: not read yet).
+    var handOverMarksInNotes: Set<String>?
+    /// Build 421: the keys of the tasks filed in this run, so a key is not added twice by two
+    /// lines of one look at the waiting list (the notes are read again only afterwards).
+    var handOverMarksFiled: Set<String> = []
+    /// Build 421: what another app handed over with "show the project chooser", waiting for
+    /// his pick. The first one is on the chooser. Kept over a restart (`HandOvers421.swift`).
+    @Published var projectPicks: [CaptureItem] = []
     @Published var lastCaptureMessage: String? {
         didSet {
             if !keepingUndoOffer {
@@ -759,6 +777,7 @@ final class AppModel: ObservableObject {
                 UserDefaults.standard.set(false, forKey: SettingsBlockFold.key)
             }
             UserDefaults.standard.set(true, forKey: SettingsBlockFold.flippedKey)
+            TestVault.setUnreadSample(inGroup: Self.outboxURL.deletingLastPathComponent())
             if let url = try? TestVault.make() {
                 openVault(at: url)
                 // Build 347: the one screen test of the two-tile card asks for it by name.
@@ -2633,6 +2652,8 @@ final class AppModel: ObservableObject {
             guard !Task.isCancelled, let self else { return }
             self.widgetWriteTask = nil
             self.writeWidgetSnapshot()
+            // Build 421: the share sheet's project list follows the notes at the same moment.
+            self.noteShareProjects()
         }
     }
 
@@ -2646,6 +2667,7 @@ final class AppModel: ObservableObject {
         pending.cancel()
         widgetWriteTask = nil
         writeWidgetSnapshot()
+        noteShareProjects()
     }
 
     /// Drops what is known about the last write, and any write that is waiting. Used when the
@@ -2688,7 +2710,13 @@ final class AppModel: ObservableObject {
         guard let vault else { return false }
         do {
             let before = self.note(at: note.relativePath)
-            let saved = try vault.save(note)
+            // Build 421 (second review): a project's hidden id is written with the first change
+            // the app itself makes to it (a tick, a status, a new task), not only at a rename.
+            // Until it is written, a device still on build 420 can change what it works out to.
+            // Only into a project that has no `id:` line at all, and never into a conflict copy
+            // (review of the fix round): changing an id that is written stays with rename.
+            let writesID = !note.isConflictCopy && note.frontmatter[ProjectID.key] == nil
+            let saved = try vault.save(writesID ? note.withProjectIDWritten(taking: index.idToWrite(for: note)) : note)
             if let i = notes.firstIndex(where: { $0.relativePath == note.relativePath }) {
                 notes[i] = saved
             } else if let i = workNotes.firstIndex(where: { $0.relativePath == note.relativePath }) {
@@ -2828,7 +2856,9 @@ final class AppModel: ObservableObject {
     private func settle(typed text: String, startedFrom base: String, other: Note, in vault: Vault) -> EditorSave {
         var mine = other
         mine.text = text
-        guard case .merged(let merged) = TextMerge.threeWayKeepingTaskMarks(base: base, mine: text, theirs: other.text) else {
+        // Build 421: `Material.threeWay` is the same merge, and one case more: both sides added
+        // lines to the project's Material (a hand-over came in while he was typing).
+        guard case .merged(let merged) = Material.threeWay(base: base, mine: text, theirs: other.text) else {
             return keepAsConflictCopy(mine, other: other, in: vault)
         }
         var note = other
@@ -3099,7 +3129,9 @@ final class AppModel: ObservableObject {
             return
         }
         do {
-            let result = try vault.rename(note, to: clean, updating: notes)
+            // Build 421: the project's hidden id goes into the file with the rename (a copy
+            // that claims another project's id gets one of its own: `idToWrite`).
+            let result = try vault.rename(note.withProjectIDWritten(taking: index.idToWrite(for: note)), to: clean, updating: notes)
             noteMoves.record(from: note.relativePath, to: result.renamed.relativePath)
             reload()
             if selectedNotePath == note.relativePath { selectedNotePath = result.renamed.relativePath }
@@ -3377,7 +3409,7 @@ final class AppModel: ObservableObject {
     /// movement — a ticked row fades and the list closes up, a new line gets its room. Nothing
     /// is held back for the movement, and with Reduce Motion there is none.
     @discardableResult
-    private func saveSettling(_ note: Note) -> Bool {
+    func saveSettling(_ note: Note) -> Bool {
         var saved = false
         withAnimation(Motion.settle) { saved = save(note) }
         return saved
@@ -3752,7 +3784,10 @@ final class AppModel: ObservableObject {
     func blockTime(for ref: TaskRef) {
         let title = Note.removingTag(Note.nextActionTag, from: ref.task.title)
         var lines = ["From \(ref.noteTitle)"]
-        if let encoded = ref.noteTitle.addingPercentEncoding(withAllowedCharacters: .urlHostAllowed) {
+        // Build 421: a project's link carries its hidden id, so it opens after a rename too.
+        if let note = note(at: ref.notePath) {
+            lines.append(link(to: note))
+        } else if let encoded = ref.noteTitle.addingPercentEncoding(withAllowedCharacters: .urlHostAllowed) {
             lines.append("amspara://\(encoded)")
         }
         timeBlockDraft = TimeBlockDraft(title: title, notes: lines.joined(separator: "\n"))
@@ -5823,10 +5858,21 @@ final class AppModel: ObservableObject {
             return .kept
         }
         flushPendingEdits()
+        handOverMarksInNotes = nil
+        handOverMarksFiled = []
         do {
-            let note = try vault.capture(item)
+            // Build 421: into its project when the line names one (`fileHandOver`).
+            let filing = try fileHandOver(item, in: vault, filesRoot: nil)
             reloadSettling()
-            lastCaptureMessage = "Saved to \(note.displayTitle)"
+            if let detour = filing.detour {
+                flash(detour.message, seconds: 6)
+            } else if let title = filing.addedTo {
+                flash(filing.wasThere ? "Already in \(title)." : "Added to \(title)", showing: .note(filing.note.relativePath))
+            } else if filing.wasThere {
+                flash("Already in your notes: not added again.")
+            } else {
+                lastCaptureMessage = "Saved to \(filing.note.displayTitle)"
+            }
             return .filed
         } catch VaultError.notDownloadedYet {
             // Not a failure to report as one (build 261): the note it belongs in is still coming
@@ -5939,6 +5985,7 @@ final class AppModel: ObservableObject {
     @discardableResult
     func drainOutbox() -> Int {
         noteAbilities()
+        noteShareProjects()
         guard let vault else { return 0 }
         // Build 368: the same moments — the vault has opened, the app came to the front — are when
         // Finance Steward's messages are read and the project list is written again.
@@ -5948,6 +5995,18 @@ final class AppModel: ObservableObject {
         var ticked = 0
         var tickLines = 0
         var flushed = false
+        // Build 421: what went into a project (title and place), and what took a detour.
+        var added: [(title: String, path: String)] = []
+        var detours: [HandOverDetour] = []
+        var wereThere = 0
+        handOverWaitingNow = []
+        handOverMarksInNotes = nil
+        // The notes are read again after every look, so what an earlier look filed is in
+        // `handOverMarksInNotes` by now — or he removed it, and the key may come again.
+        handOverMarksFiled = []
+        // Build 421: what waited for the chooser when the app was closed is offered again.
+        loadProjectPicks()
+        showProjectChooserWhenFree()
         for url in Self.outboxURLs {
             let outbox = CaptureOutbox(fileURL: url)
             // Build 318 (review): one item at a time, each struck from the waiting file only
@@ -5959,7 +6018,9 @@ final class AppModel: ObservableObject {
                 do {
                     // Build 341: a box ticked on a Seedboard board. It only ticks the one task it names;
                     // it never files anything new.
-                    if let done = item.seedboardDone {
+                    // Build 421: not a tick that waited more than a week for an update; that one
+                    // is shown in the Inbox instead (`CaptureItem.lateForm`).
+                    if let done = item.seedboardDone, !item.isLate() {
                         if try vault.tickSeedboardDone(done, at: item.createdAt) { ticked += 1 }
                         tickLines += 1
                         return
@@ -5967,7 +6028,11 @@ final class AppModel: ObservableObject {
                     // On the day it was captured, not the day it is filed: a line kept for a note
                     // still coming from iCloud may be filed after midnight (build 261).
                     // Build 318: shared pictures and PDFs wait beside the outbox (`filesURL`).
-                    try vault.capture(item, today: DateOnly(item.createdAt), filesRoot: outbox.filesURL)
+                    // Build 421: into its project when the line names one by its id.
+                    let filing = try fileHandOver(item, in: vault, filesRoot: outbox.filesURL)
+                    if let detour = filing.detour { detours.append(detour) }
+                    if filing.wasThere { wereThere += 1 }
+                    else if let title = filing.addedTo { added.append((title, filing.note.relativePath)) }
                 } catch {
                     log("capture kept for later: \(error.localizedDescription)")
                     throw error
@@ -5986,12 +6051,37 @@ final class AppModel: ObservableObject {
         }
         // Build 420: counted (and said in the log) after each look, so Settings is never behind.
         readUnreadHandOvers()
-        guard filed + kept + ticked > 0 else { return 0 }
+        // Build 421 (second review): a line that waits for its project is not "kept for later"
+        // with a reload at every look. It is said once, in its own words.
+        let waiters = handOverWaitingNow.count
+        let newWaiters = !handOverWaitingNow.isSubset(of: handOverWaitSaid)
+        handOverWaitSaid.formUnion(handOverWaitingNow)
+        // Said in the same message as whatever else this look did, so neither hides the other.
+        let waitWords = newWaiters ? " " + Self.waitMessage(waiters) : ""
+        kept -= min(kept, waiters)
+        guard filed + kept + ticked > 0 else {
+            if newWaiters { flash(Self.waitMessage(waiters), seconds: 6) }
+            return 0
+        }
         reload()
-        guard filed > 0 || kept > 0 else { return 0 }
-        lastCaptureMessage = kept == 0
-            ? "\(filed) captured item\(filed == 1 ? "" : "s") filed"
-            : "\(filed) filed, \(kept) kept for later"
+        guard filed > 0 || kept > 0 else {
+            if newWaiters { flash(Self.waitMessage(waiters), seconds: 6) }
+            return 0
+        }
+        // Build 421: one thing that went into a project is named, with Show; a detour says why.
+        if let detour = detours.first {
+            let more = filed > 1 ? " (\(filed) filed in all)" : ""
+            flash(detour.message + more + waitWords, seconds: 8)
+        } else if filed == 1, kept == 0, wereThere == 0, let one = added.first {
+            flash("Added to \(one.title)" + (waitWords.isEmpty ? "" : "." + waitWords), showing: .note(one.path))
+        } else if filed > 0, filed == wereThere, kept == 0 {
+            flash((filed == 1 ? "Already in your notes: not added again." : "\(filed) were in your notes already: not added again.") + waitWords)
+        } else {
+            lastCaptureMessage = kept == 0
+                ? "\(filed) captured item\(filed == 1 ? "" : "s") filed"
+                : "\(filed) filed, \(kept) kept for later"
+            if newWaiters { lastCaptureMessage = (lastCaptureMessage ?? "") + "." + waitWords }
+        }
         return filed
     }
 
@@ -6027,14 +6117,22 @@ final class AppModel: ObservableObject {
             return
         }
         if let item = CaptureItem(url: url) {
-            capture(item)
+            // Build 421: `…&pick=project` asks for the chooser — unless the link already names
+            // its project (`targetID`), which goes straight in.
+            if CaptureItem.asksForProjectChooser(url), item.targetID == nil {
+                askForProject(item)
+            } else {
+                capture(item)
+            }
             return
         }
         // `amspara://<note title>` opens an existing note; unknown titles go to search rather
         // than creating a note from a link someone else made.
-        if url.scheme?.lowercased() == CaptureItem.urlScheme, let host = url.host?.removingPercentEncoding,
+        // Build 421: `?id=<project id>` is looked for first, so a link to a project still opens
+        // after the project was renamed (`note(forLink:)`).
+        if CaptureItem.isOurScheme(url.scheme), let host = url.host?.removingPercentEncoding,
            !host.isEmpty, host.lowercased() != "capture", host.lowercased() != "timeblock" {
-            if let target = index.note(matching: host) {
+            if let target = note(forLink: url) {
                 show(target)
             } else {
                 queryText = host

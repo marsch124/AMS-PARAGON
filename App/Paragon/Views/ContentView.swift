@@ -205,6 +205,11 @@ struct ContentView: View {
                 AskNotesPage()
                     .environmentObject(model)
                     .environment(\.focusBarShown, false)
+            case .projectPick:
+                // Build 421: another app handed something over and asked for the chooser.
+                ProjectChooserSheet()
+                    .environmentObject(model)
+                    .environment(\.focusBarShown, false)
             case .settings:
                 NavigationStack {
                     SettingsView()
@@ -370,6 +375,10 @@ struct ContentView: View {
             if let title = ProcessInfo.processInfo.environment["PARAGON_OPEN_NOTE"],
                let url = URL(string: "amspara://" + (title.addingPercentEncoding(
                    withAllowedCharacters: .urlHostAllowed) ?? title)) {
+                model.afterUpdate { model.handle(url: url) }
+            }
+            // Build 421: the same for any link (a hand-over that asks for the project chooser).
+            if let link = ProcessInfo.processInfo.environment["PARAGON_OPEN_LINK"], let url = URL(string: link) {
                 model.afterUpdate { model.handle(url: url) }
             }
             #endif

@@ -103,9 +103,9 @@ final class SafeHandOversTests: XCTestCase {
         let group = try tempFolder()
         defer { try? fm.removeItem(at: group) }
         let file = group.appendingPathComponent("abilities/paragon.json")
-        XCTAssertEqual(Abilities.paragon, [], "a word goes in with the release that can do it")
+        XCTAssertEqual(Abilities.paragon, ["targetID", "key", "pickProject"], "a word goes in with the release that can do it (421)")
 
-        XCTAssertTrue(try Abilities(build: 420, can: Abilities.paragon).write(named: Abilities.paragonFile, inGroup: group))
+        XCTAssertTrue(try Abilities(build: 420, can: []).write(named: Abilities.paragonFile, inGroup: group))
         XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), #"{"build":420,"can":[]}"#)
         XCTAssertFalse(try Abilities(build: 420, can: []).write(named: Abilities.paragonFile, inGroup: group), "not written again")
         XCTAssertTrue(try Abilities(build: 421, can: ["targetID"]).write(named: Abilities.paragonFile, inGroup: group))

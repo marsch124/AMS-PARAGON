@@ -1705,15 +1705,25 @@ struct VoiceSection: View {
 /// counts after every look at the waiting list; the row asks once more when it appears.
 struct UnreadHandOversRow: View {
     @EnvironmentObject private var model: AppModel
+    @State private var showing = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            LabeledContent("Hand-overs not read", value: UnreadHandOvers.value(model.unreadHandOvers))
-                .accessibilityIdentifier("settings.capture.unread")
+            HStack(spacing: 10) {
+                LabeledContent("Hand-overs not read", value: UnreadHandOvers.value(model.unreadHandOvers))
+                    .accessibilityIdentifier("settings.capture.unread")
+                // Build 421: what the kept lines say, and Remove for each.
+                if model.unreadHandOvers > 0 {
+                    Button("Show") { showing = true }
+                        .buttonStyle(.borderless)
+                        .accessibilityIdentifier("settings.capture.unread.show")
+                }
+            }
             Text(UnreadHandOvers.hint(model.unreadHandOvers, damaged: model.damagedHandOvers))
                 .font(Txt.label)
                 .foregroundStyle(.soft)
         }
         .onAppear { model.readUnreadHandOvers() }
+        .sheet(isPresented: $showing) { UnreadPage().environmentObject(model) }
     }
 }

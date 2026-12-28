@@ -24,6 +24,8 @@ public struct NoteIndex: Sendable {
     public let notes: [Note]
     private let byLowercasedTitle: [String: Note]
     private let byPath: [String: Note]
+    /// Build 421: which project each hidden id belongs to (`ProjectID`).
+    let projectIDs: ProjectIDs
     /// Answers that depend on the notes alone, worked out once and kept (audit findings 37 to
     /// 39). **The notes of an index never change** — a changed note is a new index with nothing
     /// kept — so a kept answer can never be for older notes. Whatever else an answer depends
@@ -52,6 +54,7 @@ public struct NoteIndex: Sendable {
         }
         self.byLowercasedTitle = titles
         self.byPath = paths
+        self.projectIDs = ProjectIDs(notes: notes)
     }
 
     public func note(path: String) -> Note? { byPath[path] }

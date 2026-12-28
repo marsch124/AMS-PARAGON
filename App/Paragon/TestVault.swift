@@ -90,6 +90,22 @@ enum TestVault {
     /// A fresh vault with one of each kind of note, so no list is empty and the chain has
     /// something in it. Deleted and rebuilt on every launch: a test may never depend on what
     /// the test before it left.
+    /// Build 421 (`-paragon-unread-sample`): one hand-over this build cannot read, for the
+    /// Show page. Without the argument a sample left by a stopped test is cleared (only when
+    /// the file holds exactly the sample). `group`: the folder of the waiting list.
+    static func setUnreadSample(inGroup group: URL) {
+        let unread = group.appendingPathComponent(CaptureOutbox.unreadFileName)
+        let sample = Data((unreadSampleLine + "\n").utf8)
+        if ProcessInfo.processInfo.arguments.contains(unreadSampleArgument) {
+            // Never over a file that is there: on a real iPhone the group folder is the real one.
+            guard !FileManager.default.fileExists(atPath: unread.path) else { return }
+            try? FileManager.default.createDirectory(at: group, withIntermediateDirectories: true)
+            try? sample.write(to: unread, options: .withoutOverwriting)
+        } else if (try? Data(contentsOf: unread)) == sample {
+            try? FileManager.default.removeItem(at: unread)
+        }
+    }
+
     static func make() throws -> URL {
         let root = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
             .appendingPathComponent(folderName, isDirectory: true)
@@ -174,6 +190,16 @@ enum TestVault {
             let live = try vault.loadNote(relativePath: "Projects/\(project).md")
             _ = try vault.save(WeeklyTimeGoal.setting(300, on: live))
         }
+        // Build 421 (`-paragon-material-sample`): three things in the project's Material.
+        if ProcessInfo.processInfo.arguments.contains(materialSampleArgument) {
+            var live = try vault.loadNote(relativePath: "Projects/\(project).md")
+            for (title, address) in [("Route ideas", "seedboard://project?board=6F1C2A7E-0000-4000-8000-000000000421"),
+                                     ("Hut booking", "https://example.com/huts"),
+                                     ("Booking confirmed", "amsmailcompanion://m?id=421")] {
+                ParagonCore.Material.add(line: ParagonCore.Material.line(title: title, address: address), address: address, to: &live)
+            }
+            _ = try vault.save(live)
+        }
         return root
     }
 
@@ -194,5 +220,11 @@ enum TestVault {
     static let timeSampleArgument = "-paragon-time-sample"
     /// Build 409: also a weekly time goal of 5 h on the project.
     static let timeGoalSampleArgument = "-paragon-time-goal-sample"
+    /// Build 421: three lines in the project's Material (a mind map, a page, a mail).
+    static let materialSampleArgument = "-paragon-material-sample"
+    /// Build 421: one kept hand-over line of a kind this build does not know.
+    static let unreadSampleArgument = "-paragon-unread-sample"
+    static let unreadSampleWords = "Route ideas for the summer"
+    static let unreadSampleLine = #"{"id":"00000000-0000-4000-8000-000000000421","kind":"seedboard-later","text":"Route ideas for the summer","createdAt":"2026-12-20T09:00:00Z"}"#
 }
 #endif

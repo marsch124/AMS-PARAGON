@@ -1,0 +1,10 @@
+Build 421 (28 Dec 2026) — A project knows its things
+iPhone and iPad:
+1. Safari: Share › PARAGON › tap a project under "Or add to a project". The page says "Added to" and its name.
+2. Open PARAGON. The message names the project; Show opens it.
+3. On the project page: the new Material panel lists the page. Tap the line: it opens.
+4. Add link › Paste › Add. Then hold a line › Remove from Material › Undo.
+Mac:
+5. Safari: Share › PARAGON › click a project. Open PARAGON: it is in that project's Material.
+6. Right-click a Material line › Remove from Material › Undo. Add file › pick a PDF.
+7. Rename a project that has Material. Share one more page into it: it still arrives.

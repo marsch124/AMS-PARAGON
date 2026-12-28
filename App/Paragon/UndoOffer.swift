@@ -25,6 +25,8 @@ enum UndoableChange {
     case madeNote(RemovedTask, Note)
     /// A captured note removed from the Inbox.
     case inboxNote(InboxNotes.Removed)
+    /// Build 421: a line taken out of a project's Material: the line as it stood, and the project.
+    case material(line: String, title: String, path: String)
 }
 
 /// Build 393: where a message's **Show** button goes.
@@ -61,6 +63,8 @@ extension AppModel {
             unmakeNote(made, puttingBack: removed)
         case .inboxNote(let removed):
             putNoteBack(removed)
+        case .material(let line, let title, let path):
+            putMaterialBack(line, title: title, path: path)
         }
     }
 

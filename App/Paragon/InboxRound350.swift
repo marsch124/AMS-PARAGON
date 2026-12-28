@@ -108,7 +108,8 @@ extension AppModel {
     /// the second press, stops and files) **Record a Thought**. Called first by `handle(url:)`.
     /// Returns true when the link was one of these two.
     func handleCaptureControlLink(_ url: URL) -> Bool {
-        guard url.scheme?.lowercased() == CaptureItem.urlScheme, let host = url.host?.lowercased() else { return false }
+        // Build 421: the second link name (`amspara-pick`) opens the same doors.
+        guard CaptureItem.isOurScheme(url.scheme), let host = url.host?.lowercased() else { return false }
         #if os(macOS)
         // Build 403: `amspara://mail` sends the mails chosen in Apple Mail to the Inbox.
         if host == "mail" {

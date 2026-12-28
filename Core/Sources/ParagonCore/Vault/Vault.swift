@@ -768,6 +768,10 @@ public final class Vault {
         if note.frontmatter.string("type") == nil { note.frontmatter.set("type", kind.frontmatterType) }
         if note.frontmatter.string("created") == nil { note.frontmatter.set("created", DateOnly.today().description) }
         for (key, value) in extraFrontmatter { note.frontmatter.set(key, value) }
+        // Build 421: every project is born with its hidden id. Always a new one: an `id:` line
+        // that stands in a template (or came in with `extraFrontmatter`) would be one id for
+        // every project made from it.
+        if kind == .project { note.frontmatter.set(ProjectID.key, ProjectID.make()) }
         let cleanTags = TagName.cleaned(tags)
         if !cleanTags.isEmpty { note.frontmatter.set("tags", list: cleanTags) }
         // In the same write as the note itself, so there is never a note without them.
@@ -793,13 +797,17 @@ public final class Vault {
     /// Renames a note: its `title:`, its own `# Heading` when that still said the old title,
     /// and the file itself. References in other notes are the caller's to update
     /// (`Note.retargeting(_:to:)`), because that touches files this one knows nothing about.
-    public func rename(_ note: Note, to newTitle: String) throws -> Note {
+    public func rename(_ note: Note, to newTitle: String, idToWrite: String? = nil) throws -> Note {
         let clean = Frontmatter.oneLine(newTitle.trimmingCharacters(in: .whitespacesAndNewlines))  // build 420
         guard !clean.isEmpty, note.kind != .inbox, note.kind != .daily else {
             throw VaultError.invalidTitle
         }
         try stopIfNewerOnDisk(note)
-        var renamed = note.headingRenamed(from: note.displayTitle, to: clean)
+        // Build 421: the project's id is written in this same write, worked out from where it
+        // was before the rename, so it is the id every device already goes by. A conflict
+        // copy that is renamed becomes a note of its own and gets a new one.
+        var renamed = note.withProjectIDWritten(asNewNote: note.isConflictCopy, taking: idToWrite)
+            .headingRenamed(from: note.displayTitle, to: clean)
         renamed.frontmatter.set("title", clean)
 
         let folder = (note.relativePath as NSString).deletingLastPathComponent
@@ -907,7 +915,8 @@ public final class Vault {
     public func archive(_ note: Note) throws -> Note {
         guard note.kind != .archive, note.kind != .inbox, note.kind != .daily else { return note }
         try stopIfNewerOnDisk(note)
-        var archived = note
+        // Build 421: the id is written in the archive's own write, from the place it had.
+        var archived = note.withProjectIDWritten()
         // Build 272: an ending is a fact about the note, and archiving only puts it away. A
         // note that is Done, Missed or Dropped keeps its `status:` line (whatever spelling it
         // has) and its `ended:` day; before this, `status: archived` replaced the word, so an

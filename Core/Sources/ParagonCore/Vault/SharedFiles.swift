@@ -245,7 +245,7 @@ extension Vault {
     /// removed. When the note cannot be saved, the copies just made are taken out again and
     /// the error is thrown, so the item stays in the outbox whole and a later try starts clean.
     /// A file that is no longer waiting, or is neither a picture nor a PDF, is left out.
-    func fileShared(_ item: CaptureItem, into note: Note, filesRoot: URL?) throws -> Note {
+    func fileShared(_ item: CaptureItem, into note: Note, filesRoot: URL?, under heading: String = "Notes") throws -> Note {
         let fm = FileManager.default
         var note = note
         var placedNames: [String] = []
@@ -292,7 +292,7 @@ extension Vault {
             }
             let lines = item.fileLines(placed: placedNames, notePath: note.relativePath)
             guard !lines.isEmpty else { return note }
-            for line in lines { note.appendLine(line, under: "Notes") }
+            for line in lines { note.appendLine(line, under: heading, fromLevel: heading == Material.heading ? 2 : 1) }
             try save(note)
         } catch {
             for url in placedURLs { try? fm.removeItem(at: url) }

@@ -105,6 +105,16 @@ enum Marks {
         // Build 343: a Google notebook linked to a Resource — the ringed notebook from the
         // AMS-Icons catalog ("notebook"), so it is not mistaken for Linked notes' chain link.
         "notebook": .init(kind: .drawn(Marks.notebookPath)),
+        // Build 421: the kinds of a project's Material, one mark each: a mind map (a middle with
+        // four branches), a file (a paper clip), a page or video (a window that plays), a mail
+        // (the AMS-Icons envelope), and anything else (the arrow that means "opens another app",
+        // the same mark as everywhere else; not a diamond, the milestone's sign, and not the
+        // chain link, which is Linked notes on the same page).
+        "material.map": .init(kind: .drawn(Marks.materialMapPath)),
+        "material.file": .init(kind: .drawn(Marks.materialFilePath)),
+        "material.page": .init(kind: .drawn(Marks.materialPagePath)),
+        "material.mail": .init(kind: .drawn(Marks.materialMailPath)),
+        "material.other": .init(kind: .app(.openLink)),
         // Build 344: the views of the Projects page. Three rows (List), three columns of
         // different heights (Board), two cards with a line of words each (Cards) — not four
         // squares, which is an area.
@@ -214,6 +224,11 @@ enum Marks {
     static let mappinPath = "M12 20.5C8 15.5 6 12.5 6 9.5a6 6 0 0 1 12 0c0 3-2 6-6 11Z M12 7.6a1.9 1.9 0 1 0 0 3.8a1.9 1.9 0 1 0 0-3.8Z"
     static let personLinkedPath = "M12 4.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7Z M5 20c0-3.9 3.1-6.5 7-6.5s7 2.6 7 6.5"
     static let peoplePath = "M10 6a3 3 0 1 0 0 6a3 3 0 1 0 0-6Z M4 20c0-3.6 2.7-6 6-6s6 2.4 6 6 M15.2 5.3a2.6 2.6 0 1 1 1.3 4.9 M17.8 14.2c2.2.6 3.7 2.7 3.7 5.8"
+    /// Build 421: the kinds of a project's Material.
+    static let materialMapPath = "M9 9.5h6a2.5 2.5 0 0 1 0 5H9a2.5 2.5 0 0 1 0-5Z M7.6 9.6C6.6 7.2 6 5.5 3 5.5 M7.6 14.4C6.6 16.8 6 18.5 3 18.5 M16.4 9.6C17.4 7.2 18 5.5 21 5.5 M16.4 14.4C17.4 16.8 18 18.5 21 18.5"
+    static let materialFilePath = "M19.5 11.5L12.3 18.7a4.6 4.6 0 0 1-6.5-6.5L13.4 4.6a3.1 3.1 0 0 1 4.4 4.4L10.4 16.4a1.6 1.6 0 0 1-2.3-2.3L14.8 7.4"
+    static let materialPagePath = "M5 4.5h14a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2Z M3 8.5h18 M10.3 11.3v5.2l4.3-2.6Z"
+    static let materialMailPath = "M5 5.5h14c.8 0 1.5.7 1.5 1.5v10c0 .8-.7 1.5-1.5 1.5H5c-.8 0-1.5-.7-1.5-1.5V7c0-.8.7-1.5 1.5-1.5Z M4.2 6.6L12 13l7.8-6.4"
     /// Build 400 (his words: "it is not only search"): Browse = your places + search, so a
     /// folder with a magnifier at its lower right, on the 24-point grid in the library's style.
     static let browsePath = "M10 20H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h4.2l2 2H19a2 2 0 0 1 2 2v2 M3 9.5h8 M19.5 16a3.5 3.5 0 1 1-7 0a3.5 3.5 0 1 1 7 0 M18.6 18.6L21.5 21.5"

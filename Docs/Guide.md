@@ -323,6 +323,8 @@ Each part is one picture of the real screen and a few short lines. A number on a
 
 ## Signs in this app
 
+- **Five small green marks in Material** (project page): a middle with four branches = a mind map, a paper clip = a file or scan, a window with a play triangle = a page or video, an envelope = a mail, the arrow up and to the right = anything else (it opens another app).
+- **A full-colour Add capsule at the end of a row** (share page, Add to a project): tap the row and it goes into that project.
 - **A black circle with a number** (white at night) on a guide picture: the thing its line names.
 - **Tap to see it bigger** under a guide picture: opens it large, with its lines.
 - **Folder with a magnifier** (round button beside the iPhone tabs): Browse, your places and search.

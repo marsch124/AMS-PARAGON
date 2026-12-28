@@ -790,6 +790,13 @@ struct NoteEditorView: View {
                 .padding(.horizontal, Theme.gutter)
                 .padding(.vertical, 6)
             }
+            // Build 421: what belongs to the project and lives somewhere else.
+            if note.declaredKind == .project && !note.isArchived {
+                MaterialPanel(note: note, places: linkPlaces, openFile: { pictureHooks?.open($0) })
+                    .panel(note.tint)
+                    .padding(.horizontal, Theme.gutter)
+                    .padding(.vertical, 6)
+            }
             // Build 293: every picture in the note together, once there are two or more.
             let gallery = Pictures.galleryPaths(in: text, notePath: path, places: linkPlaces)
             if !gallery.isEmpty {

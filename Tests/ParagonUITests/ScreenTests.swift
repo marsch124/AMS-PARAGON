@@ -3347,6 +3347,83 @@ final class ScreenTests: XCTestCase {
 
     /// **Build 409:** a project page has **Start the clock** and a weekly time goal; with 5 h set,
     /// the time line measures against it. Pressing the clock shows the focus bar.
+    /// Build 421: a thing another app hands over with "show the chooser" is added to the project
+    /// he taps, and the project page lists it in Material with the Add capsules under it.
+    func testAHandOverGoesIntoTheProjectHePicksAndShowsInMaterial() {
+        app.terminate()
+        app = XCUIApplication()
+        app.launchArguments += ["-paragon-test-vault", "-paragon-material-sample"]
+        app.launchEnvironment["PARAGON_OPEN_LINK"] =
+            "amspara-pick://capture?text=Ferry%20timetable&url=https%3A%2F%2Fexample.com%2Fferry&pick=project&note=1"
+        app.launch()
+
+        XCTAssertTrue(element("pick.page").waitForExistence(timeout: 40), "The project chooser did not open. On screen: \(visibleTexts())")
+        XCTAssertTrue(spokenText(of: element("pick.words")).contains("Ferry timetable"), "The chooser does not say what is added. On screen: \(visibleTexts())")
+        XCTAssertTrue(element("pick.inbox").exists, "No Inbox row on the chooser.")
+        XCTAssertTrue(element("pick.cancel").exists, "No Cancel on the chooser.")
+        let chooser = XCTAttachment(screenshot: app.screenshot())
+        chooser.name = "421-chooser"
+        chooser.lifetime = .keepAlways
+        add(chooser)
+        let pick = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "pick.project.", "Kungsleden")).firstMatch
+        XCTAssertTrue(pick.waitForExistence(timeout: 10), "The trip is not offered. On screen: \(visibleTexts())")
+        pick.press()
+        XCTAssertTrue(element("pick.page").waitForNonExistence(timeout: 10), "The chooser stayed open after the pick.")
+
+        go(to: .projects)
+        let row = element("note.Projects/Plan the Kungsleden trip.md")
+        XCTAssertTrue(row.waitForExistence(timeout: 20), "The Projects list does not show the trip. On screen: \(visibleTexts())")
+        row.press()
+        let panel = reveal("material.panel", tries: 14)
+        XCTAssertTrue(panel.exists, "No Material panel on the project page. On screen: \(visibleTexts())")
+        _ = reveal("material.add.link", tries: 14)
+        let lines = app.descendants(matching: .any).matching(identifier: "material.line")
+        XCTAssertEqual(lines.count, 4, "Material should list the three sample things and the one handed over. On screen: \(visibleTexts())")
+        let handed = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == %@ AND label CONTAINS %@", "material.line", "Ferry timetable")).firstMatch
+        XCTAssertTrue(handed.exists, "The handed-over page is not in Material. On screen: \(visibleTexts())")
+        XCTAssertTrue(element("material.add.link").exists, "No Add link capsule.")
+        XCTAssertTrue(element("material.add.file").exists, "No Add file capsule.")
+        XCTAssertFalse(element("material.add.map").exists, "Add mind map is offered though no Seedboard here says it can open one.")
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "421-material"
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
+    /// Build 421: Settings › Quick capture › Hand-overs not read has **Show** when a line is
+    /// kept. The page lists it in plain words; **Remove** asks first, then the line is gone,
+    /// the page closes and the row says None.
+    func testAHandOverNotReadCanBeShownAndRemoved() throws {
+        app.terminate()
+        app = XCUIApplication()
+        app.launchArguments += ["-paragon-test-vault", "-paragon-unread-sample"]
+        app.launch()
+        let browse = element("tab.browse")
+        try XCTSkipUnless(browse.waitForExistence(timeout: appears), "The iPhone's way in to Settings; the others have their own.")
+        browse.press()
+        let gear = element("browse.settings")
+        XCTAssertTrue(gear.waitForExistence(timeout: 20), "Browse has no gear. On screen: \(visibleTexts())")
+        gear.press()
+        XCTAssertTrue(element("settings.search").waitForExistence(timeout: 20), "Settings did not open. On screen: \(visibleTexts())")
+        let show = reveal("settings.capture.unread.show", tries: 30)
+        XCTAssertTrue(show.waitForExistence(timeout: 10), "No Show beside Hand-overs not read. On screen: \(visibleTexts())")
+        show.press()
+        XCTAssertTrue(element("unread.page").waitForExistence(timeout: 10), "The page did not open. On screen: \(visibleTexts())")
+        let line = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Route ideas for the summer")).firstMatch
+        XCTAssertTrue(line.waitForExistence(timeout: 10), "The kept line's words are not shown. On screen: \(visibleTexts())")
+        XCTAssertTrue(element("unread.done").exists, "No Done on the page.")
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "421-unread"
+        shot.lifetime = .keepAlways
+        add(shot)
+        element("unread.remove").press()
+        let yes = app.buttons.matching(NSPredicate(format: "label == %@ AND identifier != %@", "Remove", "unread.remove")).firstMatch
+        XCTAssertTrue(yes.waitForExistence(timeout: 10), "Remove did not ask first. On screen: \(visibleTexts())")
+        yes.press()
+        XCTAssertTrue(element("unread.page").waitForNonExistence(timeout: 10), "The page stayed open after the last line was removed.")
+        XCTAssertTrue(element("settings.capture.unread.show").waitForNonExistence(timeout: 10), "Show is still offered with nothing kept.")
+    }
+
     func testAProjectHasAClockAndAWeeklyGoal() {
         app.terminate()
         app = XCUIApplication()

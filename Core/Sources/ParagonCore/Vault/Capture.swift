@@ -50,9 +50,28 @@ public struct CaptureItem: Codable, Equatable, Identifiable, Sendable {
     /// `text` of its own, so a PARAGON older than 341 cannot read it and skips it: it is never
     /// filed as a new task. It is never filed as one here either (`Vault.tickSeedboardDone`).
     public var seedboardDone: SeedboardDone?
+    /// Build 421: the hidden id of the project this belongs in (`ProjectID`, `p-` and twelve
+    /// hex letters). Nil for every line without one. **An optional field on the old shape**:
+    /// a PARAGON before 421 reads the line, files it where `target` says (writers put
+    /// `"inbox"` there) and, when the line has to wait, hands it back with the field in it.
+    public var targetID: String?
+    /// Build 421: the line's own mark, so the same thing handed over twice (two devices, a
+    /// press repeated) is added once. For a task it is the task's `^t` mark.
+    public var key: String?
+    /// Build 421: what the line becomes in its project: `task`, `milestone` or `material`
+    /// (`CaptureAs`). Kept as the word that was written; a word this build does not know
+    /// is filed the way `asTask` says.
+    public var asWord: String?
+    /// Build 421: this line was waiting in the unread file (`capture-unread.jsonl`) because an
+    /// older build could not read it. Never written into a line; set when it is taken in.
+    public var fromUnread = false
 
     public init(id: UUID = UUID(), text: String, url: URL? = nil, target: CaptureTarget = .inbox, asTask: Bool = true, createdAt: Date = Date(),
-                files: [String]? = nil, seedboardDone: SeedboardDone? = nil) {
+                files: [String]? = nil, seedboardDone: SeedboardDone? = nil,
+                targetID: String? = nil, key: String? = nil, as asKind: CaptureAs? = nil) {
+        self.targetID = targetID
+        self.key = key
+        self.asWord = asKind?.rawValue
         self.seedboardDone = seedboardDone
         self.files = files
         self.id = id
@@ -68,6 +87,15 @@ public struct CaptureItem: Codable, Equatable, Identifiable, Sendable {
     private enum Keys: String, CodingKey {
         case id, text, url, target, asTask, createdAt, files
         case kind, words, board, place, path, when
+        case targetID, key
+        case asWord = "as"
+    }
+
+    /// Two lines are the same when they say the same; where one came from is not part of it.
+    public static func == (a: CaptureItem, b: CaptureItem) -> Bool {
+        a.id == b.id && a.text == b.text && a.url == b.url && a.target == b.target && a.asTask == b.asTask
+            && a.createdAt == b.createdAt && a.files == b.files && a.seedboardDone == b.seedboardDone
+            && a.targetID == b.targetID && a.key == b.key && a.asWord == b.asWord
     }
 
     public init(from decoder: Decoder) throws {
@@ -89,6 +117,11 @@ public struct CaptureItem: Codable, Equatable, Identifiable, Sendable {
                   url: try c.decodeIfPresent(URL.self, forKey: .url), target: try c.decode(CaptureTarget.self, forKey: .target),
                   asTask: try c.decode(Bool.self, forKey: .asTask), createdAt: try c.decode(Date.self, forKey: .createdAt),
                   files: try c.decodeIfPresent([String].self, forKey: .files))
+        // Build 421: the three optional fields. A field of another shape than a word (a
+        // newer writer's) is read as "not there": the line is still filed, never unread.
+        targetID = (try? c.decodeIfPresent(String.self, forKey: .targetID)) ?? nil
+        key = (try? c.decodeIfPresent(String.self, forKey: .key)) ?? nil
+        asWord = (try? c.decodeIfPresent(String.self, forKey: .asWord)) ?? nil
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -109,11 +142,30 @@ public struct CaptureItem: Codable, Equatable, Identifiable, Sendable {
         try c.encode(asTask, forKey: .asTask)
         try c.encode(createdAt, forKey: .createdAt)
         try c.encodeIfPresent(files, forKey: .files)
+        try c.encodeIfPresent(targetID, forKey: .targetID)
+        try c.encodeIfPresent(key, forKey: .key)
+        try c.encodeIfPresent(asWord, forKey: .asWord)
     }
 
-    /// Parses `amspara://capture?text=...&url=...&target=inbox|today|<note path>&note=1`.
+    /// Build 421: the second link name. It opens the same door; that it is registered tells
+    /// an app outside PARAGON's app group "this PARAGON has the project chooser".
+    public static let pickScheme = "amspara-pick"
+    public static func isOurScheme(_ scheme: String?) -> Bool {
+        let scheme = scheme?.lowercased()
+        return scheme == urlScheme || scheme == pickScheme
+    }
+
+    /// Build 421: `…&pick=project` — the sender asks PARAGON to show its project chooser.
+    public static func asksForProjectChooser(_ url: URL) -> Bool {
+        guard isOurScheme(url.scheme), url.host?.lowercased() == "capture",
+              let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems else { return false }
+        return items.first { $0.name == "pick" }?.value?.lowercased() == "project"
+    }
+
+    /// Parses `amspara://capture?text=...&url=...&target=inbox|today|<note path>&note=1`,
+    /// and since build 421 `&targetID=<project id>`, `&key=<mark>`, `&as=task|milestone|material`.
     public init?(url: URL) {
-        guard url.scheme?.lowercased() == Self.urlScheme, url.host?.lowercased() == "capture",
+        guard Self.isOurScheme(url.scheme), url.host?.lowercased() == "capture",
               let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
         let items = components.queryItems ?? []
         func value(_ name: String) -> String? { items.first { $0.name == name }?.value }
@@ -126,6 +178,10 @@ public struct CaptureItem: Codable, Equatable, Identifiable, Sendable {
         let asNote = ["1", "true", "yes"].contains((value("note") ?? "").lowercased())
         self.init(text: text.isEmpty ? (link?.absoluteString ?? "") : text, url: link,
                   target: CaptureTarget(queryValue: value("target")), asTask: !asNote)
+        // Build 421. Only a whole id counts; anything else is "no project named".
+        targetID = ProjectID.cleaned(value("targetID"))
+        key = value("key").flatMap { $0.isEmpty ? nil : String($0.prefix(80)) }
+        asWord = value("as").flatMap { CaptureAs(rawValue: $0.lowercased())?.rawValue }
     }
 
     /// The URL that reproduces this capture, for Shortcuts and tests.
@@ -136,6 +192,9 @@ public struct CaptureItem: Codable, Equatable, Identifiable, Sendable {
         var items = [URLQueryItem(name: "text", value: text), URLQueryItem(name: "target", value: target.queryValue)]
         if let url { items.append(URLQueryItem(name: "url", value: url.absoluteString)) }
         if !asTask { items.append(URLQueryItem(name: "note", value: "1")) }
+        if let targetID { items.append(URLQueryItem(name: "targetID", value: targetID)) }
+        if let key { items.append(URLQueryItem(name: "key", value: key)) }
+        if let asWord { items.append(URLQueryItem(name: "as", value: asWord)) }
         components.queryItems = items
         return components.url
     }
@@ -297,8 +356,12 @@ public struct CaptureOutbox: Sendable {
             .map { folder.appendingPathComponent($0) }
         // Unread lines this build can read by now: the unread file becomes a taken file, so
         // they are filed below and the rest goes back into a new unread file.
+        // Build 421: such a line is marked (`fromUnread`), so the app can tell a hand-over that
+        // waited weeks for an update from one made a moment ago (`CaptureItem.lateForm`).
+        // The taken file carries it in its name (second review): a look that was stopped
+        // half-way leaves the file behind, and the next look must still know where it came from.
         if let unread = try? Data(contentsOf: unreadURL), !Self.lines(in: unread).read.isEmpty {
-            let again = folder.appendingPathComponent("capture-outbox.\(UUID().uuidString).jsonl")
+            let again = folder.appendingPathComponent("\(Self.fromUnreadPrefix)\(UUID().uuidString).jsonl")
             if (try? fm.moveItem(at: unreadURL, to: again)) != nil { batches.append(again) }
         }
         let taken = folder.appendingPathComponent("capture-outbox.\(UUID().uuidString).jsonl")
@@ -327,11 +390,16 @@ public struct CaptureOutbox: Sendable {
             while !waiting.isEmpty {
                 let line = waiting.removeFirst()
                 do {
-                    try file(line.item)
+                    var item = line.item
+                    item.fromUnread = Self.cameFromUnread(batch)
+                    try file(item)
                     filed += 1
                 } catch {
                     kept.append(line.item)
-                    if (try? append(raw: line.raw)) == nil { stuck.append(line) }
+                    // Build 421: a line that came out of the unread file goes back there, not
+                    // into the outbox, so it is still known as one that waited for an update.
+                    let back: URL? = Self.cameFromUnread(batch) ? unreadURL : nil
+                    if (try? append(raw: line.raw, to: back)) == nil { stuck.append(line) }
                 }
                 takeWhatWasAdded()
                 var text = Data()
@@ -453,6 +521,10 @@ public struct CaptureOutbox: Sendable {
     }
 
     /// `capture-outbox.<id>.jsonl`: lines a run took out of the outbox and has not finished.
+    /// Build 421: the name of a taken file that was the unread file (`capture-unread.jsonl`).
+    static let fromUnreadPrefix = "capture-outbox.unread-"
+    static func cameFromUnread(_ batch: URL) -> Bool { batch.lastPathComponent.hasPrefix(fromUnreadPrefix) }
+
     static func isTakenFile(_ name: String) -> Bool {
         name.hasPrefix("capture-outbox.") && name.hasSuffix(".jsonl") && name != "capture-outbox.jsonl"
     }
@@ -490,10 +562,25 @@ public extension Vault {
         if let files = item.files, !files.isEmpty {
             return try fileShared(item, into: note, filesRoot: filesRoot)
         }
-        if item.asTask {
-            note.append(task: TaskParser.normalized(TaskItem(title: item.lineText)))
+        // Build 421: a line with a key is never added twice, and its task carries the key as
+        // its mark. A Material line that ends up here (its project was not found) is a plain
+        // line with its link, never a task.
+        if item.asKind == .material {
+            // Not twice (second review): the same line standing in the note already is "there".
+            let line = Material.line(text: item.text, url: item.url).line
+            if note.lines.contains(line) { return note }
+            note.appendLine(line, under: "Notes")
+        } else if item.asTask {
+            var task = TaskParser.normalized(TaskItem(title: item.lineText))
+            if let mark = item.taskMark {
+                if note.holdsTask(marked: mark) { return note }
+                task.id = mark
+            }
+            note.append(task: task)
         } else {
-            note.appendLine("- " + item.lineText, under: "Notes")
+            let line = "- " + item.lineText
+            if item.key != nil, note.lines.contains(line) { return note }
+            note.appendLine(line, under: "Notes")
         }
         try save(note)
         return note

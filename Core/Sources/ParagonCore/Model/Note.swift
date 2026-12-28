@@ -330,19 +330,23 @@ public struct Note: Equatable, Identifiable, Sendable {
     /// Appends a task at the end of the `## Tasks` section (created if missing).
     /// Returns the task with its final `lineIndex`.
     @discardableResult
-    public mutating func append(task: TaskItem, sectionHeading: String = "Tasks") -> TaskItem {
+    public mutating func append(task: TaskItem, sectionHeading: String = "Tasks", fromLevel: Int = 1) -> TaskItem {
         var inserted = task.withIDForNewRepeat(avoiding: Set(tasks.compactMap(\.id)))
-        inserted.lineIndex = appendLine(inserted.serialized, under: sectionHeading)
+        inserted.lineIndex = appendLine(inserted.serialized, under: sectionHeading, fromLevel: fromLevel)
         return inserted
     }
 
     /// Appends a line at the end of a `## Heading` section (created at the end of the note if missing).
     /// Returns the index of the inserted line.
     @discardableResult
-    public mutating func appendLine(_ line: String, under sectionHeading: String) -> Int {
+    ///
+    /// Build 421, `fromLevel`: the lowest heading level that counts as the section. Material
+    /// and Milestones pass 2, so a project that is itself called "Material" (its title line is
+    /// `# Material`) does not have its whole note taken for the section.
+    public mutating func appendLine(_ line: String, under sectionHeading: String, fromLevel: Int = 1) -> Int {
         var current = lines
         let index: Int
-        if let heading = current.firstIndex(where: { Self.isHeading($0, titled: sectionHeading) }) {
+        if let heading = current.firstIndex(where: { Self.isHeading($0, titled: sectionHeading) && Self.headingLevel($0) >= fromLevel }) {
             let level = Self.headingLevel(current[heading])
             var end = heading + 1
             while end < current.count {

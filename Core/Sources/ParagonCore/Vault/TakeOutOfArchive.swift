@@ -12,7 +12,8 @@ public extension Vault {
                           status: String?, syncWasOff: Bool = false) throws -> Note {
         guard note.kind == .archive, !originalPath.isEmpty else { return note }
         try stopIfNewerOnDisk(note)
-        var back = note
+        // Build 421: a project's id is written in this same write, from the place it had.
+        var back = note.withProjectIDWritten()
         back.frontmatter.remove("archived")
         if !syncWasOff { back.frontmatter.remove("sync") }
         if back.frontmatter.string("status") == NoteStatus.archived.rawValue {

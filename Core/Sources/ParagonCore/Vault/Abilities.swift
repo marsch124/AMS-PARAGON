@@ -32,11 +32,16 @@ public struct Abilities: Codable, Equatable, Sendable {
     public static let seedboardFile = "seedboard.json"
     public static let pomoTimerFile = "pomotimer.json"
 
-    /// What this PARAGON understands. **Build 420: nothing yet** — the words `targetID`, `key`
-    /// and `pickProject` come with the release that can do them (421), never earlier, then
-    /// `filemateGroup` and `worked`. A word goes in here in the same commit as the code that
-    /// keeps its promise.
-    public static let paragon: [String] = []
+    /// What this PARAGON understands. A word goes in here in the same commit as the code that
+    /// keeps its promise. **Build 421:** `targetID` (a line goes straight into the project with
+    /// that id), `key` (the same key is never added twice), `pickProject` (the project chooser:
+    /// `amspara://capture?…&pick=project`). Still to come: `filemateGroup`, `worked`.
+    ///
+    /// **For a reader:** this file is never taken back when PARAGON is removed from a device,
+    /// so the file alone does not prove PARAGON is there. An app in the group asks the system
+    /// as well whether a link name of PARAGON's opens (`amspara-pick`) before it offers a
+    /// button; an app outside the group can only ask that.
+    public static let paragon: [String] = ["targetID", "key", "pickProject"]
 
     private enum Keys: String, CodingKey { case build, can }
 

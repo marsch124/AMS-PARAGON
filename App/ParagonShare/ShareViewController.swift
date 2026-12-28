@@ -41,7 +41,7 @@ final class ShareViewController: NSViewController {
         let model = ShareModel(context: extensionContext)
         self.model = model
         let host = NSHostingView(rootView: ShareCaptureView(model: model))
-        host.frame = NSRect(x: 0, y: 0, width: 420, height: 360)
+        host.frame = NSRect(x: 0, y: 0, width: 420, height: 480)
         view = host
         preferredContentSize = host.frame.size
         model.load()
@@ -70,6 +70,13 @@ final class ShareModel: ObservableObject {
     @Published var loading = true
     @Published var target: CaptureTarget = .inbox
     @Published var asNote = false
+    /// Build 421: the projects a share can go straight into, as the app listed them last.
+    @Published private(set) var projects: [ShareProjects.Project] = []
+    /// No list yet: this PARAGON was not opened since it began to write one.
+    @Published private(set) var projectsMissing = false
+    @Published var projectSearch = ""
+    /// The project the share was just added to: the sheet says so before it closes.
+    @Published private(set) var addedTo: String?
 
     private weak var context: NSExtensionContext?
     private let itemID = UUID()
@@ -104,9 +111,30 @@ final class ShareModel: ObservableObject {
         return !files.isEmpty || url != nil || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
+    // MARK: Projects (build 421)
+
+    /// More projects than this get a search field; this many show while nothing is typed.
+    static let projectsShown = 6
+    private static let matchesShown = 30
+
+    /// Never the whole list: it may hold a thousand.
+    var shownProjects: [ShareProjects.Project] {
+        let typed = projectSearch.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !typed.isEmpty else { return Array(projects.prefix(Self.projectsShown)) }
+        return Array(ShareProjects.matching(typed, in: projects).prefix(Self.matchesShown))
+    }
+
+    private func loadProjects() {
+        guard let container else { return }   // the red line already says so
+        guard let list = ShareProjects.read(inGroup: container) else { projectsMissing = true; return }
+        var seen = Set<String>()
+        projects = list.projects.filter { seen.insert($0.id).inserted }
+    }
+
     // MARK: Reading what was shared
 
     func load() {
+        loadProjects()
         let items = (context?.inputItems as? [NSExtensionItem]) ?? []
         let providers = items.flatMap { $0.attachments ?? [] }
         let title = items.first?.attributedContentText?.string ?? ""
@@ -246,18 +274,46 @@ final class ShareModel: ObservableObject {
     private var saved = false
 
     func save() {
-        guard !saved, let outbox else { return }
-        let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
         // A share with files is written as note lines: a picture is not a task.
         let item = CaptureItem(id: itemID, text: words, url: url, target: target,
                                asTask: files.isEmpty ? !asNote : false,
                                files: files.isEmpty ? nil : files.map(\.relative))
+        if write(item) { context?.completeRequest(returningItems: nil) }
+    }
+
+    /// Build 421: one tap on a project. The target stays the Inbox: a PARAGON before 421 does
+    /// not know `targetID` and files the line there.
+    func add(to project: ShareProjects.Project) {
+        guard canSave else { return }
+        // A thing with a link is Material: also when the sending app gave the address as words.
+        let isMaterial = url != nil || !files.isEmpty || !Material.line(text: words, url: nil).address.isEmpty
+        let item = CaptureItem(id: itemID, text: words, url: url, target: .inbox,
+                               asTask: files.isEmpty ? !asNote : false,
+                               files: files.isEmpty ? nil : files.map(\.relative),
+                               targetID: project.id,
+                               as: isMaterial ? .material : (asNote ? nil : .task))
+        guard write(item) else { return }
+        addedTo = project.title
+        let context = self.context
+        Task {
+            try? await Task.sleep(for: .milliseconds(900))
+            context?.completeRequest(returningItems: nil)
+        }
+    }
+
+    private var words: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    /// Leaves the line in the outbox, once. False when it was there already or could not be written.
+    private func write(_ item: CaptureItem) -> Bool {
+        guard !saved, let outbox else { return false }
         do {
             try outbox.append(item)
             saved = true
-            context?.completeRequest(returningItems: nil)
+            return true
         } catch {
-            problems.append("Could not be saved: \(error.localizedDescription)")
+            let problem = "Could not be saved: \(error.localizedDescription)"
+            if !problems.contains(problem) { problems.append(problem) }
+            return false
         }
     }
 
@@ -299,8 +355,8 @@ struct ShareCaptureView: View {
 
     private var footnote: String {
         model.files.isEmpty
-            ? "Filed into your notes the next time PARAGON opens. Add >2026-09-10 for a date, !! for priority, #tags as usual."
-            : "Filed into your notes the next time PARAGON opens: pictures into the Pictures folder, PDFs into Attachments, with a line in the note. Until then they wait on this device."
+            ? "Filed into your notes the next time PARAGON opens on this device. Add >2026-09-10 for a date, !! for priority, #tags as usual."
+            : "Filed into your notes the next time PARAGON opens on this device: pictures into the Pictures folder, PDFs into Attachments, with a line in the note. Until then they wait here."
     }
 
     @ViewBuilder private var fileRows: some View {
@@ -346,8 +402,75 @@ struct ShareCaptureView: View {
         .accessibilityIdentifier("share.target")
     }
 
-    #if os(iOS)
+    // MARK: Projects (build 421)
+
+    private static let projectsHeader = "Or add to a project"
+
+    private var hasProjectSearch: Bool { model.projects.count > ShareModel.projectsShown }
+    @FocusState private var findingProject: Bool
+
+    private var projectSearchField: some View {
+        TextField("Find a project", text: $model.projectSearch)
+            .autocorrectionDisabled()
+            .focused($findingProject)
+            .accessibilityIdentifier("share.projects.search")
+    }
+
+    private var projectsMissingLine: some View {
+        Text("Open PARAGON once to list your projects here.")
+            .font(.caption).foregroundStyle(.secondary)
+    }
+
+    /// The whole row is the button; the full-colour **Add** says so.
+    @ViewBuilder private var projectRows: some View {
+        let shown = model.shownProjects
+        ForEach(shown) { project in
+            Button { model.add(to: project) } label: {
+                HStack(spacing: 8) {
+                    // `Color.primary`: inside a button plain `.primary` would be the tint.
+                    Text(project.title).foregroundStyle(Color.primary)
+                        .lineLimit(1).truncationMode(.middle)
+                    Spacer(minLength: 0)
+                    Text("Add")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.white)
+                        .padding(.horizontal, 10).padding(.vertical, 2)
+                        .background(tint, in: Capsule())
+                        .fixedSize()
+                }
+                .contentShape(Rectangle())
+                .opacity(model.canSave ? 1 : 0.5)
+            }
+            #if os(macOS)
+            .buttonStyle(.plain)
+            #endif
+            .disabled(!model.canSave)
+            .accessibilityIdentifier("share.project.\(project.id)")
+        }
+        if shown.isEmpty {
+            Text("No project found").font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    /// In place of the form for a moment, then the sheet closes.
+    private func confirmation(_ title: String) -> some View {
+        VStack(spacing: 8) {
+            Image(systemName: "checkmark.circle.fill").font(.largeTitle).foregroundStyle(tint)
+            Text("Added to \(title)").font(.headline)
+                .multilineTextAlignment(.center).lineLimit(3).truncationMode(.middle)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("share.added")
+    }
+
     var body: some View {
+        if let title = model.addedTo { confirmation(title) } else { form }
+    }
+
+    #if os(iOS)
+    private var form: some View {
         NavigationStack {
             Form {
                 Section {
@@ -381,6 +504,18 @@ struct ShareCaptureView: View {
                 } footer: {
                     Text(footnote)
                 }
+                if model.projectsMissing {
+                    Section { projectsMissingLine }
+                } else if !model.projects.isEmpty {
+                    Section {
+                        if hasProjectSearch { projectSearchField }
+                        projectRows
+                    } header: {
+                        Text(Self.projectsHeader)
+                    } footer: {
+                        Text("One tap adds it to the project. It shows on your other devices after PARAGON was opened on this device.")
+                    }
+                }
             }
             // The parts sit close together: the whole sheet is in view with the keyboard up.
             .listSectionSpacing(.compact)
@@ -402,7 +537,28 @@ struct ShareCaptureView: View {
         .tint(tint)
     }
     #else
-    var body: some View {
+    /// A handful of rows is as tall as its words; a searchable list scrolls.
+    @ViewBuilder private var projectPart: some View {
+        if model.projectsMissing {
+            projectsMissingLine
+        } else if !model.projects.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(Self.projectsHeader).font(.caption).foregroundStyle(.secondary)
+                if hasProjectSearch { projectSearchField.textFieldStyle(.roundedBorder) }
+                if model.projects.count > 4 {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 4) { projectRows }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .frame(maxHeight: 130)
+                } else {
+                    VStack(alignment: .leading, spacing: 4) { projectRows }
+                }
+            }
+        }
+    }
+
+    private var form: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("PARAGON").font(.headline)
             TextField(wordsPrompt, text: $model.text, axis: .vertical)
@@ -433,6 +589,7 @@ struct ShareCaptureView: View {
             if model.files.isEmpty {
                 Toggle("As note, not task", isOn: $model.asNote)
             }
+            projectPart
             Text(footnote)
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -443,15 +600,16 @@ struct ShareCaptureView: View {
                 // Escape is Cancel, Return is Save.
                 Button("Cancel") { model.cancel() }
                     .keyboardShortcut(.cancelAction)
+                // Not while he types in "Find a project": Return there must not save to the Inbox.
                 Button("Save") { model.save() }
-                    .keyboardShortcut(.defaultAction)
+                    .keyboardShortcut(findingProject ? nil : .defaultAction)
                     .buttonStyle(.borderedProminent)
                     .tint(tint)
                     .disabled(!model.canSave)
             }
         }
         .padding(16)
-        .frame(width: 420, height: 360, alignment: .topLeading)
+        .frame(width: 420, height: 480, alignment: .topLeading)
     }
     #endif
 }
