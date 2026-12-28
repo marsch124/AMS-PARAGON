@@ -245,7 +245,10 @@ public extension NoteIndex {
             let titleHits = terms.filter { title.contains($0) }.count
             // Build 296: each picture's words with where they come from, a sketch or a picture.
             let read: [(sketch: Bool, text: String)] = pictureText.isEmpty || terms.isEmpty ? [] :
-                Pictures.matches(in: note.body, notePath: note.relativePath)
+                // Build 420: an archived note's pictures are found where they are; "is there"
+                // is "was read", since only files that are there have words.
+                Pictures.matches(in: note.body, notePath: note.relativePath,
+                                 places: LinkPlaces(former: LinkPlaces.formerPlaces(of: note, archiveFolder: nil)) { pictureText[$0] != nil })
                     .compactMap { m in pictureText[m.path].map { (Pictures.isSketch(m.path), $0) } }
             let pictures = read.map(\.text).joined(separator: "\n")
             let pictureLower = pictures.lowercased()

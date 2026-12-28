@@ -249,22 +249,25 @@ public struct CaptureOutbox: Sendable {
         try handle.write(contentsOf: line)
     }
 
-    /// Items waiting in the outbox, oldest first. Lines that fail to decode are skipped.
+    /// Items waiting in the outbox, oldest first. Lines that fail to decode are skipped
+    /// here (this only looks); taking them in keeps them (`drain`).
     public func peek() -> [CaptureItem] {
         guard let data = try? Data(contentsOf: fileURL) else { return [] }
-        return data.split(separator: 0x0A).compactMap { try? Self.decoder.decode(CaptureItem.self, from: $0) }
-            .sorted { $0.createdAt < $1.createdAt }
+        return Self.lines(in: data).read.map(\.item).sorted { $0.createdAt < $1.createdAt }
     }
 
     /// Returns the waiting items and empties the outbox. The file is renamed first, so an
     /// item the share extension appends meanwhile lands in a fresh outbox and is not lost.
+    /// Build 420: a line this build cannot read goes into the unread file first; when that
+    /// cannot be written, nothing is taken and the outbox is put back as it was.
     public func drain() -> [CaptureItem] {
-        let taken = fileURL.deletingLastPathComponent().appendingPathComponent("capture-outbox.\(UUID().uuidString).jsonl")
+        let taken = folder.appendingPathComponent("capture-outbox.\(UUID().uuidString).jsonl")
         guard (try? FileManager.default.moveItem(at: fileURL, to: taken)) != nil else { return [] }
-        defer { try? FileManager.default.removeItem(at: taken) }
         guard let data = try? Data(contentsOf: taken) else { return [] }
-        return data.split(separator: 0x0A).compactMap { try? Self.decoder.decode(CaptureItem.self, from: $0) }
-            .sorted { $0.createdAt < $1.createdAt }
+        let lines = Self.lines(in: data)
+        guard keepUnread(lines.unread) else { return [] }   // the taken file stays for the next run
+        try? FileManager.default.removeItem(at: taken)
+        return lines.read.map(\.item).sorted { $0.createdAt < $1.createdAt }
     }
 
     /// Puts items back, e.g. ones that could not be filed yet.
@@ -283,40 +286,152 @@ public struct CaptureOutbox: Sendable {
     /// outbox and is struck then. A file like that left by a run that was stopped is picked up
     /// first by the next run. At worst the one item being filed at that moment is filed twice;
     /// none is lost.
+    ///
+    /// **Build 420 — a line this build cannot read is kept, never thrown away.** Until then
+    /// such a line (another app's newer shape, a line cut off half-way) was dropped when the
+    /// taken file was written again or removed. Now it goes into `capture-unread.jsonl` beside
+    /// the outbox, byte for byte, **before** the taken file is touched; when that file cannot be
+    /// written the line stays in the taken file. At every run the unread file is looked at
+    /// again: a line this build can read by now (PARAGON was updated) is taken in like any other.
+    /// A line that goes back into the outbox goes back **as it was written**, so fields a newer
+    /// writer added (`targetID`, `key`, `as`) are still there for a newer PARAGON.
     @discardableResult
     public func drain(filing file: (CaptureItem) throws -> Void) -> (filed: Int, kept: [CaptureItem]) {
         let fm = FileManager.default
-        let folder = fileURL.deletingLastPathComponent()
         var batches = ((try? fm.contentsOfDirectory(atPath: folder.path)) ?? [])
             .filter { Self.isTakenFile($0) }.sorted()
             .map { folder.appendingPathComponent($0) }
+        // Unread lines this build can read by now: the unread file becomes a taken file, so
+        // they are filed below and the rest goes back into a new unread file.
+        if let unread = try? Data(contentsOf: unreadURL), !Self.lines(in: unread).read.isEmpty {
+            let again = folder.appendingPathComponent("capture-outbox.\(UUID().uuidString).jsonl")
+            if (try? fm.moveItem(at: unreadURL, to: again)) != nil { batches.append(again) }
+        }
         let taken = folder.appendingPathComponent("capture-outbox.\(UUID().uuidString).jsonl")
         if (try? fm.moveItem(at: fileURL, to: taken)) != nil { batches.append(taken) }
         var filed = 0
         var kept: [CaptureItem] = []
         for batch in batches {
-            guard let data = try? Data(contentsOf: batch) else { continue }
-            var waiting = data.split(separator: 0x0A).compactMap { try? Self.decoder.decode(CaptureItem.self, from: $0) }
-                .sorted { $0.createdAt < $1.createdAt }
+            guard var onDisk = try? Data(contentsOf: batch) else { continue }
+            let first = Self.lines(in: onDisk)
+            var waiting = first.read.sorted { $0.item.createdAt < $1.item.createdAt }
+            // Unread lines that could not be put into the unread file: they stay in this file.
+            var unreadHere: [Data] = keepUnread(first.unread) ? [] : first.unread
             // Could neither be filed nor put back into the outbox: they stay in this file.
-            var stuck: [CaptureItem] = []
-            while let item = waiting.first {
+            var stuck: [Line] = []
+            // A writer that had this file open before it was taken may still add a line to
+            // it: whatever stands after the bytes last seen is read as well.
+            func takeWhatWasAdded() {
+                guard let now = try? Data(contentsOf: batch), now.count > onDisk.count, now.starts(with: onDisk) else { return }
+                let added = Self.lines(in: now.dropFirst(onDisk.count))
+                waiting += added.read
+                if !keepUnread(added.unread) { unreadHere += added.unread }
+                onDisk = now
+            }
+            while !waiting.isEmpty {
+                let line = waiting.removeFirst()
                 do {
-                    try file(item)
+                    try file(line.item)
                     filed += 1
                 } catch {
-                    kept.append(item)
-                    if (try? append(item)) == nil { stuck.append(item) }
+                    kept.append(line.item)
+                    if (try? append(raw: line.raw)) == nil { stuck.append(line) }
                 }
-                waiting.removeFirst()
-                let left = (stuck + waiting).compactMap { try? Self.encoder.encode($0) }
+                takeWhatWasAdded()
                 var text = Data()
-                for line in left { text.append(line); text.append(0x0A) }
-                try? text.write(to: batch, options: .atomic)
+                for raw in stuck.map(\.raw) + waiting.map(\.raw) + unreadHere { text.append(raw); text.append(0x0A) }
+                if (try? text.write(to: batch, options: .atomic)) != nil { onDisk = text }
             }
-            if stuck.isEmpty { try? fm.removeItem(at: batch) }
+            takeWhatWasAdded()
+            if waiting.isEmpty, stuck.isEmpty, unreadHere.isEmpty { try? fm.removeItem(at: batch) }
         }
         return (filed, kept)
+    }
+
+    // MARK: Lines this build cannot read (build 420)
+
+    /// The file beside the outbox where lines this build cannot read are kept.
+    public static let unreadFileName = "capture-unread.jsonl"
+    public var unreadURL: URL { folder.appendingPathComponent(Self.unreadFileName) }
+    private var folder: URL { fileURL.deletingLastPathComponent() }
+
+    /// One line of the waiting list: what it says, and the bytes it was written with.
+    struct Line {
+        var item: CaptureItem
+        var raw: Data
+    }
+
+    /// The lines of a waiting file: those this build can read, and the others as they stand.
+    /// A blank line is nothing.
+    static func lines(in data: Data) -> (read: [Line], unread: [Data]) {
+        var read: [Line] = []
+        var unread: [Data] = []
+        for piece in data.split(separator: 0x0A) {
+            // A writer on another system may end its lines with CR LF.
+            var raw = Data(piece)
+            while let last = raw.last, last == 0x0D || last == 0x20 || last == 0x09 { raw.removeLast() }
+            guard !raw.isEmpty else { continue }
+            if let item = try? decoder.decode(CaptureItem.self, from: raw) {
+                read.append(Line(item: item, raw: raw))
+            } else {
+                unread.append(raw)
+            }
+        }
+        return (read, unread)
+    }
+
+    /// Puts lines into the unread file, each only once however often it is handed in (a run
+    /// that was stopped hands the same line in again). False when the file could not be written.
+    @discardableResult
+    func keepUnread(_ lines: [Data]) -> Bool {
+        guard !lines.isEmpty else { return true }
+        var there = Set<Data>()
+        if FileManager.default.fileExists(atPath: unreadURL.path) {
+            guard let data = try? Data(contentsOf: unreadURL) else { return false }
+            there = Set(Self.lines(in: data).unread)
+        }
+        for line in lines where there.insert(line).inserted {
+            guard (try? append(raw: line, to: unreadURL)) != nil else { return false }
+        }
+        return true
+    }
+
+    /// How many lines are kept because this build cannot read them (Settings › Quick capture).
+    public var unreadCount: Int {
+        guard let data = try? Data(contentsOf: unreadURL) else { return 0 }
+        return Self.lines(in: data).unread.count
+    }
+
+    /// Every item id that stands anywhere in the waiting files — the outbox, the taken files
+    /// and the unread file — read from the bytes, so a line this build cannot read (or one cut
+    /// off half-way) still keeps the pictures that wait for it (`SharedFiles.sweep`).
+    public func idsNamedInWaitingFiles() -> Set<UUID> {
+        let names = ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [])
+            .filter { Self.isTakenFile($0) } + [fileURL.lastPathComponent, Self.unreadFileName]
+        var ids = Set<UUID>()
+        for name in names {
+            guard let data = try? Data(contentsOf: folder.appendingPathComponent(name)) else { continue }
+            let text = String(decoding: data, as: UTF8.self)
+            let ns = text as NSString
+            for m in Self.idPattern.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
+                if let id = UUID(uuidString: ns.substring(with: m.range)) { ids.insert(id) }
+            }
+        }
+        return ids
+    }
+
+    private static let idPattern = try! NSRegularExpression(
+        pattern: "[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}")
+
+    /// One line at the end of a waiting file, as it stands.
+    private func append(raw line: Data, to url: URL? = nil) throws {
+        let url = url ?? fileURL
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let fd = open(url.path, O_WRONLY | O_APPEND | O_CREAT, 0o644)
+        guard fd >= 0 else { throw CocoaError(.fileWriteUnknown) }
+        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        defer { try? handle.close() }
+        try handle.write(contentsOf: line + [0x0A])
     }
 
     /// `capture-outbox.<id>.jsonl`: lines a run took out of the outbox and has not finished.

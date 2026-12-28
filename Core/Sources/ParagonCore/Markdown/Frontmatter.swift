@@ -56,6 +56,8 @@ public struct Frontmatter: Equatable, Sendable {
     public subscript(key: String) -> FrontmatterValue? {
         get { storage[key] }
         set {
+            // Build 420: a value is one line. See `oneLine`.
+            let newValue = newValue.map(Self.oneLine)
             guard newValue != storage[key] else { return }
             keepWhatIsNotTheValue(of: key)
             if let newValue {
@@ -70,6 +72,25 @@ public struct Frontmatter: Equatable, Sendable {
                 }
             }
         }
+    }
+
+    /// Build 420: **a value never holds a line break.** This form writes `key: value` on one
+    /// line; a title pasted or dictated with a break in it was written over two, the second
+    /// line read as prose, and with that the whole block stopped being the note's facts —
+    /// title, due day, status and all. Every kind of break (and the spaces around it) becomes
+    /// one space, at the moment the value is set, so what is held is what will be read back.
+    static func oneLine(_ value: FrontmatterValue) -> FrontmatterValue {
+        switch value {
+        case .string(let s): return .string(oneLine(s))
+        case .list(let items): return .list(items.map(oneLine))
+        }
+    }
+
+    public static func oneLine(_ s: String) -> String {
+        guard s.contains(where: \.isNewline) else { return s }
+        return s.split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            .joined(separator: " ")
     }
 
     private mutating func appendRaw(_ line: String) {

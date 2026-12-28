@@ -6135,3 +6135,14 @@ The shared "All keys" window (AMS-Keys package, fixed-keys form `KeysWindow(grou
 - **"Remove"/"Removed" on screen, never "Delete".** The key, identifiers and folder "Deleted" stay as they are.
 - **Values in `AppModel.swift` that lost `private` for the three extension files** say in a comment who may set them. A view never does.
 - `xcodegen` adds the files of `Docs/what-to-test` to the project as resources; look at the project diff after running it.
+
+## Build 420 — safe hand-overs (28 Dec 2026)
+- Release R1 of the plan "from idea to project" (memory note `project_usecase_idea_to_project`, sections 6–9; shared names in section 7). Spec: HowItWorks.md, the "Build 420 —" line. Tests: `SafeHandOversTests`, one per rule.
+- **A waiting-list line is never dropped.** Read waiting files only through `CaptureOutbox.lines(in:)`; a line this build cannot read goes to `capture-unread.jsonl` (`keepUnread`) BEFORE its taken file is rewritten or removed. Never `compactMap { try? decode }` over a waiting file again.
+- **A line goes back as its own bytes** (`append(raw:)`), never re-encoded: a newer writer's fields must survive an older PARAGON.
+- **The line shape of `capture-outbox.jsonl` is shared** with Seedboard, Packing (`ScanDoors.swift`), Beast Mode, SimCard Menu and the share sheet: new fields are optional, never a new `kind` or `target` case an old build cannot read (it would land in the unread file there).
+- **`Abilities.paragon` gets a word in the same commit as the code that keeps it.** Empty in 420. `targetID`, `key`, `pickProject` belong to 421.
+- **A frontmatter value is one line** (`Frontmatter.oneLine`, in the setter). Text put into a template's frontmatter by hand (`Templates.fill`) must be made one line first.
+- **File links are read through `LinkPlaces`** (`vault.linkPlaces(for:)`, or `LinkPlaces(for:root:archiveFolder:)` off the main actor). A new screen that shows a note's pictures or PDFs passes `places:`; never rewrite the links when a note moves.
+- Not touched: the Reminders sync (that is R4).
+

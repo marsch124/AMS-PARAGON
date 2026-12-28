@@ -172,7 +172,7 @@ enum AppSheet: String, Identifiable {
 
 /// Bumped on every push so the running build can be told apart from an older one.
 enum BuildStamp {
-    static let number = 419
+    static let number = 420
 }
 
 @MainActor
@@ -5900,9 +5900,30 @@ final class AppModel: ObservableObject {
     /// `group.…` folder is not listed: the sandbox refuses it to the Mac app.
     static var outboxURLs: [URL] { [outboxURL] }
 
+    /// Build 420: this PARAGON's ability file in the app group (`Abilities`), so Seedboard and
+    /// PomoTimer know which build is here and what it understands. Written at start and each
+    /// time the waiting list is looked at; only when what it says changed.
+    func noteAbilities() {
+        let group = Self.outboxURL.deletingLastPathComponent()
+        do {
+            if try Abilities(build: BuildStamp.number, can: Abilities.paragon).write(named: Abilities.paragonFile, inGroup: group) {
+                log("abilities: written for build \(BuildStamp.number)")
+            }
+        } catch {
+            log("abilities: could not be written: \(error.localizedDescription)")
+        }
+    }
+
+    /// Build 420: how many hand-over lines are kept because this build cannot read them
+    /// (Settings › Quick capture). Read from the file each time it is asked: it is tiny.
+    var unreadHandOvers: Int {
+        Self.outboxURLs.reduce(0) { $0 + CaptureOutbox(fileURL: $1).unreadCount }
+    }
+
     /// Files everything the share extension left in the outbox. Returns how many items were filed.
     @discardableResult
     func drainOutbox() -> Int {
+        noteAbilities()
         guard let vault else { return 0 }
         // Build 368: the same moments — the vault has opened, the app came to the front — are when
         // Finance Steward's messages are read and the project list is written again.
@@ -5940,9 +5961,15 @@ final class AppModel: ObservableObject {
             filed += result.filed - tickLines
             tickLines = 0
             kept += result.kept.count
+            // Build 420: said in the log each time, so a line that waits there is not a secret.
+            let unread = outbox.unreadCount
+            if unread > 0 { log("capture: \(unread) line\(unread == 1 ? "" : "s") this build cannot read, kept in \(CaptureOutbox.unreadFileName)") }
             // Build 318: files of a share that was closed half-way, once they are a day old.
             if FileManager.default.fileExists(atPath: outbox.filesURL.path) {
-                SharedFiles.sweep(root: outbox.filesURL, keeping: Set(outbox.peek().map(\.id)).union(result.kept.map(\.id)))
+                // Build 420: also the files of a line this build cannot read, or that still
+                // stands in a taken file: every id named anywhere in the waiting files.
+                SharedFiles.sweep(root: outbox.filesURL, keeping: Set(outbox.peek().map(\.id)).union(result.kept.map(\.id))
+                    .union(outbox.idsNamedInWaitingFiles()))
             }
         }
         guard filed + kept + ticked > 0 else { return 0 }

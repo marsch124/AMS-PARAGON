@@ -697,11 +697,14 @@ extension AppModel {
         // was done here, on the main thread, at each save. It is now part of the background
         // work, after the three seconds, from the notes as they were when it was asked.
         let notes = notes
+        let archiveFolder = vault?.config.archiveFolder ?? "Archive"
         pictureReading = Task { [weak self] in
             try? await Task.sleep(for: .seconds(3))
             let words: [String: String]? = await Task.detached(priority: .utility) {
                 let paths = Set(notes.flatMap { note in
-                    Pictures.matches(in: note.body, notePath: note.relativePath).map(\.path)
+                    // Build 420: an archived note's pictures are read where they are.
+                    Pictures.matches(in: note.body, notePath: note.relativePath,
+                                     places: LinkPlaces(for: note, root: root, archiveFolder: archiveFolder)).map(\.path)
                 })
                 return paths.isEmpty ? nil : PictureReader.read(paths: paths, root: root)
             }.value

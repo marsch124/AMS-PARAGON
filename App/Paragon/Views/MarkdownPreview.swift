@@ -54,6 +54,9 @@ struct MarkdownPreview: View {
         var result: [Block] = []
         var codeLines: [String]?
         var paragraph: [String] = []
+        // Build 420: a picture or PDF link of an archived note is read from where the note was.
+        // From `root`, not the model: the printed note has no model.
+        let places = root.map { LinkPlaces(for: note, root: $0, archiveFolder: nil) }
         // Only the blocks Plan and Today count: a line with times under `## Worked` or in his
         // journal is not one, and must not be drawn in the plan's orange (build 256).
         let planBlocks = DayPlan.blocksByLine(in: note)
@@ -101,7 +104,7 @@ struct MarkdownPreview: View {
                 result.append(.planBlock(plan))
                 continue
             }
-            if let attachment = SharedFiles.attachment(inLine: line, notePath: note.relativePath) {
+            if let attachment = SharedFiles.attachment(inLine: line, notePath: note.relativePath, places: places) {
                 flushParagraph()
                 result.append(.attachment(attachment))
                 continue

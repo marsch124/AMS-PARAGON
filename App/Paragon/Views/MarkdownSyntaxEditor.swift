@@ -90,6 +90,8 @@ enum FormatAction { case bold, italic, strike, heading }
 struct PictureHooks {
     /// The note, from the vault's root, so `../Sketches/…` can be found.
     var notePath: String
+    /// Build 420: where the note was before, so a link written there still finds its file.
+    var places: LinkPlaces? = nil
     var root: URL
     /// Raised when a picture file changed (a sketch drawn on again), so it is loaded afresh.
     var version: Int
@@ -140,9 +142,9 @@ enum PictureText {
                         cache: inout [String: PlatformImage]) -> (text: String, pictures: [(Int, PictureAttachment)]) {
         guard let hooks else { return (markdown, []) }
         // Build 318: PDFs ride the same way as pictures, each drawn as a row.
-        let files = SharedFiles.pdfMatches(in: markdown, notePath: hooks.notePath)
+        let files = SharedFiles.pdfMatches(in: markdown, notePath: hooks.notePath, places: hooks.places)
         let fileLabels = Dictionary(files.map { ($0.range.location, $0.label) }, uniquingKeysWith: { a, _ in a })
-        let matches = (Pictures.matches(in: markdown, notePath: hooks.notePath)
+        let matches = (Pictures.matches(in: markdown, notePath: hooks.notePath, places: hooks.places)
             + files.map { Pictures.Match(range: $0.range, path: $0.path) })
             .sorted { $0.range.location < $1.range.location }
         guard !matches.isEmpty else { return (markdown, []) }

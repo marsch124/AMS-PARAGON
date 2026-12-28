@@ -81,6 +81,65 @@ public enum Sketches {
     }
 }
 
+/// Build 420: **a file link still opens after its note was moved.** A link to a picture or a
+/// PDF is written relative to the note (`../Pictures/x.png`), and only the note moves when it
+/// is archived, put back or moved: read from the new place, the same words pointed at a file
+/// that is not there, so an archived note lost every picture and PDF. The words in the note
+/// are **not** rewritten (an older build on another device would not undo that on Put back).
+/// Instead a link is read as written first; when no file is there, it is read from each place
+/// the note had before, and the first place where the file is wins. With no file anywhere the
+/// answer is the one as written, as it always was.
+public struct LinkPlaces: Sendable {
+    /// The places the note had before, the most likely first, each a note path from the root.
+    public var former: [String]
+    /// Whether a file (a path from the vault's root) is there.
+    public var exists: @Sendable (String) -> Bool
+
+    public init(former: [String], exists: @escaping @Sendable (String) -> Bool) {
+        self.former = former
+        self.exists = exists
+    }
+
+    /// The places a note may have had: out of the Archive (an archived note sits in
+    /// `Archive/<the path it had>`), the paths it remembers (`former-paths:`, newest first),
+    /// and — for a note that is not archived — inside the Archive, where it may have been when
+    /// a link was added. `archiveFolder` nil: taken from an archived note's own path.
+    public static func formerPlaces(of note: Note, archiveFolder: String?) -> [String] {
+        var places: [String] = []
+        func add(_ path: String) {
+            if !path.isEmpty, path != note.relativePath, !places.contains(path) { places.append(path) }
+        }
+        let parts = note.relativePath.split(separator: "/").map(String.init)
+        let archive = archiveFolder ?? (note.kind == .archive ? parts.first : nil)
+        if let archive, !archive.isEmpty, note.relativePath.hasPrefix(archive + "/") {
+            add(String(note.relativePath.dropFirst(archive.count + 1)))
+        }
+        note.formerPaths.reversed().forEach(add)
+        if let archive, !archive.isEmpty, !note.relativePath.hasPrefix(archive + "/") {
+            add(archive + "/" + note.relativePath)
+        }
+        return places
+    }
+
+    /// The file a link means, from the vault's root.
+    func resolve(_ path: String, from notePath: String) -> String? {
+        let asWritten = Sketches.resolve(path, from: notePath)
+        guard !former.isEmpty else { return asWritten }
+        if let asWritten, exists(asWritten) { return asWritten }
+        for place in former {
+            if let there = Sketches.resolve(path, from: place), exists(there) { return there }
+        }
+        return asWritten
+    }
+}
+
+extension Sketches {
+    /// A link's file, read from where the note is and — build 420 — from where it was.
+    static func resolve(_ path: String, from notePath: String, places: LinkPlaces?) -> String? {
+        places?.resolve(path, from: notePath) ?? resolve(path, from: notePath)
+    }
+}
+
 /// Pictures inside the text (build 289): every `![…](path)` to a picture file in the vault —
 /// sketches, photos, pictures added in Obsidian — with where it is and the file it means.
 public enum Pictures {
@@ -95,12 +154,12 @@ public enum Pictures {
     }
 
     /// Every picture link in `text`, in order.
-    public static func matches(in text: String, notePath: String) -> [Match] {
+    public static func matches(in text: String, notePath: String, places: LinkPlaces? = nil) -> [Match] {
         let ns = text as NSString
         return Sketches.imageRegex.matches(in: text, range: NSRange(location: 0, length: ns.length)).compactMap { m in
             let raw = ns.substring(with: m.range(at: 1))
             let decoded = raw.removingPercentEncoding ?? raw
-            guard let path = Sketches.resolve(decoded, from: notePath), isPicture(path) else { return nil }
+            guard let path = Sketches.resolve(decoded, from: notePath, places: places), isPicture(path) else { return nil }
             return Match(range: m.range, path: path)
         }
     }
@@ -247,10 +306,10 @@ public extension Pictures {
     /// Build 294: the gallery's order changed by a drag — `moving` takes `onto`'s place and the
     /// pictures between shift along. Each picture's first line moves into another picture's
     /// slot; the words around them stay where they were. Unknown paths change nothing.
-    static func reordering(_ text: String, notePath: String, moving: String, onto: String) -> String {
+    static func reordering(_ text: String, notePath: String, places: LinkPlaces? = nil, moving: String, onto: String) -> String {
         guard moving != onto else { return text }
         var seen = Set<String>()
-        let firsts = matches(in: text, notePath: notePath).filter { seen.insert($0.path).inserted }
+        let firsts = matches(in: text, notePath: notePath, places: places).filter { seen.insert($0.path).inserted }
         guard let from = firsts.firstIndex(where: { $0.path == moving }),
               let to = firsts.firstIndex(where: { $0.path == onto }) else { return text }
         let ns = text as NSString
@@ -265,9 +324,9 @@ public extension Pictures {
 
     /// The pictures for a note's gallery: each file once, in the order they appear. Empty
     /// below two — one picture is already in plain sight in the text.
-    static func galleryPaths(in text: String, notePath: String) -> [String] {
+    static func galleryPaths(in text: String, notePath: String, places: LinkPlaces? = nil) -> [String] {
         var seen = Set<String>()
-        let paths = matches(in: text, notePath: notePath).map(\.path).filter { seen.insert($0).inserted }
+        let paths = matches(in: text, notePath: notePath, places: places).map(\.path).filter { seen.insert($0).inserted }
         return paths.count >= 2 ? paths : []
     }
 }

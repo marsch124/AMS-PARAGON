@@ -23,7 +23,7 @@ public enum SettingsFinder {
         .init(id: "morning", title: "Morning reminder", words: "remind me to start the day notification time"),
         .init(id: "evening", title: "Evening reminder", words: "remind me to close the day notification time"),
         .init(id: "reviewReminder", title: "Weekly review reminder", words: "remind me to do the weekly review notification day time"),
-        .init(id: "capture", title: "Quick capture", words: "capture panel menu bar key any app share inbox shortcut"),
+        .init(id: "capture", title: "Quick capture", words: "capture panel menu bar key any app share inbox shortcut hand-overs not read kept waiting"),
         .init(id: "place", title: "Place name", words: "add the place name location capture"),
         .init(id: "places", title: "Home and Work", words: "remind me at a place home work address arrive leave location"),
         .init(id: "siri", title: "Siri and Shortcuts", words: "open shortcuts actions voice"),

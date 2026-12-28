@@ -752,7 +752,8 @@ public final class Vault {
     /// template's own `tags:` line survives when no tag was chosen.
     public func createNote(kind: ParaKind, title: String, extraFrontmatter: [(String, String)] = [],
                            tags: [String] = [], template: String? = nil, taskLines: [String] = []) throws -> Note {
-        let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Build 420: one line before it goes into the template's `title:` line and the heading.
+        let cleanTitle = Frontmatter.oneLine(title.trimmingCharacters(in: .whitespacesAndNewlines))
         guard kind != .daily, let folder = config.folder(for: kind) else { throw VaultError.invalidTitle }
         // The file's name may be a shortened form of a very long title; the title itself is
         // written whole into `title:` below, which is what lists and `[[links]]` go by.
@@ -793,7 +794,7 @@ public final class Vault {
     /// and the file itself. References in other notes are the caller's to update
     /// (`Note.retargeting(_:to:)`), because that touches files this one knows nothing about.
     public func rename(_ note: Note, to newTitle: String) throws -> Note {
-        let clean = newTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        let clean = Frontmatter.oneLine(newTitle.trimmingCharacters(in: .whitespacesAndNewlines))  // build 420
         guard !clean.isEmpty, note.kind != .inbox, note.kind != .daily else {
             throw VaultError.invalidTitle
         }

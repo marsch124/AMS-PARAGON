@@ -791,14 +791,14 @@ struct NoteEditorView: View {
                 .padding(.vertical, 6)
             }
             // Build 293: every picture in the note together, once there are two or more.
-            let gallery = Pictures.galleryPaths(in: text, notePath: path)
+            let gallery = Pictures.galleryPaths(in: text, notePath: path, places: linkPlaces)
             if !gallery.isEmpty {
                 NoteGallery(paths: gallery, version: sketchVersion, tint: note.tint,
                             open: { pictureHooks?.open($0) },
                             copyWords: { model.copyPictureWords($0) },
                             move: { moving, onto in
                                 guard !note.isOnlyForReading else { return }
-                                let reordered = Pictures.reordering(text, notePath: path, moving: moving, onto: onto)
+                                let reordered = Pictures.reordering(text, notePath: path, places: linkPlaces, moving: moving, onto: onto)
                                 text = reordered
                                 // In Read there is no editor on the page to hear the change and
                                 // save it (audit finding 48).
@@ -885,10 +885,17 @@ struct NoteEditorView: View {
         Binding(get: { !frontmatterFolded }, set: { frontmatterFolded = !$0 })
     }
 
+    /// Build 420: where this note was before, so its picture and PDF links still find their
+    /// files after it was archived, put back or moved.
+    private var linkPlaces: LinkPlaces? {
+        guard let vault = model.vault, let note = model.note(at: path) else { return nil }
+        return vault.linkPlaces(for: note)
+    }
+
     /// Build 288/289: pictures in the text, the pencil and the photo button.
     private var pictureHooks: PictureHooks? {
         guard let root = model.vault?.rootURL else { return nil }
-        return PictureHooks(notePath: path, root: root, version: sketchVersion,
+        return PictureHooks(notePath: path, places: linkPlaces, root: root, version: sketchVersion,
                             sketch: { offset in sketch = SketchRequest(offset: offset, picturePath: nil) },
                             photo: { offset, camera in
                                 photoOffset = offset

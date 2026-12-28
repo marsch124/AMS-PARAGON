@@ -433,6 +433,9 @@ struct SettingsView: View {
                     .font(Txt.label)
                     .foregroundStyle(.soft)
                 #endif
+                // Build 420: a line another app handed over that this build cannot read is
+                // kept, and counted here. Always shown, so "None" is said too.
+                UnreadHandOversRow()
             }
             .id("settings.block.capture")
             }
@@ -1697,3 +1700,21 @@ struct VoiceSection: View {
     }
 }
 #endif
+
+/// Build 420, Settings › Quick capture: how many hand-over lines are kept unread.
+/// The count is read when the row comes on screen, not at every redraw of Settings.
+struct UnreadHandOversRow: View {
+    @EnvironmentObject private var model: AppModel
+    @State private var count = 0
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            LabeledContent("Hand-overs not read", value: UnreadHandOvers.value(count))
+                .accessibilityIdentifier("settings.capture.unread")
+            Text(UnreadHandOvers.hint(count))
+                .font(Txt.label)
+                .foregroundStyle(.soft)
+        }
+        .onAppear { count = model.unreadHandOvers }
+    }
+}

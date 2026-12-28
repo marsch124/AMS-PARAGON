@@ -164,14 +164,14 @@ public enum SharedFiles {
 
     /// The picture or PDF a line is: the line holds one markdown link to a picture or a PDF in
     /// the vault and nothing else (a leading `- ` aside). Nil for every other line.
-    public static func attachment(inLine line: String, notePath: String) -> Attachment? {
+    public static func attachment(inLine line: String, notePath: String, places: LinkPlaces? = nil) -> Attachment? {
         var words = line.trimmingCharacters(in: .whitespaces)
         if words.hasPrefix("- ") || words.hasPrefix("* ") { words = String(words.dropFirst(2)).trimmingCharacters(in: .whitespaces) }
         let ns = words as NSString
         guard let m = linkRegex.firstMatch(in: words, range: NSRange(location: 0, length: ns.length)),
               m.range.location == 0, m.range.length == ns.length else { return nil }
         let raw = ns.substring(with: m.range(at: 2))
-        guard let path = Sketches.resolve(raw.removingPercentEncoding ?? raw, from: notePath) else { return nil }
+        guard let path = Sketches.resolve(raw.removingPercentEncoding ?? raw, from: notePath, places: places) else { return nil }
         let isImageLink = words.hasPrefix("!")
         let label = ns.substring(with: m.range(at: 1)).trimmingCharacters(in: .whitespaces)
         if Pictures.isPicture(path), isImageLink {
@@ -192,11 +192,11 @@ public enum SharedFiles {
 
     /// Every link to a PDF inside the vault, in order: `[words](Attachments/x.pdf)`, and the
     /// `![…](…)` spelling as well.
-    public static func pdfMatches(in text: String, notePath: String) -> [PDFMatch] {
+    public static func pdfMatches(in text: String, notePath: String, places: LinkPlaces? = nil) -> [PDFMatch] {
         let ns = text as NSString
         return linkRegex.matches(in: text, range: NSRange(location: 0, length: ns.length)).compactMap { m in
             let raw = ns.substring(with: m.range(at: 2))
-            guard let path = Sketches.resolve(raw.removingPercentEncoding ?? raw, from: notePath), isPDF(path) else { return nil }
+            guard let path = Sketches.resolve(raw.removingPercentEncoding ?? raw, from: notePath, places: places), isPDF(path) else { return nil }
             return PDFMatch(range: m.range, path: path, label: ns.substring(with: m.range(at: 1)))
         }
     }
@@ -302,5 +302,23 @@ extension Vault {
             try? fm.removeItem(at: filesRoot.appendingPathComponent(item.id.uuidString, isDirectory: true))
         }
         return note
+    }
+}
+
+public extension Vault {
+    /// Build 420: where this note's file links are read from when the file is not where the
+    /// words say (`LinkPlaces`): the note was archived, put back or moved since.
+    func linkPlaces(for note: Note) -> LinkPlaces {
+        LinkPlaces(for: note, root: rootURL, archiveFolder: config.archiveFolder)
+    }
+}
+
+public extension LinkPlaces {
+    /// For a note in a vault on disk: a file "is there" also while iCloud still holds it.
+    /// `archiveFolder` nil (a screen that has no settings at hand): taken from the note's path.
+    init(for note: Note, root: URL, archiveFolder: String?) {
+        self.init(former: LinkPlaces.formerPlaces(of: note, archiveFolder: archiveFolder)) { path in
+            CloudFiles.exists(root.appendingPathComponent(path))
+        }
     }
 }

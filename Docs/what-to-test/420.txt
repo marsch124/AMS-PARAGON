@@ -1,0 +1,6 @@
+Build 420 (28 Dec 2026) — Safe hand-overs
+Nothing looks different, except one line in Settings.
+1. Settings › Quick capture: the new line "Hand-overs not read" says None.
+2. Share a web page from Safari to PARAGON. It is in the Inbox, as before.
+3. Open an archived note that has a picture or a PDF. It shows again.
+4. Mac: the same three steps. In Seedboard, send an idea to PARAGON: it arrives as before.
