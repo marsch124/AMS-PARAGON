@@ -1665,9 +1665,9 @@ struct NoteRow: View {
         case .project:
             if progress.total > 0 { parts.append("\(progress.done) of \(progress.total)") }
             if let due = note.dueDate {
-                let days = due.days(since: .today())
-                if days < 0 { overdue = true }
-                parts.append(days == 0 ? "Due today" : (days > 0 ? "Due in \(days) d" : "\(-days) d overdue"))
+                // Build 424: the one wording of a project's date. It read "Due in 11 d".
+                if due < .today(), note.noteStatus == .active, !note.isArchived { overdue = true }
+                parts.append(ProjectLine.deadlineText(due, today: .today()))
             }
         case .goal:
             if let roll = goalProgress, let fraction = roll.fraction {
@@ -1676,13 +1676,13 @@ struct NoteRow: View {
             if let target = note.targetDate { parts.append("by \(DayWords.plain(target))") }
             else if let horizon = note.horizon { parts.append(horizon.label) }
         case .area:
-            if note.openTasks.count > 0 { parts.append("\(note.openTasks.count) open") }
+            if note.taskCount.open > 0 { parts.append(TaskCount.openText(note.taskCount.open)) }
         case .resource:
             if !note.related.isEmpty { parts.append("\(note.related.count) linked") }
         case .daily:
             if let due = note.dueDate { parts.append(DayWords.plain(due)) }
         default:
-            if note.openTasks.count > 0 { parts.append("\(note.openTasks.count) open") }
+            if note.taskCount.open > 0 { parts.append(TaskCount.openText(note.taskCount.open)) }
             if let due = note.dueDate {
                 let days = due.days(since: .today())
                 if days < 0 { overdue = true }
@@ -1711,7 +1711,7 @@ struct NoteRow: View {
                 if let second = secondLine {
                     Text(second.text)
                         .font(Txt.listSecond)
-                        .foregroundStyle(second.overdue ? AnyShapeStyle(Color.red) : AnyShapeStyle(.secondary))
+                        .foregroundStyle(second.overdue ? AnyShapeStyle(Theme.late.ink) : AnyShapeStyle(.secondary))
                         .lineLimit(1)
                 }
             }

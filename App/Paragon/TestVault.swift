@@ -134,6 +134,43 @@ enum TestVault {
         try vault.save(syncState: state, deviceID: "test-vault-device")
     }
 
+    /// Build 424 (`-paragon-projects-sample`): six more running projects, so Today's **Projects**
+    /// has a late one, a stalled one, one with days left, one with no next task, and more than
+    /// five rows (so **Show all 7** shows). Every name is invented.
+    private static func addProjectsSample(to vault: Vault) throws {
+        let today = DateOnly.today()
+        func done(_ daysAgo: Int) -> String { "@done(\(today.adding(days: -daysAgo)) 10:00)" }
+        func make(_ title: String, created: Int, due: Int?, _ lines: [String]) throws {
+            var note = try vault.createNote(kind: .project, title: title)
+            note.body = "# \(title)\n\n## Tasks\n" + lines.joined(separator: "\n") + (lines.isEmpty ? "" : "\n")
+            note.frontmatter.set("created", today.adding(days: -created).description)
+            if let due { note.frontmatter.set("due", today.adding(days: due).description) }
+            _ = try vault.save(note)
+        }
+        // Late: its deadline passed four days ago, and its next task is two days over.
+        try make(lateProject, created: 40, due: -4,
+                 ["- [x] Find the old policy \(done(6))", "- [x] Compare three offers \(done(3))",
+                  "- [ ] \(lateTask) >\(today.adding(days: -2))", "- [ ] Sign the new policy", "- [ ] File the papers"])
+        // Stalled: nothing finished for 16 days.
+        try make(stalledProject, created: 30, due: nil,
+                 ["- [x] Buy the paint \(done(16))", "- [ ] \(stalledTask)", "- [ ] First coat", "- [ ] Second coat"])
+        // Days left: nine.
+        try make(soonProject, created: 20, due: 9,
+                 ["- [x] Ask who comes \(done(5))", "- [x] Pick a day \(done(4))", "- [x] Write the invitation \(done(1))",
+                  "- [ ] Book the hall", "- [ ] Order the food", "- [ ] Borrow the long tables", "- [ ] Make a playlist"])
+        // No next task: all three are finished, and the project is still running. A deadline
+        // in 25 days puts it among the first five.
+        try make(finishedTasksProject, created: 12, due: 25,
+                 ["- [x] Scan the old albums \(done(8))", "- [x] Name the folders \(done(5))", "- [x] Make a backup \(done(2))"])
+        try make("Learn the new camera", created: 3, due: 40,
+                 ["- [ ] Read the first three chapters", "- [ ] Try the night setting"])
+        try make(emptyProject, created: 1, due: nil, [])
+        // One late task outside every project, so Today's Overdue has a row and its heading shows.
+        var home = try vault.createNote(kind: .area, title: "Home")
+        home.body += "\n- [ ] \(overdueTask) >\(today.adding(days: -3))\n"
+        _ = try vault.save(home)
+    }
+
     static func make() throws -> URL {
         let root = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
             .appendingPathComponent(folderName, isDirectory: true)
@@ -170,6 +207,7 @@ enum TestVault {
         }
         _ = try vault.save(trip)
         if ProcessInfo.processInfo.arguments.contains(alarmSampleArgument) { try addAlarmSample(to: vault) }
+        if ProcessInfo.processInfo.arguments.contains(projectsSampleArgument) { try addProjectsSample(to: vault) }
         // A project that is already over (build 262), so the line "Done on … · after 41 days ·
         // 2 tasks finished" has something to say. Its body is **set**, never added to, so the
         // project template's own open task is not in it (build 162). Its two ticked tasks carry
@@ -270,6 +308,16 @@ enum TestVault {
     static let alarmSampleArgument = "-paragon-alarm-sample"
     static let alarmTask = "Book the ferry"
     static let noAlarmTask = "Buy the map of the trail"
+    /// Build 424, pictures and the screen test: six more running projects for Today's Projects.
+    static let projectsSampleArgument = "-paragon-projects-sample"
+    static let lateProject = "Renew the boat insurance"
+    static let lateTask = "Call the insurer"
+    static let stalledProject = "Paint the garden fence"
+    static let stalledTask = "Sand the old paint"
+    static let soonProject = "Summer party for the club"
+    static let finishedTasksProject = "Sort the family photos"
+    static let emptyProject = "Winter tyres"
+    static let overdueTask = "Pay the chimney sweep"
     /// Build 408: adds one worked line with a place to today's note.
     static let timeSampleArgument = "-paragon-time-sample"
     /// Build 409: also a weekly time goal of 5 h on the project.

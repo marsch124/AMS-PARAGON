@@ -370,9 +370,9 @@ struct RowFact: View {
     static let gap: CGFloat = 12
 }
 
-/// A task's deadline on its row (build 316): the deadline's own red mark — a pennant on the
+/// A task's deadline on its row (build 316): the deadline's own mark — a pennant on the
 /// finish line, not the project's flag — and "3 days left", "Due today" or "2 days late". The
-/// words turn red on the day itself and after it. A finished task keeps a grey mark and the
+/// mark and the words take the late colour (`Theme.late`, build 424) on the day itself and after it. A finished task keeps a grey mark and the
 /// plain date.
 struct DeadlineLabel: View {
     let task: TaskItem
@@ -385,12 +385,14 @@ struct DeadlineLabel: View {
                     .accessibilityLabel("Deadline \(deadline.description)")
             } else {
                 HStack(spacing: RowFact.markGap) {
+                    // Build 424: the one late colour, on the day itself and after it; before
+                    // that day the mark is grey like the words (it was always red).
                     MarkImage("deadline", text: .footnote)
-                        .rowTint(Color.red)
+                        .rowTint(TaskDeadline.isPressing(deadline, on: today) ? Theme.late.ink : Theme.soft)
                     if TaskDeadline.isPressing(deadline, on: today) {
                         Text(TaskDeadline.words(until: deadline, from: today))
                             .lineLimit(1)
-                            .rowTint(Color.red)
+                            .rowTint(Theme.late.ink)
                     } else {
                         Text(TaskDeadline.words(until: deadline, from: today))
                             .lineLimit(1)

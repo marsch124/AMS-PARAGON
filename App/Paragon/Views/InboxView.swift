@@ -523,7 +523,7 @@ struct InboxRow: View {
                             // With the time of day when it has one (build 277): the At line can be
                             // reached from the Inbox's **Pick a date**, so this row has to show it.
                             RowFact(ref.task.dueText ?? due.description, ref.task.dueTime == nil ? "calendar" : "clock")
-                                .rowTint(due < .today() ? Color.red : .secondary)
+                                .rowTint(due < .today() ? Theme.late.ink : .secondary)
                         }
                         DeadlineLabel(task: ref.task)
                     }
@@ -663,7 +663,7 @@ struct InboxWholeText: View {
             if let due = ref.task.dueDate {
                 MarkLabel(ref.task.dueText ?? due.description, ref.task.dueTime == nil ? "calendar" : "clock", text: .footnote)
                     .font(Txt.label)
-                    .foregroundStyle(due < .today() ? Color.red : Theme.soft)
+                    .foregroundStyle(due < .today() ? Theme.late.ink : Theme.soft)
             }
         }
         .padding(16)
@@ -951,7 +951,7 @@ struct InboxFileItView: View {
                 if let due = ref.task.dueDate {
                     MarkLabel(ref.task.dueText ?? due.description, ref.task.dueTime == nil ? "calendar" : "clock", text: .footnote)
                         .font(Txt.label)
-                        .foregroundStyle(due < .today() ? Color.red : Theme.soft)
+                        .foregroundStyle(due < .today() ? Theme.late.ink : Theme.soft)
                 }
                 if ref.task.deadline != nil {
                     DeadlineLabel(task: ref.task)
@@ -1109,9 +1109,10 @@ struct DestinationRow: View {
     }
 
     private var subtitle: String {
-        let open = note.openTasks.count
+        // Build 424: the ONE count (`TaskCount`).
+        let open = note.taskCount.open
         let kind = note.kind == .project ? "Project" : (isSubArea ? "Sub-area" : "Area")
-        return open == 0 ? kind : "\(kind) · \(open) open"
+        return open == 0 ? kind : "\(kind) · \(TaskCount.openText(open))"
     }
 }
 

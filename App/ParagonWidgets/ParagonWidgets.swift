@@ -156,9 +156,10 @@ enum WidgetLook {
     static let calendar = Color(lightHex: 0x6B4EA8, darkHex: 0xA98FE0)   // CalendarTint
     static let archive = Color(lightHex: 0x6E6E73, darkHex: 0x9A9AA2)    // ArchiveTint
     static let attention = Color.orange
-    /// Overdue is red, as in the app's task rows (build 200, his choice: "red"). Round 352: the
-    /// widgets drew it in the warning orange, so the same date had two colours.
-    static let overdue = Color.red
+    /// Late, the same colour as in the app (`Theme.late`, build 424: ONE colour for late, his
+    /// pick from one picture; orange until he picks). The widget cannot read the app's `Theme`,
+    /// so **change this line together with `Theme.late`**. It was red from build 352 to 423.
+    static let overdue = attention
 
     /// The colour of each kind of note, as `ParaKind.tint` gives it in the app. All seven are
     /// here because `symbol(forKind:)` below already knows all seven: a task in the Inbox note

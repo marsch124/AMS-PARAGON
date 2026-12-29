@@ -41,7 +41,8 @@ public struct ProjectLine: Identifiable, Equatable, Sendable {
     /// Read through `NoteStatus`, never the raw string (build 165).
     public var status: NoteStatus
     public var need: Need
-    /// Top-level tasks, cancelled ones left out: the same count `Note.progress` gives.
+    /// The ONE count (`TaskCount`, build 424): top-level tasks; cancelled, repeating, someday
+    /// and `#milestone` lines stay out. The same figures `Note.taskCount` gives.
     public var done: Int
     public var total: Int
     public var openCount: Int
@@ -64,8 +65,20 @@ public struct ProjectLine: Identifiable, Equatable, Sendable {
     /// it — and nil for a project that ended before build 262 and so has no day. A day is
     /// read, never guessed (build 269).
     public var ended: DateOnly?
+    /// Build 424: how many days no task was finished, when that makes it stalled (`Stalled`).
+    /// Nil for a project that is not stalled, on hold, over, or only waiting.
+    public var stalledDays: Int?
 
     public var id: String { note.relativePath }
+
+    /// Build 424: a date has passed on a running project — its own deadline, or an open task's
+    /// date. The one meaning of "late" for a project: its row's late colour, and first on Today.
+    public var isLate: Bool {
+        status == .active && (deadlinePassed || overdueCount > 0)
+    }
+
+    /// Days to the deadline, counted from `today` as it was handed in; negative once it has passed.
+    public var daysLeft: Int?
 
     /// The task to do next, when there is one.
     public var nextTask: TaskItem? {
@@ -80,16 +93,15 @@ public struct ProjectLine: Identifiable, Equatable, Sendable {
         nextTask.map { WidgetSnapshot.widgetTitle($0.title) }
     }
 
-    init(note: Note, index: NoteIndex, today: DateOnly) {
+    init(note: Note, index: NoteIndex, today: DateOnly, stalledAfter: Int = Stalled.days) {
         self.note = note
         self.status = note.noteStatus
         // Parsed once: `Note.tasks` reads the whole body every time it is asked.
         let tasks = note.tasks
-        let top = tasks.filter { !$0.isSubtask && $0.status != .cancelled }
-        let open = top.filter { !$0.isDone }
-        done = top.filter { $0.status == .done }.count
-        total = top.count
-        openCount = open.count
+        let count = TaskCount(tasks: tasks)
+        done = count.done
+        total = count.total
+        openCount = count.open
         // `Note.nextThing`, the one rule the Goals screen and the planner use too (build 254).
         // Its last step is new: an open subtask under a ticked task is still work, and without
         // it the box said "All 3 finished" and "No next action" beside "1 overdue".
@@ -105,6 +117,12 @@ public struct ProjectLine: Identifiable, Equatable, Sendable {
         } else {
             need = .noTasks
         }
+        if case .waitingOnly = need {
+            stalledDays = nil
+        } else {
+            stalledDays = Stalled.days(of: note, tasks: tasks, today: today, after: stalledAfter)
+        }
+        daysLeft = note.dueDate.map { $0.days(since: today) }
         weekly = WeeklyFinished(tasks: tasks, today: today)
         overdueCount = tasks.filter { task in
             guard !task.isDone, let due = task.dueDate else { return false }
@@ -133,9 +151,10 @@ public struct ProjectLine: Identifiable, Equatable, Sendable {
     /// deadline after its goal's target. The same three the review counts as wanting attention
     /// for a date. **Not** "no next action": that is true of most of his projects today, and a
     /// list painted orange for it would read as a telling-off (build 132's rule).
+    /// **Build 424: a stalled project needs a look too** (his rule).
     public var needsALook: Bool {
         guard !status.isEnded, status != .onHold, status != .archived else { return false }
-        return overdueCount > 0 || deadlinePassed || dueAfterGoal
+        return overdueCount > 0 || deadlinePassed || dueAfterGoal || stalledDays != nil
     }
 
     // MARK: Wording — in Core because it decides what he reads, and two screens may say it
@@ -158,8 +177,15 @@ public struct ProjectLine: Identifiable, Equatable, Sendable {
 
     /// "Deadline today", "Deadline in 11 days", "Deadline 12 days over". The plain words of
     /// `timeLeftText`, never "Due in 5 d" (invented shorthand).
-    public static func deadlineText(_ deadline: DateOnly, today: DateOnly, calendar: Calendar = DateOnly.calendar) -> String {
-        "Deadline " + deadline.timeLeftText(from: today, calendar: calendar)
+    ///
+    /// **Build 424: the ONE wording of a project's date**, on every screen that says it (Today,
+    /// the four views of Projects, an area's page, the note list, the Map, the project's own
+    /// page), always behind the pennant mark. `withDay` adds the day itself, only where the
+    /// date is set: "Deadline in 11 days · 9 January".
+    public static func deadlineText(_ deadline: DateOnly, today: DateOnly, withDay: Bool = false,
+                                    calendar: Calendar = DateOnly.calendar) -> String {
+        let words = "Deadline " + deadline.timeLeftText(from: today, calendar: calendar)
+        return withDay ? words + " \u{00B7} " + DayWords.plain(deadline) : words
     }
 
     /// "1 overdue", "3 overdue".
@@ -300,14 +326,14 @@ public extension NoteIndex {
     /// nothing is arranged by hand there, and what ended last is what he looks for. Groups
     /// with nothing in them are left out. Every project lands in exactly one group, so no list
     /// ever draws it twice (builds 71–74).
-    func projectGroups(_ projects: [Note], today: DateOnly = .today()) -> [ProjectGroup] {
+    func projectGroups(_ projects: [Note], today: DateOnly = .today(), stalledAfter: Int = Stalled.days) -> [ProjectGroup] {
         var underAspiration: [String: [ProjectLine]] = [:]
         var aspirationNotes: [String: Note] = [:]
         var notLinked: [ProjectLine] = []
         var noGoal: [ProjectLine] = []
         var ended: [NoteStatus: [ProjectLine]] = [:]
         for project in projects {
-            let line = ProjectLine(note: project, index: self, today: today)
+            let line = ProjectLine(note: project, index: self, today: today, stalledAfter: stalledAfter)
             if line.status.isEnded || line.status == .archived {
                 ended[line.status, default: []].append(line)
             } else if project.goal == nil {

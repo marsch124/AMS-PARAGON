@@ -259,6 +259,27 @@ extension Theme {
     static let fieldFill = Color(day: 0xE9ECF1, night: 0x2A2F36)
     /// "Look at this" — orange, never red (build 182's rule).
     static let attention = Color(day: 0xD4640A, night: 0xFFA23A)
+    /// **Late — ONE colour, in ONE place** (build 424). Every screen that says a date has
+    /// passed wears this and nothing else: a project's row, a task's date and deadline, Today's
+    /// Overdue heading, Waiting for, the Calendar's month grid, Goals, the Projects views, the
+    /// Inbox, the note list. Until 423 it was orange on project rows, red on task dates and
+    /// lilac on Today's Overdue. It is the orange of "needs a look": late is one kind of that.
+    /// Red stays for an alarm (something will be removed, something failed).
+    ///
+    /// Debug builds only: `-paragon-late orange|red|lilac` draws one picture per choice.
+    static let late: Color = {
+        #if DEBUG
+        let arguments = ProcessInfo.processInfo.arguments
+        if let at = arguments.firstIndex(of: "-paragon-late"), at + 1 < arguments.count {
+            switch arguments[at + 1] {
+            case "red": return Color.red
+            case "lilac": return Theme.eveningTint
+            default: return Theme.attention
+            }
+        }
+        #endif
+        return Theme.attention
+    }()
     /// **PARAGON coral** (build 387, his pick of 7 Dec 2026): the signature colour of the app
     /// itself, not of any part. Used for PARAGON's own two Mac menu bar icons, the start screen
     /// and a few quiet "it is done" moments. It is not a part's tint and it is not "Look at this".

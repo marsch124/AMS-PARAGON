@@ -10,7 +10,12 @@ import Foundation
 ///
 /// **Only what the file can prove is counted.** A task is finished on the day of its
 /// `@done(…)` stamp; a ticked task with no stamp has no day and is left out rather than
-/// guessed. Subtasks count: a finished subtask is finished work. Cancelled tasks do not.
+/// guessed. Cancelled tasks do not count.
+///
+/// **Build 424: the bars count the lines of the ONE count** (`TaskCount.counts`): top-level
+/// tasks; repeating, someday and `#milestone` lines stay out, and so do subtasks. Before, a
+/// box could say "2 of 3" beside "7 finished in 8 weeks" (the steps). `lastFinished` still
+/// looks at every ticked line: ticking a step is work, and "stalled" is judged by it.
 ///
 /// In Core, with tests, because it decides numbers he reads.
 public struct WeeklyFinished: Equatable, Sendable {
@@ -51,7 +56,7 @@ public struct WeeklyFinished: Equatable, Sendable {
             // or a box would say "last task finished today" over empty bars (review of 255).
             guard back >= 0 else { continue }
             if last.map({ day > $0 }) ?? true { last = day }
-            guard back < Self.weeks else { continue }
+            guard back < Self.weeks, TaskCount.counts(task) else { continue }
             counts[Self.weeks - 1 - back] += 1
         }
         self.init(counts: counts, lastFinished: last)
@@ -78,6 +83,10 @@ public struct WeeklyFinished: Equatable, Sendable {
     /// much: "6 finished in 8 weeks". Once it has gone quiet it says since when: "last task
     /// finished about a month ago". Both from the drawing; the two-week line between them is
     /// what decides which of the two is the more useful fact.
+    ///
+    /// **Build 424:** this line stands only where several notes are added together (the band
+    /// above the Projects list, an area's page). One project says "Stalled 16 days" in its own
+    /// row (`Stalled`), never "last task finished … ago".
     public func caption(today: DateOnly) -> String? {
         guard let last = lastFinished else { return nil }
         let days = today.days(since: last)

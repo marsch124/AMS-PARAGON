@@ -762,7 +762,9 @@ struct NoteEditorView: View {
                         // `StateToggle` beside it stays its own button, outside this one: a
                         // button inside a button is the builds 71–74 fault in a new place.
                         FoldButton(isOpen: $showTasks, accessibilityName: "Tasks") {
-                            SectionLabel(title: note.openTasks.isEmpty ? "Tasks" : "Tasks, \(note.openTasks.count) open",
+                            // Build 424: the ONE count (`TaskCount`), the figure the
+                            // project's row and Today show too.
+                            SectionLabel(title: note.taskCount.open == 0 ? "Tasks" : "Tasks, \(TaskCount.openText(note.taskCount.open))",
                                          count: nil, markName: "checklist", tint: note.tint)
                         }
                         Spacer()
@@ -773,7 +775,10 @@ struct NoteEditorView: View {
                             // eye, lit when finished tasks are hidden — and the count is a
                             // plain caption beside it, because it is a fact about the note
                             // rather than part of the button.
-                            Text("\(finished) finished")
+                            // Build 424: the figure is the ONE count (`TaskCount`), so it
+                            // agrees with "2 of 5" on the project's row; the eye still hides
+                            // every finished line, steps and called-off ones too.
+                            Text("\(note.taskCount.done) finished")
                                 .font(Txt.label)
                                 .foregroundStyle(.soft)
                             StateToggle(markName: "eye.slash", title: "Hide finished",
@@ -1433,7 +1438,10 @@ struct ProjectDeadlineChip: View {
 
     var body: some View {
         Button { picking = true } label: {
-            MarkLabel(note.dueDate.map { "Due \(DayWords.plain($0))" } ?? "Set a deadline\u{2026}", "calendar")
+            // Build 424: the one wording of a project's date ("Deadline in 11 days") and its
+            // one mark, the pennant; then the day itself, because this is where it is set.
+            // It read "Due 9 January" behind a calendar.
+            MarkLabel(note.dueDate.map { ProjectLine.deadlineText($0, today: .today(), withDay: true) } ?? "Set a deadline\u{2026}", "deadline")
         }
         .buttonStyle(.bordered)
         .foregroundStyle(note.dueDate == nil ? Theme.soft : ParaKind.project.tint.ink)
@@ -1992,14 +2000,16 @@ struct NoteHeader: View {
     @ViewBuilder
     private var bandLine: some View {
         let tasks = note.tasks
-        let open = tasks.filter { !$0.isDone }.count
+        // Build 424: the ONE count (`TaskCount`).
+        let count = TaskCount(tasks: tasks)
+        let open = count.open
         if let fraction = progress?.fraction {
             BandNumber(number: "\(Int((fraction * 100).rounded())) %",
                        words: note.targetDate.map { "of the way · Target \(DayWords.plain($0))" } ?? "of the way",
                        identifier: "note.band")
         } else if !tasks.isEmpty {
             BandNumber(number: "\(open)",
-                       words: "open \(open == 1 ? "task" : "tasks") · \(tasks.count - open) of \(tasks.count) done",
+                       words: "open \(open == 1 ? "task" : "tasks") · \(count.ofText) done",
                        identifier: "note.band")
         } else {
             // Build 290: the panel under the band already says the kind; the band says
@@ -2257,6 +2267,9 @@ struct TaskRow: View {
     /// Where the row is drawn (build 312, flow-19): only **Start the day** and **Plan the day**
     /// ask "How long?" on a task without a time. Every other list leaves this alone.
     var place: TaskTimePill.Place = .list
+    /// Build 424: false where the row stands beside a worded **Start the clock** button of its
+    /// own (a project's row on Today), so the Mac's small hover button is not a second one.
+    var ownClockButton = true
     var onAddSubtask: (() -> Void)? = nil
     let toggle: () -> Void
     @State private var pickingDate = false
@@ -2297,7 +2310,7 @@ struct TaskRow: View {
     /// already holds Focus on this — is drawn.
     private var offersFocusButton: Bool {
         // Build 337: not while picking — the row there is tight, and picking is not doing.
-        guard focusBarShown, !renaming, place != .startDay, model.canFocus(on: ref) else { return false }
+        guard ownClockButton, focusBarShown, !renaming, place != .startDay, model.canFocus(on: ref) else { return false }
         return timeShown == .nothing
     }
 
@@ -2428,7 +2441,7 @@ struct TaskRow: View {
                             RowFact(ref.task.dueText ?? due.description, ref.task.dueTime == nil ? "calendar" : "clock")
                                 // Build 316: with a deadline, late means past the deadline; a
                                 // do-day that has gone by stays grey and the deadline's mark carries the red.
-                                .rowTint(due < .today() && !ref.task.isDone && ref.task.deadline == nil ? Color.red : Color.secondary)
+                                .rowTint(due < .today() && !ref.task.isDone && ref.task.deadline == nil ? Theme.late.ink : Color.secondary)
                             // Build 423: the bell and the time Apple Reminders rings, from what
                             // the last sync read back; "No alarm yet" while there is none.
                             AlarmFact(shown: model.alarmShown(for: ref), due: due)
@@ -2822,13 +2835,13 @@ struct GoalDashboardView: View {
                             Text(note.title)
                                 .strikethrough(note.isFinishedProject)
                             Spacer()
-                            let open = note.openTasks.count
+                            let open = note.taskCount.open
                             if note.isFinishedProject {
                                 Text("done")
                                     .font(Txt.label)
                                     .foregroundStyle(.soft)
                             } else if open > 0 {
-                                Text("\(open) open")
+                                Text(TaskCount.openText(open))
                                     .font(Txt.label)
                                     .foregroundStyle(.soft)
                             }

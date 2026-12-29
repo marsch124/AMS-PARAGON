@@ -9,6 +9,9 @@ public struct ProjectHealth: Identifiable, Equatable, Sendable {
         case dueAfterGoal
         case noGoal
         case stale
+        /// Build 424: a project with no task finished for 14 days (`Stalled`). A project gets
+        /// this in place of `stale`; an area keeps `stale`.
+        case stalled
         case reviewDue
         case onHold
 
@@ -20,6 +23,8 @@ public struct ProjectHealth: Identifiable, Equatable, Sendable {
             case .dueAfterGoal: return "Due after its goal"
             case .noGoal: return "Not serving a goal"
             case .stale: return "No changes recently"
+            // With the days, the row says `ProjectHealth.words(for:)`: "Stalled 16 days".
+            case .stalled: return "Stalled"
             // The heading the Weekly review shows these notes under, word for word (build
             // REVIEW, his answer 3a): "Review due" and "Due for a look" were one thing.
             case .reviewDue: return "Due for a look"
@@ -34,7 +39,16 @@ public struct ProjectHealth: Identifiable, Equatable, Sendable {
     public var completedLast7Days: Int
     public var daysSinceModified: Int?
     public var daysSinceReview: Int?
+    /// Build 424: how many days no task was finished, when the project is stalled (`Stalled`).
+    public var stalledDays: Int? = nil
     public var flags: [Flag]
+
+    /// What a flag says on this row: its label, and for `stalled` the days too ("Stalled 16
+    /// days"), the very words of the capsule on Today and in the Projects list.
+    public func words(for flag: Flag) -> String {
+        if flag == .stalled, let stalledDays { return Stalled.text(days: stalledDays) }
+        return flag.label
+    }
 
     public var id: String { note.relativePath }
     /// `onHold` and `noGoal` are deliberately not alarms. On hold is a decision already made,
@@ -124,6 +138,10 @@ public extension NoteIndex {
     func health(of note: Note, today: DateOnly, config: VaultConfig, calendar: Calendar = DateOnly.calendar) -> ProjectHealth {
         let open = note.openTasks
         let overdue = open.filter { $0.isOverdue(on: today) }
+        // Build 424: "N open" is the ONE count (`TaskCount`), on this row as everywhere.
+        let openCount = note.taskCount.open
+        // Build 424: a project is "stalled" by his rule; an area is still "not changed".
+        let stalledDays = Stalled.days(of: note, today: today, after: config.staleProjectDays, calendar: calendar)
         // Today and the six days before it: seven days, not eight (review of 263).
         let weekAgo = today.adding(days: -6, calendar: calendar)
         let completed = note.tasks.filter { task in
@@ -152,7 +170,11 @@ public extension NoteIndex {
                due > target {
                 flags.append(.dueAfterGoal)
             }
-            if let days = daysSinceModified, days >= config.staleProjectDays { flags.append(.stale) }
+            if note.declaredKind == .project {
+                if stalledDays != nil { flags.append(.stalled) }
+            } else if let days = daysSinceModified, days >= config.staleProjectDays {
+                flags.append(.stale)
+            }
             // The note's own rhythm (review of build 270): an area gets a look every month,
             // not every week. Since build 172 this used the project rhythm for areas too, so an
             // area looked at 10 days ago carried the flag "Due for a look" while the review's
@@ -165,9 +187,10 @@ public extension NoteIndex {
                 flags.append(.reviewDue)
             }
         }
-        return ProjectHealth(note: note, openTaskCount: open.count, overdueTaskCount: overdue.count,
+        return ProjectHealth(note: note, openTaskCount: openCount, overdueTaskCount: overdue.count,
                              completedLast7Days: completed, daysSinceModified: daysSinceModified,
-                             daysSinceReview: daysSinceReview, flags: flags)
+                             daysSinceReview: daysSinceReview,
+                             stalledDays: flags.contains(.stalled) ? stalledDays : nil, flags: flags)
     }
 
     /// Whether the weekly review should say **No next action** about a project or an area.
@@ -229,7 +252,8 @@ public extension NoteIndex {
         var completed = 0
         var lastActivity: DateOnly? = goal.contentChangedAt.map { DateOnly($0, calendar: calendar) }
         for note in servingNotes {
-            open += note.openTasks.count
+            // Build 424: the ONE count (`TaskCount`).
+            open += note.taskCount.open
             for task in note.tasks where task.status == .done {
                 guard let day = task.doneDay else { continue }
                 if day >= monthAgo { completed += 1 }

@@ -125,7 +125,7 @@ Each part is one picture of the real screen and a few short lines. A number on a
 ## 12. Dates, deadlines, repeats, waiting
 
 - A task's date is when you plan to do it. **At** gives it a time of day.
-- A **Deadline** is when it must be finished. A small red flag counts the days.
+- A **Deadline** is when it must be finished. A small pennant counts the days: grey, and orange from the day itself.
 - **Repeat** makes the next one appear when you tick it.
 - **Waiting for…** names who has it. **Actions › Waiting for** lists them by person.
 - **Someday** keeps a task with no date until you want it back.
@@ -323,6 +323,11 @@ Each part is one picture of the real screen and a few short lines. A number on a
 
 ## Signs in this app
 
+- **"5 of 8" behind a green bar:** finished tasks of a project. One count everywhere: steps, called-off, repeating, someday tasks and milestones are left out.
+- **Orange capsule "Stalled 16 days":** a running project with no task finished for 14 days or more. Nothing rings.
+- **A pennant with "Deadline in 11 days":** a project's date, in the same words on every screen.
+- **An orange date:** late. The same orange everywhere; red is no longer "overdue".
+- **The copper timer mark with "Start the clock":** starts the focus clock, on every screen.
 - **A bell with a time** (after a task's date, and under a project's deadline): Apple Reminders rings for this at that time. It shows only when Reminders really has the alarm and the time is still to come.
 - **"No alarm yet"** in grey, no bell: the task has a date, and Reminders has no alarm for it yet.
 - **Five small green marks in Material** (project page): a middle with four branches = a mind map, a paper clip = a file or scan, a window with a play triangle = a page or video, an envelope = a mail, the arrow up and to the right = anything else (it opens another app).
@@ -338,12 +343,12 @@ Each part is one picture of the real screen and a few short lines. A number on a
 - **A dashed ring** on the Map: notes that belong to nothing yet.
 - **The sync ring:** green = synced within the hour, yellow = waiting, red = conflicts, orange (iPhone) or grey (Mac, iPad) = not synced yet.
 - **An amber ! on the Settings gear:** something in Safety needs a look.
-- **A small red flag** on a task: its deadline.
+- **A small pennant** on a task: its deadline. Grey before the day, orange on it and after.
 - **A pie in a task's circle** with "2/4": how many small steps are done.
 - **A dashed chip** under the capture field: what PARAGON understood.
 - **Copper brown:** your time blocks and the focus timer.
 - **A stopwatch** with "Time spent" on a project, area or goal page: time the focus clock measured there.
-- **A thin bar** under "Time spent": how far this week is toward the weekly time goal; full and "reached" when it is met.
+- **A thin copper bar** under "Time spent": how far this week is toward the weekly time goal; full and "reached" when it is met.
 - **A play sign** on **Start the clock**: start the focus clock on this project or area; a **square** on **Stop the clock** stops it.
 - **A tick** in place of the stopwatch under **Weekly time goals** (Weekly review, step 8): that goal is reached this week.
 - **An arrow up or down** beside an area's hours in **Where my time went**: more or less time than the week before; **=** the same.

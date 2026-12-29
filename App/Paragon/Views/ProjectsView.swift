@@ -411,7 +411,7 @@ struct ProjectRow: View {
     private var isCalledOff: Bool { line.status == .missed || line.status == .dropped }
     /// Only a project still running can be late. A passed deadline on one that is on hold or
     /// over is a fact, drawn grey, never red.
-    private var isRunning: Bool { line.status == .active }
+    private var isRunning: Bool { TodayProjects.isRunning(line) }
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -440,6 +440,11 @@ struct ProjectRow: View {
                     Spacer(minLength: 6)
                     if line.status != .active {
                         Pill(text: line.status.label, color: line.status.tint(onNote: ParaKind.project.tint))
+                    }
+                    // Build 424: no task finished for 14 days (`Stalled`, Core). Only a
+                    // running project is ever stalled, so the two capsules never stand together.
+                    if let days = line.stalledDays {
+                        StalledCapsule(days: days, identifier: "project.stalled.\(line.id)")
                     }
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -506,9 +511,10 @@ struct ProjectRow: View {
                 }
             }
             .font(Txt.listSecond)
-            // Red when a date has passed; orange ("look at this") when the project is due
-            // after its goal, as the card said it (build 253); grey otherwise.
-            .foregroundStyle(second.late ? AnyShapeStyle(Color.red)
+            // The late colour when a date has passed (build 424: `Theme.late`, one colour
+            // everywhere); orange ("look at this") when the project is due after its goal, as
+            // the card said it (build 253); grey otherwise.
+            .foregroundStyle(second.late ? AnyShapeStyle(Theme.late.ink)
                              : second.attention ? AnyShapeStyle(Theme.attention.ink) : AnyShapeStyle(.secondary))
         }
     }
@@ -629,6 +635,24 @@ struct ProjectRow: View {
             return "Ended on " + ProjectEnding.dayText(ended, today: DateOnly.today())
         }
         return secondText.text
+    }
+}
+
+/// **"Stalled 16 days"** (build 424): the orange capsule on a running project in which no task
+/// was finished for 14 days (`Stalled`, Core). The same capsule on Today, in the four views of
+/// Projects and on an area's page. Orange is "needs a look"; nothing rings for it.
+struct StalledCapsule: View {
+    let days: Int
+    var identifier: String = ""
+
+    var body: some View {
+        Pill(text: Stalled.text(days: days), color: Theme.attention)
+            .fixedSize()
+            .help(Stalled.spoken(days: days))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Stalled.text(days: days))
+            .accessibilityHint("No task was finished in this project for \(days) days.")
+            .accessibilityIdentifier(identifier)
     }
 }
 

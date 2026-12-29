@@ -870,10 +870,15 @@ struct MapNodeView: View {
         // so the Map alone still said "Achieved" where every other screen says "Done".
         if note.noteStatus != .active { parts.append(note.noteStatus.label) }
         if note.kind.isTaskKind {
-            let open = note.openTasks.count
-            parts.append(open == 0 ? "no open tasks" : "\(open) open")
+            // Build 424: the ONE count (`TaskCount`).
+            let open = note.taskCount.open
+            parts.append(open == 0 ? "no open tasks" : TaskCount.openText(open))
         }
-        if let due = note.dueDate { parts.append("due \(DayWords.plain(due))") }
+        // Build 424: the one wording of a project's date. It read "due 9 January".
+        if let due = note.dueDate {
+            parts.append(note.declaredKind == .project ? ProjectLine.deadlineText(due, today: .today())
+                                                       : "due \(DayWords.plain(due))")
+        }
         if let target = note.targetDate { parts.append("by \(DayWords.plain(target))") }
         return parts.joined(separator: " · ")
     }

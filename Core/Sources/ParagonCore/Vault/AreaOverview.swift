@@ -106,13 +106,14 @@ public extension NoteIndex {
     ///   on-hold ones are listed as `ProjectLine`s; the rest are only counted.
     /// - The sub-areas are `subAreas(of:)`, each with its own live projects and open tasks.
     /// - The bars count the area's own finished tasks and those of every project in it.
-    func areaOverview(of area: Note, today: DateOnly = .today()) -> AreaOverview {
+    func areaOverview(of area: Note, today: DateOnly = .today(), stalledAfter: Int = Stalled.days) -> AreaOverview {
         let all = projects(in: area)
         let live = all.filter(AreaOverview.isLive)
-        let lines = live.map { ProjectLine(note: $0, index: self, today: today) }
+        let lines = live.map { ProjectLine(note: $0, index: self, today: today, stalledAfter: stalledAfter) }
         let subLines = subAreas(of: area).map { sub -> SubAreaLine in
             let theirs = projects(in: sub).filter(AreaOverview.isLive)
-            let open = theirs.reduce(sub.openTasks.count) { $0 + $1.openTasks.count }
+            // Build 424: the ONE count (`TaskCount`).
+            let open = theirs.reduce(sub.taskCount.open) { $0 + $1.taskCount.open }
             return SubAreaLine(note: sub, projectCount: theirs.count, openTaskCount: open)
         }
         var tasks = area.tasks

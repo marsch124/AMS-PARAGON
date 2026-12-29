@@ -32,6 +32,7 @@
 		40AE4118A742B476E244CD80 /* guide-browse-day.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 2A5A39CAD6C0BBA557442CDC /* guide-browse-day.jpg */; };
 		4392CCBC1EF20930C0AD6C0A /* guide-browse-night.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C72AA6E0EEFFA08B3E790AD8 /* guide-browse-night.jpg */; };
 		45640219B4251ED94EE91F3C /* guide-note-night.jpg in Resources */ = {isa = PBXBuildFile; fileRef = B25E0A656E0320243D4561AC /* guide-note-night.jpg */; };
+		527EF01BB8B06207106C7F6A /* Pictures424.swift in Sources */ = {isa = PBXBuildFile; fileRef = F73DEAA2A89A6D3ADF017754 /* Pictures424.swift */; };
 		536D474B0F1105D04DF42693 /* guide-405-cards-night.png in Resources */ = {isa = PBXBuildFile; fileRef = F2E8D084881C16709A7D0B67 /* guide-405-cards-night.png */; };
 		54032B548D52C1F54AA276AB /* GuidePictures395.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC4E540A2A3A6CD73C19EAC8 /* GuidePictures395.swift */; };
 		5A41B58D21E1DFB2909F5942 /* guide-jump-day.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 705A0CA6853F44B07ADA749C /* guide-jump-day.jpg */; };
@@ -209,6 +210,7 @@
 		EFD88E4C52D09C0D73A8C110 /* GuidePictures394.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuidePictures394.swift; sourceTree = "<group>"; };
 		F2E8D084881C16709A7D0B67 /* guide-405-cards-night.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "guide-405-cards-night.png"; sourceTree = "<group>"; };
 		F3EB1297CEF509D58F9858B0 /* Pictures423.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Pictures423.swift; sourceTree = "<group>"; };
+		F73DEAA2A89A6D3ADF017754 /* Pictures424.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Pictures424.swift; sourceTree = "<group>"; };
 		FE3EEC44B1BBFD000F1D6BC7 /* 423.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = 423.txt; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -306,6 +308,7 @@
 				199611C16C9E127ECDA36B8E /* IPadScreens.swift */,
 				E0A5AD33891120BA172876F2 /* Pictures422.swift */,
 				F3EB1297CEF509D58F9858B0 /* Pictures423.swift */,
+				F73DEAA2A89A6D3ADF017754 /* Pictures424.swift */,
 				45DD9B84C79609BF782D018E /* PutAwayScreenTests.swift */,
 				446EED97021901C80DE8243E /* ScreenTests.swift */,
 			);
@@ -701,6 +704,7 @@
 				A149D28F88891DAD8F4674CA /* IPadScreens.swift in Sources */,
 				FD8DADE89B36AFE4BD218B9D /* Pictures422.swift in Sources */,
 				64CD181E894E406BA8059132 /* Pictures423.swift in Sources */,
+				527EF01BB8B06207106C7F6A /* Pictures424.swift in Sources */,
 				21377D2262626913A626AACB /* PutAwayScreenTests.swift in Sources */,
 				13E458BE7B29FB9402EBF563 /* ScreenTests.swift in Sources */,
 			);

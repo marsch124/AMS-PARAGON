@@ -4865,6 +4865,119 @@ final class ScreenTests: XCTestCase {
     /// screen and pressable, and pressing it ticks it. The Mac keeps its tick boxes in a wider
     /// pane; `testASearchBoxIsATickBoxThatTurnsUpTheTasks` covers it.
     /// Build 282: Today opens with its band, and the band carries the day's one number.
+    /// **Projects on Today** (build 424): the section that replaced Next actions. One row per
+    /// running project with its count, its deadline behind the pennant, "Stalled 16 days", its
+    /// next task and **Start the clock**; five rows, then **Show all 7**. The test notes get
+    /// six more projects for it (`-paragon-projects-sample`).
+    func testTodayListsRunningProjectsWithTheirNextTask() {
+        app.terminate()
+        app = XCUIApplication()
+        app.launchArguments += ["-paragon-test-vault", "-paragon-projects-sample"]
+        #if os(macOS)
+        app.launchArguments += ["-ApplePersistenceIgnoreState", "YES"]
+        #endif
+        app.launch()
+        #if os(macOS)
+        bringTheAppToTheFront()
+        #endif
+        go(to: .today)
+
+        let late = "Projects/Renew the boat insurance.md"
+        let stalled = "Projects/Paint the garden fence.md"
+        let finished = "Projects/Sort the family photos.md"
+        let hidden = "Projects/Winter tyres.md"
+
+        XCTAssertTrue(reveal("today.projects").exists,
+                      "Today has no Projects section (today.projects). On screen: \(visibleTexts())")
+        XCTAssertFalse(app.staticTexts["Next actions"].exists, "Today still has a Next actions section.")
+
+        // The late project stands first: its count, its date in the one wording, its next task.
+        XCTAssertTrue(reveal("today.project.name.\(late)").exists,
+                      "Projects does not list the late project. On screen: \(visibleTexts())")
+        let count = element("today.project.count.\(late)")
+        XCTAssertTrue(count.exists && words(of: count).contains("2 of 5"),
+                      "The late project does not say 2 of 5. It says: \(words(of: count))")
+        let deadline = element("today.project.deadline.\(late)")
+        XCTAssertTrue(deadline.exists && words(of: deadline).contains("Deadline 4 days over"),
+                      "The late project's date is not in the one wording. It says: \(words(of: deadline))")
+        XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "task.Call the insurer").count, 1,
+                       "The late project's next task is not shown exactly once on Today.")
+
+        // Start the clock, by its own worded button; the same place then says the clock runs.
+        let clock = app.buttons.matching(identifier: "today.project.clock.\(late)").firstMatch
+        XCTAssertTrue(reveal(clock).exists,
+                      "The late project's next task has no Start the clock button. On screen: \(visibleTexts())")
+        XCTAssertTrue(words(of: clock).contains("Start the clock"), "The button is cut: it says \(words(of: clock))")
+        clock.pressCentre()
+        XCTAssertTrue(element("focus.bar").waitForExistence(timeout: 15),
+                      "Start the clock was pressed and no timer bar appeared. On screen: \(visibleTexts())")
+        XCTAssertTrue(element("today.project.clockRunning.\(late)").waitForExistence(timeout: 10),
+                      "The clock runs and the row still offers to start it.")
+        // The clock is stopped again, so the bar is not in the way of the rows below. On a slow
+        // runner Stop may ask its one question (see `testAFocusTimerStartsPausesAndStops`).
+        let stop = app.buttons.matching(identifier: "focus.stop").firstMatch
+        XCTAssertTrue(stop.waitForExistence(timeout: 10), "The timer bar has no Stop button.")
+        if stop.isHittable { stop.press() } else { stop.pressCentre() }
+        let notDone = app.buttons.matching(identifier: "focus.notDone").firstMatch
+        if notDone.waitForExistence(timeout: 5) {
+            if notDone.isHittable { notDone.press() } else { notDone.pressCentre() }
+        }
+        XCTAssertTrue(element("focus.bar").waitForNonExistence(timeout: 10),
+                      "Stop was pressed and the timer bar is still there. On screen: \(visibleTexts())")
+
+        // The stalled one says so, in orange words of its own.
+        let capsule = reveal("today.project.stalled.\(stalled)")
+        XCTAssertTrue(capsule.exists && words(of: capsule).contains("Stalled 16 days"),
+                      "The stalled project does not say Stalled 16 days. It says: \(words(of: capsule)). On screen: \(visibleTexts())")
+
+        // A project with no next task says what it needs and has no clock button.
+        let none = reveal("today.project.noNext.\(finished)")
+        XCTAssertTrue(none.exists && words(of: none).contains("No next action"),
+                      "The project with every task finished does not say No next action. It says: \(words(of: none))")
+        XCTAssertFalse(element("today.project.clock.\(finished)").exists,
+                       "A project with no next task offers Start the clock.")
+
+        // Five of seven, then Show all 7; the late task is not under Overdue a second time.
+        XCTAssertFalse(element("today.project.name.\(hidden)").exists, "A sixth project shows before Show all was pressed.")
+        let all = app.buttons.matching(identifier: "today.projects.showAll").firstMatch
+        XCTAssertTrue(reveal(all).exists, "Seven running projects and no Show all button. On screen: \(visibleTexts())")
+        XCTAssertTrue(words(of: all).contains("Show all 7"), "The button does not say Show all 7. It says: \(words(of: all))")
+        look("424-today-projects")
+        all.pressCentre()
+        XCTAssertTrue(reveal("today.project.name.\(hidden)").exists,
+                      "Show all was pressed and the seventh project is not listed. On screen: \(visibleTexts())")
+        let empty = element("today.project.noNext.\(hidden)")
+        XCTAssertTrue(empty.exists && words(of: empty).contains("No tasks yet"),
+                      "A project with no tasks does not say No tasks yet. It says: \(words(of: empty))")
+        XCTAssertTrue(becomes(within: 5) { self.words(of: all).contains("Show the first 5") },
+                      "After Show all the button does not offer the first five again. It says: \(words(of: all))")
+
+        // Once only: Overdue holds the late task of no project, and not the late project's next
+        // task a second time.
+        let other = reveal("task.Pay the chimney sweep")
+        XCTAssertTrue(other.exists, "Overdue does not list the late task that belongs to no project. On screen: \(visibleTexts())")
+        let twins = app.descendants(matching: .any).matching(identifier: "task.Call the insurer").allElementsBoundByIndex
+        XCTAssertTrue(twins.count <= 1 && twins.allSatisfy { $0.frame.minY < other.frame.minY },
+                      "The late project's next task is listed under Overdue as well. On screen: \(visibleTexts())")
+
+        // Start the day: each project's next task can still be picked, where Next actions stood.
+        let start = element("today.startDay")
+        XCTAssertTrue(start.waitForExistence(timeout: 10), "Today has no Start button. On screen: \(visibleTexts())")
+        start.pressCentre()
+        XCTAssertTrue(element("startDay.screen").waitForExistence(timeout: 20),
+                      "Start did not turn Today into picking. On screen: \(visibleTexts())")
+        let pick = reveal(app.buttons.matching(identifier: "startDay.pick.Sand the old paint").firstMatch)
+        XCTAssertTrue(pick.exists,
+                      "While picking, the stalled project's next task cannot be picked. On screen: \(visibleTexts())")
+        XCTAssertFalse(app.buttons.matching(identifier: "today.project.clock.\(stalled)").firstMatch.exists,
+                       "While picking, a project's row still offers Start the clock.")
+        look("424-today-picking")
+        // Not pressed: a task with no time first asks how long it takes (the picker's own test).
+        let done = element("picking.done")
+        XCTAssertTrue(done.waitForExistence(timeout: 10), "Picking has no Done button.")
+        done.pressCentre()
+    }
+
     func testTodayOpensWithItsBand() {
         go(to: .today)
         let band = element("today.band")

@@ -382,15 +382,18 @@ struct TimeSpentFact: View {
     private func line(total: TimeSpent.Total?, goal: Int?, hint: String?) -> some View {
         let lines = Self.lines(total: total, goal: goal, stillCounting: model.timeSpentStillCounting)
         return HStack(alignment: .top, spacing: 6) {
+            // Build 424: the timer mark is copper wherever it stands.
             MarkImage("timer", size: 17)
+                .foregroundStyle(Theme.planBlockTint)
                 .padding(.top, 2)
             VStack(alignment: .leading, spacing: 2) {
                 // Picture check of 410: at the end of the long first line the word ran off the
                 // iPhone's edge, so it ends the LAST line (the shorter one).
                 hinted(lines.first, hint: lines.second == nil ? hint : nil)
                 if let goal {
+                    // Build 424: copper, the clock's colour. A green bar is "tasks finished".
                     GoalBar(share: WeeklyTimeGoal.share(spent: total?.thisWeek ?? 0, goal: goal),
-                            tint: note.declaredKind.tint)
+                            tint: Theme.planBlockTint)
                 }
                 if let second = lines.second { hinted(second, hint: hint) }
             }
@@ -419,7 +422,8 @@ struct TimeSpentFact: View {
     }
 }
 
-/// The thin bar under "2 h 10 min of 5 h this week", in the note's colour, full once reached.
+/// The thin bar under "2 h 10 min of 5 h this week", in the clock's copper (build 424; it was
+/// the note's colour), full once reached.
 private struct GoalBar: View {
     let share: Double
     let tint: Color
@@ -456,7 +460,8 @@ struct WeeklyGoalChip: View {
         .menuStyle(.button)
         .buttonStyle(.bordered)
         .fixedSize()
-        .foregroundStyle(goal == nil ? Theme.soft : note.declaredKind.tint.ink)
+        // Build 424: copper once a goal is set (the clock's colour; it was the note's).
+        .foregroundStyle(goal == nil ? Theme.soft : Theme.planBlockTint.ink)
         .help("How many hours a week you mean to give this. The time line measures against it, and the weekly review shows it under Where my time went.")
         .accessibilityIdentifier("page.weeklyGoal")
     }
@@ -503,11 +508,13 @@ struct NoteClockButton: View {
             Button {
                 if running { model.stopFocus() } else { model.startFocus(onNote: note) }
             } label: {
-                MarkLabel(running ? "Stop the clock" : "Start the clock", running ? "stop.fill" : "play.fill")
+                // Build 424: ONE mark and ONE colour for the clock — the timer, in the clock's
+                // copper. It was a play triangle in the note's own colour (green or pink).
+                MarkLabel(running ? "Stop the clock" : "Start the clock", running ? "stop.fill" : "timer")
                     .fontWeight(.semibold)
             }
             .buttonStyle(.borderedProminent)
-            .tint(note.declaredKind.tint.deep)
+            .tint(Theme.planBlockTint.deep)
             .fixedSize()
             .help(running ? "Stop, and write the time into today\u{2019}s note under Worked"
                           : "Start the focus clock on this \(note.declaredKind == .area ? "area" : "project"). Stop writes the time into today\u{2019}s note.")

@@ -41,7 +41,7 @@ struct AreaDashboardView: View {
     var body: some View {
         // Worked out here, as `GoalDashboardView` works out `goalHealth`: it reads only this
         // area's projects and sub-areas, so it is cheap. Never in a list's body.
-        let overview = model.index.areaOverview(of: area, today: .today())
+        let overview = model.index.areaOverview(of: area, today: .today(), stalledAfter: model.config.staleProjectDays)
         VStack(alignment: .leading, spacing: 8) {
             // Build 271: the area's Standard first — what "good" looks like here — before the
             // numbers that say whether work in it is moving (`AreaStandardView.swift`).
@@ -289,12 +289,18 @@ struct AreaProjectRow: View {
         }
         if isRunning, line.overdueCount > 0 {
             facts.append(ProjectFact(id: "overdue", text: ProjectLine.overdueText(line.overdueCount),
-                                     markName: "exclamationmark.circle", tint: Color.red))
+                                     markName: "exclamationmark.circle", tint: Theme.late.ink))
+        }
+        if let days = line.stalledDays {
+            // Build 424: no task finished for 14 days (`Stalled`).
+            facts.append(ProjectFact(id: "stalled", text: Stalled.text(days: days), tint: Theme.attention.ink))
         }
         if let deadline = line.deadline {
             facts.append(ProjectFact(id: "deadline", text: ProjectLine.deadlineText(deadline, today: today),
-                                     markName: "flag.checkered",
-                                     tint: isRunning && line.deadlinePassed ? Color.red : Color.secondary))
+                                     // Build 424: the pennant, the one mark of a deadline (it
+                                     // was the finish flag here), and the one late colour.
+                                     markName: "deadline",
+                                     tint: isRunning && line.deadlinePassed ? Theme.late.ink : Color.secondary))
         }
         return facts
     }
@@ -312,6 +318,7 @@ struct AreaProjectRow: View {
         }
         if line.status == .onHold { words += ". " + NoteStatus.onHold.label }
         if isRunning, line.overdueCount > 0 { words += ". " + ProjectLine.overdueText(line.overdueCount) }
+        if let days = line.stalledDays { words += ". " + Stalled.text(days: days) }
         if let deadline = line.deadline {
             words += ". " + ProjectLine.deadlineText(deadline, today: DateOnly.today())
         }

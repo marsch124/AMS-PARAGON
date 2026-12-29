@@ -699,7 +699,7 @@ struct DatedGoalRow: View {
     private func secondText(_ second: (text: String, late: Bool)) -> some View {
         Text(second.text)
             .font(Txt.listSecond)
-            .foregroundStyle(second.late ? AnyShapeStyle(Color.red) : AnyShapeStyle(.secondary))
+            .foregroundStyle(second.late ? AnyShapeStyle(Theme.late.ink) : AnyShapeStyle(.secondary))
             // Round 352: two lines, wrapped rather than cut.
             .lineLimit(2)
             .fixedSize(horizontal: false, vertical: true)
@@ -1174,7 +1174,7 @@ struct ChainProjectRow: View {
                         Text(project.note.noteStatus.label.lowercased())
                             .font(Txt.listSecond).foregroundStyle(.soft)
                     } else if project.openTaskCount > 0 {
-                        Text("\(project.openTaskCount) open").font(Txt.listSecond).foregroundStyle(.soft)
+                        Text(TaskCount.openText(project.openTaskCount)).font(Txt.listSecond).foregroundStyle(.soft)
                     }
                     Spacer(minLength: 0)
                 }

@@ -271,7 +271,7 @@ struct ProjectListOverview<Menu: View>: View {
             Group {
                 if let deadline {
                     Text(deadline.text)
-                        .foregroundStyle(deadline.late ? AnyShapeStyle(Color.red) : AnyShapeStyle(.secondary))
+                        .foregroundStyle(deadline.late ? AnyShapeStyle(Theme.late.ink) : AnyShapeStyle(.secondary))
                 } else {
                     Text("\u{2013}").foregroundStyle(.tertiary)
                 }
@@ -286,7 +286,9 @@ struct ProjectListOverview<Menu: View>: View {
     /// The board's own words for its state, so the List and the Board say the same.
     private func stateWords(_ line: ProjectLine) -> some View {
         let column = BoardColumn.column(of: line)
-        return Text(column?.title ?? line.status.label)
+        // Build 424: a stalled project says so here, in the capsule's own words; "Needs a
+        // look" stays for a late date.
+        return Text(line.stalledDays.map { Stalled.text(days: $0) } ?? column?.title ?? line.status.label)
             .foregroundStyle(column == .needsALook ? AnyShapeStyle(Theme.attention.ink)
                              : line.status == .active ? AnyShapeStyle(ParaKind.project.tint)
                              : AnyShapeStyle(.secondary))
@@ -408,7 +410,11 @@ struct ProjectBoardOverview<Menu: View>: View {
                     Text(deadline.text).lineLimit(1)
                 }
                 .font(Txt.listSecond)
-                .foregroundStyle(deadline.late ? AnyShapeStyle(Color.red) : AnyShapeStyle(.secondary))
+                .foregroundStyle(deadline.late ? AnyShapeStyle(Theme.late.ink) : AnyShapeStyle(.secondary))
+            }
+            // Build 424: why a card with no late date stands in Needs a look.
+            if let days = line.stalledDays {
+                StalledCapsule(days: days, identifier: "project.stalled.\(line.id)")
             }
             if hovered == line.id {
                 // Build 345, his pick of my idea: the 8-week bars while the pointer rests on
@@ -509,12 +515,15 @@ struct ProjectCardsOverview<Menu: View>: View {
                 } else {
                     Text("No tasks yet").font(Txt.label).foregroundStyle(.tertiary)
                 }
+                if let days = line.stalledDays {
+                    StalledCapsule(days: days, identifier: "project.stalled.\(line.id)")
+                }
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 4) {
                         MarkImage("deadline", size: 11)
                         Text(deadline?.text ?? "No deadline").lineLimit(1)
                     }
-                    .foregroundStyle(deadline?.late == true ? AnyShapeStyle(Color.red)
+                    .foregroundStyle(deadline?.late == true ? AnyShapeStyle(Theme.late.ink)
                                      : deadline == nil ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.secondary))
                     HStack(spacing: 4) {
                         MarkImage("target", size: 11)

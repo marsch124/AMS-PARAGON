@@ -304,10 +304,10 @@ struct MonthGridCell: View {
                 }
             // Round 352: short bars, not dots — a dot means "which part" or "which calendar".
             // Events wear the Calendar's colour, not the Mac's accent colour. Tasks due wear
-            // the text colour (red when one is overdue), so the two bars never share a colour.
+            // the text colour (the late colour when one is overdue), so the two bars never share a colour.
             HStack(spacing: 3) {
                 if !overview.due.isEmpty {
-                    Capsule().fill(overview.overdueCount > 0 ? Color.red : Color.primary)
+                    Capsule().fill(overview.overdueCount > 0 ? Theme.late : Color.primary)
                         .frame(width: 7, height: 3)
                 }
                 if events > 0 {
@@ -409,8 +409,9 @@ struct DailyNoteRow: View {
                         .background(.quaternary, in: Capsule())
                 }
             }
-            let open = note.openTasks.count
-            let total = note.tasks.count
+            // Build 424: the ONE count (`TaskCount`).
+            let open = note.taskCount.open
+            let total = note.taskCount.total
             Text(total == 0 ? "No tasks" : "\(open) open of \(total)")
                 .font(Txt.label)
                 .foregroundStyle(.soft)
@@ -674,7 +675,7 @@ struct MonthDayCell: View {
                     Text("\(day.due.count)")
                         .font(Txt.listSecond)
                         .padding(.horizontal, 4)
-                        .background(day.overdueCount > 0 ? Color.red.opacity(0.22) : ParaKind.daily.tint.opacity(0.25), in: Capsule())
+                        .background(day.overdueCount > 0 ? Theme.late.opacity(0.22) : ParaKind.daily.tint.opacity(0.25), in: Capsule())
                 }
                 if !day.completed.isEmpty {
                     HStack(spacing: 1) {

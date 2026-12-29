@@ -176,7 +176,7 @@ enum AppSheet: String, Identifiable {
 
 /// Bumped on every push so the running build can be told apart from an older one.
 enum BuildStamp {
-    static let number = 423
+    static let number = 424
 }
 
 @MainActor
@@ -1184,6 +1184,8 @@ final class AppModel: ObservableObject {
             do { try vault.save(config: merged) } catch { errorMessage = error.localizedDescription }
             // "Needs attention" on the Review row reads the config (stale days, the rhythm).
             refreshSidebarCounts()
+            // Build 424: so does "Stalled N days" on every project row.
+            refreshProjectGroups()
             // The review rhythm lives in the config and decides how many notes are "due for a
             // look", which the What is waiting widget shows. Build 275: a changed rhythm now
             // reaches the widget like any other change. An unchanged picture writes nothing.
@@ -4103,7 +4105,9 @@ final class AppModel: ObservableObject {
         projectGroupsDay = DateOnly.today()
         // Audit finding 38: said only when it differs. Every save and every tick came through
         // here, and each one redrew every screen for a list that was the same as before.
-        let groups = index.projectGroups(notes.filter { $0.kind == .project }, today: projectGroupsDay)
+        // Build 424: "stalled" reads the number of quiet days from the settings (14 by default).
+        let groups = index.projectGroups(notes.filter { $0.kind == .project }, today: projectGroupsDay,
+                                         stalledAfter: config.staleProjectDays)
         if groups != projectGroups { projectGroups = groups }
     }
 

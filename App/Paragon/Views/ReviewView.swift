@@ -889,7 +889,7 @@ struct HealthRow: View {
                 }
                 if health.overdueTaskCount > 0 {
                     MarkLabel("\(health.overdueTaskCount) overdue", "clock.badge.exclamationmark", text: .footnote)
-                        .rowTint(.red)
+                        .rowTint(Theme.late.ink)
                 }
                 // "In 7 days", not "this week": it counts back from today, and the step 7 week
                 // is Monday to Sunday (review of 263).
@@ -904,7 +904,8 @@ struct HealthRow: View {
             if !health.flags.isEmpty {
                 WrappingHStack(spacing: 6, lineSpacing: 3) {
                     ForEach(health.flags, id: \.self) { flag in
-                        Text(flag.label)
+                        // Build 424: "Stalled 16 days" for a project (`ProjectHealth.words`).
+                        Text(health.words(for: flag))
                             .font(Txt.listSecond)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)

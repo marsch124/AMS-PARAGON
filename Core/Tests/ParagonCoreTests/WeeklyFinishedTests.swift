@@ -23,12 +23,13 @@ final class WeeklyFinishedTests: XCTestCase {
             - [ ] Still open
 
             """), today: today)
-        XCTAssertEqual(weekly.counts, [1, 0, 0, 0, 0, 0, 2, 1],
-                       "Oldest first; Sunday is last week, Monday is this week; a subtask counts; no stamp and called off do not")
-        XCTAssertEqual(weekly.total, 4)
+        // Build 424: the bars count the lines of the ONE count, so the subtask is out.
+        XCTAssertEqual(weekly.counts, [1, 0, 0, 0, 0, 0, 1, 1],
+                       "Oldest first; Sunday is last week, Monday is this week; a subtask, no stamp and called off do not count")
+        XCTAssertEqual(weekly.total, 3)
         XCTAssertEqual(weekly.thisWeek, 1)
         XCTAssertEqual(weekly.lastFinished, today)
-        XCTAssertEqual(weekly.biggest, 2)
+        XCTAssertEqual(weekly.biggest, 1)
         XCTAssertFalse(weekly.isEmpty)
     }
 

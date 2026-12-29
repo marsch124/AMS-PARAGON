@@ -256,6 +256,8 @@ struct PickingRow: View {
     let large: Bool
     /// When the task is already in today's plan: its start, shown instead of the button.
     let plannedAt: Int?
+    /// Build 424: false under a project's own row on Today, where the name stands right above.
+    var showNote = true
     @AppStorage(TaskTimeSetting.key) private var useTaskTimes = true
     /// Pressing **Pick** on a task with no time asks for the time first, and choosing one picks
     /// it (build 249, his answer).
@@ -269,7 +271,7 @@ struct PickingRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: large ? 12 : 8) {
             front
-            TaskRow(ref: ref, showNote: true, place: .startDay) { model.toggle(ref) }
+            TaskRow(ref: ref, showNote: showNote, place: .startDay) { model.toggle(ref) }
         }
     }
 

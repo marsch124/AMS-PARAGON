@@ -760,8 +760,9 @@ struct WhereTimeWentBox: View {
         let goal = row.goal ?? 1
         let reached = row.minutes >= goal
         return HStack(spacing: 8) {
+            // Build 424: the timer mark is copper everywhere; the tick keeps the note's colour.
             MarkImage(reached ? "checkmark.circle" : "timer", size: 17)
-                .foregroundStyle(row.kind.tint)
+                .foregroundStyle(reached ? row.kind.tint : Theme.planBlockTint)
             Text(row.title)
                 .font(Txt.value)
                 .foregroundStyle(Color.primary)

@@ -686,10 +686,11 @@ public struct Note: Equatable, Identifiable, Sendable {
         }
     }
 
-    /// Done and total counts of top-level tasks, cancelled ones left out.
+    /// Done and total, by the ONE count (`TaskCount`, build 424): top-level tasks; cancelled,
+    /// repeating, someday and `#milestone` lines stay out.
     public var progress: (done: Int, total: Int) {
-        let top = tasks.filter { !$0.isSubtask && $0.status != .cancelled }
-        return (top.filter { $0.status == .done }.count, top.count)
+        let count = taskCount
+        return (count.done, count.total)
     }
 
     // MARK: Links

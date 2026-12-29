@@ -12,8 +12,12 @@ struct TodayView: View {
     // without saying so.
     @AppStorage("todayCalendarFolded") private var deskCalendarFolded = false
     @AppStorage("todayCalendarFoldedPhone") private var phoneCalendarFolded = false
-    /// Build 291: Next actions, Overdue and Due today fold like Calendar, remembered by name.
+    /// Build 291: Next actions (since build 424: Projects), Overdue and Due today fold like
+    /// Calendar, remembered by name.
     @AppStorage("todayFoldedSections") private var foldedSections = ""
+    /// Build 424: **Show all N** under the five projects that need him most. Not remembered:
+    /// Today opens with the five again.
+    @State private var showingAllProjects = false
     /// Build 312: how often picking was started, up to one past `HintRule.timesShown`. The
     /// explanation shows by itself the first three times, then waits behind the info button.
     /// The key is the old Start the day page's, so nobody sees the paragraph three times again.
@@ -119,12 +123,17 @@ struct TodayView: View {
     var body: some View {
         let index = model.index
         let today = DateOnly.today()
-        // Each task in one list only, the same rule as the number at Today (`TodayTasks`).
-        let all = TodayTasks(index: index, today: today)
+        // Build 424: one row per running project, the ones that need him first (`TodayProjects`,
+        // Core), read from the Projects list the model already keeps.
+        let projects = TodayProjects.ordered(ProjectOverview.lines(of: model.projectGroups, includeEnded: false))
+        let shownProjects = TodayProjects.shown(projects, showingAll: showingAllProjects)
+        // Each task in one list only, the same rule as the number at Today (`TodayTasks`): a
+        // task shown under its project is not shown again in Overdue or Due today.
+        let all = TodayTasks(index: index, today: today, projects: shownProjects)
         let allOverdue = all.overdue
         let allDueToday = all.dueToday
         let allImportant = all.important
-        let allNextActions = all.nextActions
+        let allProjectNext = all.projectNext
         let allFromTodayNote = all.fromTodayNote
         // **Build 335: Start turns this list into the picking list.** Nothing below moves; the
         // rows get a Pick in front, and what was marked First last evening comes first, once.
@@ -133,18 +142,18 @@ struct TodayView: View {
                                  marks: model.firstPicks,
                                  today: today,
                                  fromTodayNote: allFromTodayNote,
-                                 nextActions: allNextActions,
+                                 projectNext: allProjectNext,
                                  overdue: allOverdue,
                                  dueToday: allDueToday,
                                  important: allImportant)
         let fromTodayNote = picks.fromTodayNote
-        let nextActions = picks.nextActions
         let overdue = picks.overdue
         let dueToday = picks.dueToday
         let important = picks.important
         let plannedAt = picking ? plannedStarts(on: today) : [:]
+        // The swipe line goes under a plain task row; a project's row is not one.
         let hintID = swipeHintTarget(picking: picking, sections: [
-            ("From today's note", fromTodayNote), ("Next actions", nextActions), ("Overdue", overdue),
+            ("From today's note", fromTodayNote), ("Overdue", overdue),
             ("Due today", dueToday), ("Important, no date", important)])
 
         // **The date is one short grey line, outside the List (builds 219 and 220).** 219
@@ -298,11 +307,20 @@ struct TodayView: View {
                         foldHeader("From today's note", tint: SidebarSection.today.tint)
                     }
                 }
-                if !nextActions.isEmpty {
+                // **Build 424: Projects, where Next actions stood.** One row per running
+                // project; nothing at all with no running project (no empty row).
+                if !projects.isEmpty {
                     Section {
-                        if sectionOpen("Next actions").wrappedValue { rows(nextActions, picking: picking, plannedAt: plannedAt, hintAfter: hintID) }
+                        if sectionOpen(TodayProjects.title).wrappedValue {
+                            TodayProjectRows(all: projects, shown: shownProjects,
+                                             showingAll: $showingAllProjects,
+                                             picking: picking, isPhone: isPhone,
+                                             plannedAt: plannedAt,
+                                             markedAbove: Set(picks.marked.map(StartDay.key)))
+                        }
                     } header: {
-                        foldHeader("Next actions", tint: SidebarSection.today.tint)
+                        foldHeader(TodayProjects.title, count: projects.count, tint: ParaKind.project.tint)
+                            .accessibilityIdentifier("today.projects")
                     }
                 }
                 if !overdue.isEmpty {
@@ -327,7 +345,9 @@ struct TodayView: View {
                         // `.textCase(nil)` keeps a `List` from shouting them (build 214).
                         WrappingHStack(spacing: 8, lineSpacing: 6) {
                             FoldButton(isOpen: sectionOpen("Overdue"), accessibilityName: "Overdue") {
-                                SectionLabel(title: "Overdue", count: overdue.count, tint: Theme.eveningTint)
+                                // Build 424: the one late colour (`Theme.late`); it was the
+                                // evening's lilac here.
+                                SectionLabel(title: "Overdue", count: overdue.count, tint: Theme.late)
                             }
                             // **The Inbox's own two symbols, not new ones.** `InboxQuadrant`
                             // has drawn `sun.max` for today and `sunrise` for tomorrow since
@@ -390,6 +410,7 @@ struct TodayView: View {
             // Build 318: the fold is remembered in the settings, which do not carry a movement by themselves.
             .animation(Motion.fold, value: foldedSections)
             .animation(Motion.fold, value: calendarFolded.wrappedValue)
+            .animation(Motion.fold, value: showingAllProjects)
             .onChange(of: jumpRequest) { _, request in
                 guard request.count > 0 else { return }
                 // A turn later, so a section that was folded has opened first.
@@ -807,25 +828,26 @@ private struct HeaderActionButton: View {
 private struct PickingLists {
     let marked: [TaskRef]
     let fromTodayNote: [TaskRef]
-    let nextActions: [TaskRef]
+    /// Build 424: the next task of each project row (until 423: Next actions).
+    let projectNext: [TaskRef]
     let overdue: [TaskRef]
     let dueToday: [TaskRef]
     let important: [TaskRef]
 
     /// Everything that can be picked, in the order the list shows it.
-    var all: [TaskRef] { marked + fromTodayNote + nextActions + overdue + dueToday + important }
+    var all: [TaskRef] { marked + fromTodayNote + projectNext + overdue + dueToday + important }
 
     init(picking: Bool, marks: FirstPicks, today: DateOnly,
-         fromTodayNote: [TaskRef], nextActions: [TaskRef], overdue: [TaskRef],
+         fromTodayNote: [TaskRef], projectNext: [TaskRef], overdue: [TaskRef],
          dueToday: [TaskRef], important: [TaskRef]) {
-        let everything = fromTodayNote + nextActions + overdue + dueToday + important
+        let everything = fromTodayNote + projectNext + overdue + dueToday + important
         let marked = picking ? marks.split(everything, on: today).first : []
         func rest(_ rows: [TaskRef]) -> [TaskRef] {
             marked.isEmpty ? rows : TodayPicking.withoutMarked(rows, marked: marked, key: StartDay.key)
         }
         self.marked = marked
         self.fromTodayNote = rest(fromTodayNote)
-        self.nextActions = rest(nextActions)
+        self.projectNext = rest(projectNext)
         self.overdue = rest(overdue)
         self.dueToday = rest(dueToday)
         self.important = rest(important)

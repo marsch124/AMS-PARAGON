@@ -7,10 +7,11 @@ final class ReviewTests: XCTestCase {
 
     private func project(_ title: String, body: String, status: String? = nil, due: String? = nil,
                          reviewed: String? = nil, modifiedDaysAgo: Int = 0,
-                         goal: String? = "Some goal") -> Note {
+                         goal: String? = "Some goal", created: String? = nil) -> Note {
         var fm = Frontmatter()
         fm.set("title", title)
         fm.set("type", "project")
+        if let created { fm.set("created", created) }
         if let goal { fm.set("goal", goal) }
         if let status { fm.set("status", status) }
         if let due { fm.set("due", due) }
@@ -22,7 +23,8 @@ final class ReviewTests: XCTestCase {
     func testFlagsForProjects() {
         let healthy = project("Healthy", body: "- [ ] Next step >2026-09-10\n- [x] Done @done(2026-09-03 10:00)\n", reviewed: "2026-09-01")
         let empty = project("Empty", body: "- [x] Finished @done(2026-08-01 10:00)\n", reviewed: "2026-09-04")
-        let late = project("Late", body: "- [ ] Overdue >2026-09-01\n", due: "2026-09-02", reviewed: "2026-08-20", modifiedDaysAgo: 20)
+        let late = project("Late", body: "- [ ] Overdue >2026-09-01\n", due: "2026-09-02", reviewed: "2026-08-20", modifiedDaysAgo: 20,
+                           created: "2026-08-10")
         let paused = project("Paused", body: "", status: "on-hold")
         let index = NoteIndex(notes: [healthy, empty, late, paused])
 
@@ -33,10 +35,15 @@ final class ReviewTests: XCTestCase {
         XCTAssertEqual(h.daysSinceReview, 4)
         XCTAssertFalse(h.needsAttention)
 
-        XCTAssertEqual(index.health(of: empty, today: today, config: config).flags, [.noNextAction])
+        // Build 424: a project is "Stalled" (no task finished for 14 days), where it was "No
+        // changes recently" (the file not touched for 14 days).
+        let e = index.health(of: empty, today: today, config: config)
+        XCTAssertEqual(e.flags, [.noNextAction, .stalled])
+        XCTAssertEqual(e.words(for: .stalled), "Stalled 35 days")
 
         let l = index.health(of: late, today: today, config: config)
-        XCTAssertEqual(l.flags, [.overdueTasks, .pastDue, .stale, .reviewDue])
+        XCTAssertEqual(l.flags, [.overdueTasks, .pastDue, .stalled, .reviewDue])
+        XCTAssertEqual(l.stalledDays, 26, "nothing was ever ticked: counted from the day it was created")
         XCTAssertEqual(l.overdueTaskCount, 1)
         XCTAssertEqual(l.daysSinceModified, 20)
 

@@ -101,8 +101,8 @@ public struct ChainProject: Identifiable, Equatable, Sendable {
 
     public init(note: Note) {
         self.note = note
-        let open = note.tasks.filter { !$0.isDone && !$0.isSubtask && $0.status != .cancelled }
-        self.openTaskCount = open.count
+        // Build 424: the ONE count.
+        self.openTaskCount = note.taskCount.open
         let next = note.nextThing
         self.nextAction = next
         self.isFinished = note.isFinishedProject

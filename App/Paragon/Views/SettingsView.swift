@@ -468,7 +468,10 @@ struct SettingsView: View {
 
             if shows("review") {
             Section("Weekly review") {
-                Stepper("Flag projects unchanged for \(model.config.staleProjectDays) days", value: Binding(
+                // Build 424: the days after which a running project says "Stalled" (his rule:
+                // 14). It read "Flag projects unchanged for 14 days"; an area is still flagged
+                // "No changes recently" after the same days.
+                Stepper("A project is stalled after \(model.config.staleProjectDays) days with no task finished", value: Binding(
                     get: { model.config.staleProjectDays },
                     set: { var c = model.config; c.staleProjectDays = $0; model.config = c }
                 ), in: 3...90)

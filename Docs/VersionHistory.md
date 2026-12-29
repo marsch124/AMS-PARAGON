@@ -1,6 +1,65 @@
 # Version history
 
-The version is shown as 1.0 (423) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (424) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 424 · 29 December 2026
+
+**Projects on Today.** Fifth step of "from idea to project": Today shows each running project with how far it is, how long it has, whether it has gone quiet, and its next task with **Start the clock**. Also in: one count, one wording for a project's date, one colour for late, one mark for the clock.
+
+### New: Projects on Today
+- **A section Projects, where Next actions stood.** Before: a list of single tasks, one per project, with the project's name in small words under each. Now: one row per running project.
+- **Each row says five things**: the project's name; **"5 of 8"** behind a small green bar; **"Deadline in 9 days"** behind the pennant; an orange **"Stalled 16 days"** when it has gone quiet; and its next task, with a tick circle and the button **Start the clock**.
+- **Start the clock** is a full-colour copper button with the timer mark and the words. It starts the focus clock on that task. While the clock runs on that task, the same place says "The clock is running" (or "paused") and is no button.
+- **The order**: late projects first, then stalled ones, then the one with the fewest days left; projects with no deadline come last, in your own order.
+- **Five are shown, then "Show all 7".** The button is a small word under the fifth row; pressed, it shows every running project and turns into **Show the first 5**. Today opens with five again.
+- **A project with no next task** says what it needs in grey words: "All 3 finished · No next action", "Its one open task is waiting for someone · No next action" or "No tasks yet". It has no clock button.
+- **A project is "late"** when its deadline has passed or one of its open tasks has a date that has passed.
+- **A tap on the row** opens the project.
+- **No running project**: the section is not there at all, no empty row.
+
+### New: Stalled
+- **"Stalled 16 days"**: a running project in which no task was finished for 14 days. When nothing was ever ticked, the days count from the day the project was made.
+- **Never stalled**: a project on hold; a finished, missed, dropped or archived one; a project whose open tasks are all waiting for someone else; and a project whose ticked tasks carry no day at all (ticked in another app), because the note cannot say since when.
+- **Where it shows**: on Today's row, in the four views of **Projects** (By goal, List, Board, Cards) and on an area's page. Always the same orange capsule with the same words.
+- **It counts as "needs a look"**: the figure on the Projects band and the Weekly review's number in the sidebar include stalled projects, and the Board puts them in **Needs a look**.
+- **The weekly review** says "Stalled 16 days" on a project, where it said "No changes recently". Before, that flag looked at when the file was last changed (a corrected typing mistake reset it); now it looks at the last finished task. An area still says "No changes recently".
+- **Nothing rings.** Stalled is a mark on the screen only.
+- **Settings › Weekly review** reads "A project is stalled after 14 days with no task finished" (before: "Flag projects unchanged for 14 days"). The number can be changed there as before, 3 to 90.
+
+### Changed: one count
+- **"5 of 8" and "3 open" are counted one way on every screen.** Counted: the tasks at the top level of the note. Left out: steps under a task, tasks called off, repeating tasks, tasks put aside for someday, and milestones.
+- Before, three counts lived side by side: a project's row counted steps too, the heading on its page ("Tasks, 6 open") counted every open line, and the weekly bars counted every ticked line. A project could say "5 of 8" in the list and "Tasks, 6 open" on its page.
+- Now the same figure stands on a project's row, on Today, in the note list, on the page ("Tasks, 3 open", "5 finished", the band's "3 open tasks · 5 of 8 done"), in Goals, in the weekly review, on the Map, in the Inbox's area and project rows and in the Calendar's note rows.
+- **The 8-week bars** count the same tasks, so "2 of 3" never stands beside "7 finished in 8 weeks".
+- Lists of tasks (the Actions number in the sidebar, a tag's count, a section's capsule) still count the rows they show.
+
+### Changed: one wording for a project's date
+- **"Deadline in 11 days"**, "Deadline today", "Deadline 4 days over": the same words on every screen, always behind the pennant.
+- Before: "Due in 11 d" and "4 d overdue" in the note list, "due 2027-01-09" on the Map, "Due 2027-01-09" behind a calendar on the project's page, a finish flag on an area's page.
+- The chip on the project's page says the day too, because the date is set there: "Deadline in 11 days · 2027-01-09".
+
+### Changed: one colour for late
+- **Late is orange, everywhere.** Before: orange on project rows, red on task dates, lilac on Today's Overdue heading.
+- Now the same orange on: a task's date and deadline, Today's **Overdue** heading and its count, Waiting for, the Calendar's month grid, Goals, the four views of Projects, an area's page, the Inbox, the note list, the weekly review, and the widgets.
+- **A task's deadline pennant** is grey until the day comes and orange from that day on. Before it was red from the start.
+- **Red** now means only: something will be removed, something failed, a sync with conflicts, a recording.
+
+### Changed: one mark for the clock
+- **Start the clock is the copper timer mark, everywhere.** Before, the button on a project's or area's page had a play triangle in the note's own colour (green or pink).
+- **The weekly time bar** under "Time spent" is copper (before: the note's colour). A green bar now always means "tasks finished".
+- The timer mark beside "Time spent", the weekly goal chip once a goal is set, and the timer in the weekly review's hours line are copper too.
+
+### Safe by design
+- **Each task stands in one list on Today.** A task shown under its project is not shown again under Overdue, Due today or Important. A project hidden behind "Show all" keeps its dated next task under Overdue or Due today, so nothing dated is ever out of sight.
+- **The number at Today is unchanged and still counts every task for today**: overdue, due today, in today's note, wherever on Today it stands. A next task with no date is a suggestion and is not counted.
+- **Start the day still lets you pick**: while picking, each project's row shows its next task with **Pick** in front. A task you marked First last evening stands at the top only.
+- **Narrow columns and large text**: on the 220 to 280 point column of the Mac and the iPad, and at the largest text sizes, the facts move to a second line and the button goes under the task. The button never shrinks to "Start".
+- **40 projects**: five rows, and "Show all 40".
+
+### Known limits
+- **"1 overdue" on Today's band** counts the rows under **Overdue**. A late task that stands under its project is not in that figure; its date is orange in the project's row, and late projects stand first.
+- **The hourglass** still means two things (waiting for someone, and "How long?"), and **the clock face** two (a time of day, a length of time). Not changed in this build.
+- **"Next actions"** is still said in Close the day, in Plan and in the widget's description, where it means the tasks themselves and not Today's old section.
 
 ## Build 423 · 29 December 2026
 
