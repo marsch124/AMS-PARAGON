@@ -69,6 +69,8 @@ struct TodayProjectRow: View {
     var markedAbove: Set<String> = []
     var listedUnder: [String: String] = [:]
     @Environment(\.dynamicTypeSize) private var typeSize
+    /// True for a moment after the next task changed: the new row takes no tap yet.
+    @State private var settling = false
 
     private var path: String { line.note.relativePath }
 
@@ -146,8 +148,14 @@ struct TodayProjectRow: View {
     /// "2 overdue" — only when the late task is not the one shown right under it with its date.
     private var showsOverdue: Bool {
         guard line.overdueCount > 0 else { return false }
-        let nextIsLate = line.nextTask?.isOverdue(on: .today()) ?? false
-        return !(nextIsLate && line.overdueCount == 1)
+        // The row under it draws a passed deadline in the late colour, and a passed do-day only
+        // when the task has no deadline (build 316). Only then does "the task show it".
+        let today = DateOnly.today()
+        let drawnLate = line.nextTask.map { task in
+            if let deadline = task.deadline { return deadline < today }
+            return task.dueDate.map { $0 < today } ?? false
+        } ?? false
+        return !(drawnLate && line.overdueCount == 1)
     }
 
     /// **Where Start the clock stands: a fixed rule, never `ViewThatFits`.** The task's title
@@ -178,6 +186,7 @@ struct TodayProjectRow: View {
                 } else {
                     PickingRow(ref: ref, large: isPhone, plannedAt: plannedAt[planBlockTitle(from: ref.task)],
                                showNote: false)
+                        .id(ref.id)
                 }
             } else if clockBeside(ref) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -211,7 +220,20 @@ struct TodayProjectRow: View {
     /// in the late colour here as under Overdue and reads as the same thing. Its identifiers
     /// start with "today.project.task", because the task may stand in a list on this page too.
     private func task(_ ref: TaskRef) -> some View {
+        // `.id`: the row belongs to ONE task. When the next task comes up, an open Rename field,
+        // date window or Who? window of the task before closes with it and can never write into
+        // the new one (review of 424). And for a moment the new row takes no tap, so a second
+        // press meant for the task just ticked does not finish the next one too.
         TaskRow(ref: ref, showNote: false, ownClockButton: false, idPrefix: "today.project.task") { model.toggle(ref) }
+            .id(ref.id)
+            .allowsHitTesting(!settling)
+            .onChange(of: ref.id) { _, _ in
+                settling = true
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(700))
+                    settling = false
+                }
+            }
     }
 
     /// While picking, for a next task that stands in a list of this page: its name and where

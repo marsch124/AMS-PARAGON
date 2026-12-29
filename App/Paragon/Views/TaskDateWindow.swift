@@ -372,7 +372,7 @@ struct RowFact: View {
 
 /// A task's deadline on its row (build 316): the deadline's own mark — a pennant on the
 /// finish line, not the project's flag — and "3 days left", "Due today" or "2 days late". The
-/// mark and the words take the late colour (`Theme.late`, build 424) on the day itself and after it. A finished task keeps a grey mark and the
+/// mark and the words take the late colour (`Theme.late`, build 424) from the day after it; on the day itself they stay grey. A finished task keeps a grey mark and the
 /// plain date.
 struct DeadlineLabel: View {
     let task: TaskItem

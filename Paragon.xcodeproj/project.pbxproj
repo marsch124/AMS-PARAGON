@@ -49,6 +49,7 @@
 		7B9A788A57D7972AF31A574A /* guide-today-night.jpg in Resources */ = {isa = PBXBuildFile; fileRef = D973E41A99E139A0797ECFE8 /* guide-today-night.jpg */; };
 		7E1A76B853569E06501D44E8 /* AMSIcons in Frameworks */ = {isa = PBXBuildFile; productRef = 02CF9E46CEF81012CA8D1897 /* AMSIcons */; };
 		81B647123ABD3C8B79405419 /* guide-405-cards-day.png in Resources */ = {isa = PBXBuildFile; fileRef = 5C08F950D0C3DE87353636AC /* guide-405-cards-day.png */; };
+		843CAB523C6009E984346E9E /* 424.txt in Resources */ = {isa = PBXBuildFile; fileRef = 06141CE50EA98297C94319C6 /* 424.txt */; };
 		9307A87FFF94E8FBBB125CCE /* 421.txt in Resources */ = {isa = PBXBuildFile; fileRef = 4DB074EA0A03751890F09E30 /* 421.txt */; };
 		94FE8C9AB26E15A9CFDE309F /* guide-settings-night.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 6B3A7C468971B4C3999414BE /* guide-settings-night.jpg */; };
 		96ED8720E78A54867575B48C /* 415.txt in Resources */ = {isa = PBXBuildFile; fileRef = E109EAC553B9B6DB697D2376 /* 415.txt */; };
@@ -134,6 +135,7 @@
 /* Begin PBXFileReference section */
 		01B3EFCC3EA08E5635AF268E /* GuidePictures406.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuidePictures406.swift; sourceTree = "<group>"; };
 		03E57E39E8D428EC692C790D /* guide-one-day.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "guide-one-day.jpg"; sourceTree = "<group>"; };
+		06141CE50EA98297C94319C6 /* 424.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = 424.txt; sourceTree = "<group>"; };
 		0C8DA830E4A6AF70695014C6 /* guide-picking-night.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "guide-picking-night.jpg"; sourceTree = "<group>"; };
 		17F16F7C89ED33FE5B1C5693 /* guide-map-night.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "guide-map-night.jpg"; sourceTree = "<group>"; };
 		1847519BE0051EFAB44AA4D3 /* ParagonWidgets.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = ParagonWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -430,6 +432,7 @@
 				918DAF66925D5D6AC1A5ABB3 /* 420.txt */,
 				4DB074EA0A03751890F09E30 /* 421.txt */,
 				FE3EEC44B1BBFD000F1D6BC7 /* 423.txt */,
+				06141CE50EA98297C94319C6 /* 424.txt */,
 			);
 			path = "what-to-test";
 			sourceTree = "<group>";
@@ -621,6 +624,7 @@
 				FE9F78D623356A30C5DA0BF9 /* 420.txt in Resources */,
 				9307A87FFF94E8FBBB125CCE /* 421.txt in Resources */,
 				E7B69EAE1D3214C7D96BFB31 /* 423.txt in Resources */,
+				843CAB523C6009E984346E9E /* 424.txt in Resources */,
 				FD201D15E2B58DF729309497 /* Guide.md in Resources */,
 				156E7AB9FEFEAE96BDD7D5DB /* HowItWorks.md in Resources */,
 				FE7F5DC055850D7FC4750F90 /* Look.md in Resources */,

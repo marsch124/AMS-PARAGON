@@ -51,6 +51,16 @@ final class ReviewAreaWorkTests: XCTestCase {
         XCTAssertFalse(report.areas[0].needsAttention)
     }
 
+    /// Build 424: a `#milestone` line is not a thing to do, so a project whose only open line
+    /// is a milestone has no next action in the review, as on Today and in the lists.
+    func testAProjectWithOnlyAMilestoneOpenHasNoNextAction() {
+        let shed = project("Bike shed", in: nil, body: "- [x] Measure the yard\n- [ ] Roof on #milestone\n")
+        XCTAssertNil(shed.nextThing)
+        XCTAssertTrue(flags(of: shed, among: [shed]).contains(.noNextAction))
+        let live = project("Fence", in: nil, body: "- [ ] Buy paint\n- [ ] Done #milestone\n")
+        XCTAssertFalse(flags(of: live, among: [live]).contains(.noNextAction))
+    }
+
     func testAnAreaWithNothingAnywhereIsFlagged() {
         let health = area("Health")
         XCTAssertEqual(flags(of: health, among: [health]), [.noNextAction])

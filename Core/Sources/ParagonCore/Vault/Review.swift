@@ -211,7 +211,9 @@ public extension NoteIndex {
     ///
     /// Done, missed, dropped and archived projects do not count: they are over.
     private func hasNoNextAction(_ note: Note, open: [TaskItem]) -> Bool {
-        guard note.kind == .area else { return open.isEmpty }
+        // Build 424: a `#milestone` line is not a thing to do (`Note.nextThing`), so a project
+        // whose only open lines are milestones has no next action here either, as on Today.
+        guard note.kind == .area else { return open.allSatisfy(\.isMilestone) }
         if holdsSomethingToDo(note) { return false }
         for sub in subAreas(of: note) where holdsSomethingToDo(sub) { return false }
         return true

@@ -77,6 +77,9 @@ The version is shown as 1.0 (424) in Settings › About, at the foot of the Mac 
 - **The warning triangle** alone still means "needs a look" (a project, a goal, a folder), and with a number "2 overdue". Both say "look here"; it has no third meaning.
 - **The Board's column "Running"** holds the running projects that need no look; the ones that do stand in **Needs a look** beside it. The two together are Today's number.
 - **"Next actions"** is still said in Close the day, in Plan and in the widget's description, where it means the tasks themselves and not Today's old section.
+- **Stalled and ticks without a day.** A task ticked in another app carries no day. For such a project the 14 days count from the note's last change, so a project you keep editing without finishing anything may not say Stalled.
+- **A task marked "!!" with no date** that is its project's next task stands in the project's row and under Important, no date. The row is the project's summary; the list holds the task.
+- **Largest text size on the iPhone:** a row's facts ("Deadline in 11 days") were not seen at the largest sizes.
 
 ## Build 423 · 29 December 2026
 
