@@ -119,7 +119,8 @@ final class EventKitRemindersStore: RemindersStore {
         return record(from: reminder)
     }
 
-    func update(_ record: ReminderRecord) async throws {
+    @discardableResult
+    func update(_ record: ReminderRecord) async throws -> ReminderRecord {
         guard let reminder = eventStore.calendarItem(withIdentifier: record.identifier) as? EKReminder else {
             throw RemindersStoreError.reminderNotFound(record.identifier)
         }
@@ -131,6 +132,8 @@ final class EventKitRemindersStore: RemindersStore {
         }
         apply(record, to: reminder)
         try orForget { try eventStore.save(reminder, commit: true) }
+        // Build 423: as Reminders holds it now, so the bell says what is there.
+        return self.record(from: reminder)
     }
 
     func delete(identifier: String) async throws {
@@ -148,28 +151,48 @@ final class EventKitRemindersStore: RemindersStore {
             var components = due.dateComponents(at: record.dueTime)
             components.calendar = Calendar.current
             reminder.dueDateComponents = components
-            // A timed due date only notifies when the reminder carries an alarm at that moment.
-            // Place alarms (round 350) are left to `applyPlace`: only time alarms are handled here.
-            let alarms: [EKAlarm] = (reminder.alarms ?? []).filter { $0.structuredLocation == nil }
-            if record.dueTime != nil, let moment = components.date {
-                if let alarm = alarms.first {
-                    if alarm.absoluteDate != moment { alarm.absoluteDate = moment }
-                } else {
-                    reminder.addAlarm(EKAlarm(absoluteDate: moment))
-                }
-            } else {
-                for alarm in alarms where alarm.absoluteDate != nil { reminder.removeAlarm(alarm) }
-            }
         } else {
             reminder.dueDateComponents = nil
-            for alarm in reminder.alarms ?? [] where alarm.structuredLocation == nil { reminder.removeAlarm(alarm) }
         }
+        // Build 423: which dated alarms the reminder carries is decided by the sync
+        // (`Alarms.settled`): PARAGON's own one for the day or the time, and every alarm he
+        // set himself. Until this build the first alarm was moved to the due time and every
+        // dated alarm of a day without a time was taken off, his own included.
+        applyAlarms(record.alarms, to: reminder)
         applyPlace(record.place, to: reminder)
         if record.isCompleted {
             reminder.completionDate = record.completedAt ?? reminder.completionDate ?? Date()
         } else {
             reminder.isCompleted = false
         }
+    }
+
+    /// Build 423: the reminder's dated alarms become `wanted`. One that is already there is
+    /// not touched. Place alarms belong to `applyPlace`; an alarm counted from the due time
+    /// (a relative one) moves by itself and is never added twice or removed here.
+    private func applyAlarms(_ wanted: [Date], to reminder: EKReminder) {
+        let timed: [EKAlarm] = (reminder.alarms ?? []).filter { $0.structuredLocation == nil }
+        let dated: [EKAlarm] = timed.filter { $0.absoluteDate != nil }
+        let counted: [Date] = timed.filter { $0.absoluteDate == nil }.compactMap { Self.moment(of: $0, in: reminder) }
+        for alarm in dated {
+            guard let date = alarm.absoluteDate, !wanted.contains(where: { Alarms.same($0, date) }) else { continue }
+            reminder.removeAlarm(alarm)
+        }
+        for moment in wanted {
+            let there = dated.contains { alarm in alarm.absoluteDate.map { Alarms.same($0, moment) } ?? false }
+                || counted.contains { Alarms.same($0, moment) }
+            if !there { reminder.addAlarm(EKAlarm(absoluteDate: moment)) }
+        }
+    }
+
+    /// When a time alarm rings: its own date, or the due time moved by its offset (from the
+    /// start of the day when the reminder has no time). Nil for a place alarm and for an
+    /// offset on a reminder without a date.
+    private static func moment(of alarm: EKAlarm, in reminder: EKReminder) -> Date? {
+        guard alarm.structuredLocation == nil else { return nil }
+        if let date = alarm.absoluteDate { return date }
+        guard let parts = reminder.dueDateComponents, let day = DateOnly(components: parts) else { return nil }
+        return Alarms.moving([alarm.relativeOffset], on: day, at: TimeOfDay(components: parts)).first
     }
 
     /// Round 350: a place alarm. Apple Reminders watches the place itself, so PARAGON needs no
@@ -224,7 +247,9 @@ final class EventKitRemindersStore: RemindersStore {
                        createdAt: reminder.creationDate,
                        place: (reminder.alarms ?? []).compactMap { Self.place(from: $0) }.first,
                        repeats: reminder.hasRecurrenceRules,
-                       dueMoment: ReminderRecord.dueMoment(of: reminder.dueDateComponents))
+                       dueMoment: ReminderRecord.dueMoment(of: reminder.dueDateComponents),
+                       alarms: (reminder.alarms ?? []).filter { $0.structuredLocation == nil }.compactMap(\.absoluteDate),
+                       alarmOffsets: (reminder.alarms ?? []).filter { $0.structuredLocation == nil && $0.absoluteDate == nil }.map(\.relativeOffset))
     }
 
     /// EventKit: 0 none, 1 high … 9 low. Notes: 0 none, 1 `!` … 3 `!!!`.

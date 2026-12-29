@@ -245,14 +245,16 @@ extension AppModel {
             return nil
         }
         let offersMap = seedboardOpensProjectMaps
-        let project: Note
+        // Build 423: with the parts of his Project template. Whatever the template is, there
+        // is a project; `made.remark` says when it was made without (never silently).
+        let made: MakeProject.Made
         do {
-            project = try vault.projectToMake(answers: answers, key: key, words: draft.words, voiceTitle: draft.voiceTitle,
-                                              taskLines: draft.taskLines, mapLine: { id in
+            made = try vault.projectToMake(answers: answers, key: key, words: draft.words, voiceTitle: draft.voiceTitle,
+                                           taskLines: draft.taskLines, mapLine: { id in
                 guard offersMap, let link = self.mindMapLink(projectID: id, title: answers.name,
                                                              outline: MakeProject.outline(answers)) else { return nil }
                 return Material.line(title: MakeProject.mapTitle, address: link.absoluteString)
-            })
+            }, template: vault.projectTemplateForMake())
         } catch VaultError.noteAlreadyExists {
             return "There is a note with this name already. Give the project another name."
         } catch VaultError.invalidTitle {
@@ -260,6 +262,7 @@ extension AppModel {
         } catch {
             return "Nothing was made: \(error.localizedDescription)"
         }
+        let project = made.note
         let slip = makeSlip(for: draft, project: project)
         do {
             try slips.add(slip)
@@ -284,14 +287,26 @@ extension AppModel {
         if let left { taskLinesLeft(before: left.before, after: left.after) }
         let written = note(at: project.relativePath) ?? project
         let fromInbox: Bool = { if case .voiceNote = draft.source { return false } else { return true } }()
+        let remark = made.remark.map { " " + $0 } ?? ""
+        if remark != "" { log("make project: \(remark.trimmingCharacters(in: .whitespaces))") }
         if settled == .later {
-            flash("\u{201C}\(written.displayTitle)\u{201D} is made. Its line leaves the Inbox the next time PARAGON opens.", seconds: 8)
+            flash("\u{201C}\(written.displayTitle)\u{201D} is made. Its line leaves the Inbox the next time PARAGON opens." + remark, seconds: remark.isEmpty ? 8 : 10)
         } else if fromInbox, settled == .finished(tookLine: false) {
             // Never silently: the project is there, and a line he may take for a second idea
             // may be too.
-            flash("\u{201C}\(written.displayTitle)\u{201D} is a project now. Its line in the Inbox changed meanwhile and was not taken out. If it is still there, remove it by hand.", seconds: 10)
+            flash("\u{201C}\(written.displayTitle)\u{201D} is a project now. Its line in the Inbox changed meanwhile and was not taken out. If it is still there, remove it by hand." + remark, seconds: remark.isEmpty ? 10 : 12)
         } else {
-            flash("\u{201C}\(written.displayTitle)\u{201D} is a project now.")
+            let said = "\u{201C}\(written.displayTitle)\u{201D} is a project now." + remark
+            // Build 423: Undo for about ten seconds, only here, where the idea is settled:
+            // its line is out of the Inbox (or it never had one). `undoSlip` is nil when it
+            // cannot be proven which lines left; then there is no Undo, and nothing is lost.
+            if let undo = MakeProject.undoSlip(for: slip, words: draft.voiceTitle ?? slip.noteWords ?? draft.words, left: left) {
+                offerUndo(ofMaking: undo, saying: said)
+            } else if remark.isEmpty {
+                flash(said)
+            } else {
+                flash(said, seconds: 8)
+            }
         }
         show(written)
         return nil

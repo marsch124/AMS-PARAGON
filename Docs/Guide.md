@@ -323,6 +323,8 @@ Each part is one picture of the real screen and a few short lines. A number on a
 
 ## Signs in this app
 
+- **A bell with a time** (after a task's date, and under a project's deadline): Apple Reminders rings for this at that time. It shows only when Reminders really has the alarm and the time is still to come.
+- **"No alarm yet"** in grey, no bell: the task has a date, and Reminders has no alarm for it yet.
 - **Five small green marks in Material** (project page): a middle with four branches = a mind map, a paper clip = a file or scan, a window with a play triangle = a page or video, an envelope = a mail, the arrow up and to the right = anything else (it opens another app).
 - **A full-colour Add capsule at the end of a row** (share page, Add to a project): tap the row and it goes into that project.
 - **A black circle with a number** (white at night) on a guide picture: the thing its line names.

@@ -1,6 +1,57 @@
 # Version history
 
-The version is shown as 1.0 (422) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (423) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 423 · 29 December 2026
+
+**Alarms you can trust.** Fourth step of "from idea to project": a date rings, a deadline rings, and the app shows a bell only when Apple Reminders really has the alarm. Also in: a project made with **Make project** takes the parts of your Project template, and **Undo** after it.
+
+### New: alarms
+- **A task with a date and no time rings at 09:00** on that day. Before: only a task with a time rang; a plain date never did.
+- **A task with a time rings at that time**, as before.
+- **A project's deadline rings twice: 7 days before and 1 day before, at 09:00.** Before: nothing rang before a deadline. The two alarms are reminders in a list of their own in Apple Reminders, **PARAGON Deadlines**, named like "Garden shed: deadline in 7 days (Mon 1 Feb)" and "Garden shed: deadline tomorrow (Sun 7 Feb)".
+- **A bell on the task's row**, after its date, with the time it rings: a bell and **09:00**. The bell is drawn only from what Apple Reminders gave back at the last sync, and only while that time is still to come.
+- **"No alarm yet"** in grey, without a bell, while a dated task has no alarm in Reminders: the date was just set, or Reminders sync is off on this device.
+- **The date window says it in a sentence**: "Alarm: 09:00, in Apple Reminders." or why there is none yet.
+- **A project's page** shows a bell and the two days after its deadline: "Alarm Mon 25 Jan and Sun 31 Jan, 09:00", or "No alarm yet". When you ticked or removed the reminder yourself it says "No alarm: ticked off or removed in Reminders"; when both days have gone by it says nothing.
+- **Asked once on each device**: "Alarms for tasks with a date?" with **Turn on** and **Not now**. Turn on keeps Apple Reminders in step every 15 minutes on that device, the same sync as **Sync now**. Not now is remembered as your own no; the question never comes back. **Only a press on one of the two buttons is an answer**: a tap beside the card (Escape on the Mac) only puts the question off until PARAGON starts the next time. The card says where to change it later. A device where you had already chosen (on or off) is not asked.
+- **Settings › Reminders sync** has a line that says where this device stands: on (and how often), off as you chose, or not chosen yet. It also says once that PARAGON cannot see whether Reminders is muted on a device or hidden by a Focus.
+- **A device on an older PARAGON is named** in that place, with its build: "iPad mini is on PARAGON 422: an alarm can be lost when it syncs. This device puts it back at each sync." Nothing has to be updated for the others to work.
+- **The sharing window** says that the alarms PARAGON sets are in the shared list, so the other person may hear them too.
+
+### New: Make project
+- **A made project takes the parts of your Project template.** Before: Make project wrote its own form and left your template out. Now it starts from the same template as **+ New › Project**: its headings, its lines and its facts are all there.
+- **Your answers go into the matching parts.** An answer goes under the template's heading of that name, below what the template has there. **Done when** goes under your **Outcome**. The first step becomes a task under your **Tasks**, below the template's own task lines. A part your template does not have (Idea, Why, First step, What could stop it) is added in its usual place. None of your words is lost or cut.
+- **Undo after Make project**, for about 10 seconds, on the message "… is a project now.": the project goes to **Removed** and the idea is back in the Inbox exactly as it was, at its old place.
+- **Undo says what it did**: "… is back in the Inbox, and the project … is removed." When the Inbox changed meanwhile, the idea goes to the end of its list and the message says so.
+
+### Changed
+- **A list-name clash holds back only its own note.** Before: when a new note had the name of a list that was already in Reminders, the whole sync stopped and asked, and nothing else was synced until you answered. Now everything else is synced; the question ("Synced. One question") comes after it, with **Do it**, **Keep them apart** and **Cancel** as before. A timed sync says it once in a line and does not repeat it every 15 minutes.
+- **A sync that only set alarms** says so: "3 alarms set".
+
+### Safe by design
+- **PARAGON never removes a reminder that exists because of an alarm.** A task that loses its date keeps its reminder; only PARAGON's own alarm goes.
+- **Your own alarms are yours.** PARAGON keeps exactly one alarm of its own per reminder (09:00, or the task's time). An alarm you set yourself in Reminders is never moved and never removed. If you already have an alarm on that day, PARAGON adds none.
+- **Never an alarm in the past.** A task due today after 09:00 gets no alarm for today, and shows no bell.
+- **A deadline alarm is ticked off, never removed.** It stays open for the whole day it rings and is ticked off the day after. It is also ticked off when the deadline is taken away or the project is finished, archived or removed (a removed project at the second sync, about two minutes later, in case it was only renamed on another device). **A deadline that comes back rings again**, whichever device ticked it; a tick of your own is never undone. After it rang, a deadline reminder you move on in Reminders ("remind me tomorrow") is yours until that day is over. One you removed yourself in Reminders stays gone until the deadline moves. If the whole list is removed, the alarms are made again. Two for the same day become one; the older one stays.
+- **One device makes the list "PARAGON Deadlines" first**; the others give it up to an hour, so two devices that sync in the same minute do not make a list each. A new device waits as well when another device already has the list. A device that does not sync is never waited for, and an alarm due within that hour is made at once.
+- **"15 minutes before" stays yours.** An alarm you set in Reminders that counts from the due time moves with the task by itself. PARAGON never changes it, never turns it into a fixed alarm, and counts it: when it covers the day, PARAGON adds no 09:00.
+- **Coming from build 422**: the alarm 422 set at a task's time is taken for PARAGON's own, so a time you change before the first sync of 423 rings once, not at the old time and the new one.
+- **You move the date in Reminders**: the note takes the new date and the alarm moves with it.
+- **09:00 never becomes the task's time.** If Reminders hands the alarm back as a time of day, PARAGON knows it is its own 09:00 and leaves the note's date without a time, also when you moved the day in Reminders. The price: a time of exactly 09:00 that you set in Reminders on a task without a time is not written into the note (it rings at 09:00 all the same).
+- **A device that has not chosen makes no alarms** and shows what your other devices read back last, when that is newer.
+- **A note named "PARAGON Deadlines"** is left out of the sync, with the reason in words.
+- **Undo is as safe as the making.** The idea is written back first, the project goes after it. If PARAGON is closed in the middle, you find either the idea in the Inbox or the project; the rest is finished the next time PARAGON opens, and a line says so. Never both for good, never neither.
+- **Undo never guesses.** It is offered only when PARAGON knows exactly which line left the Inbox. If the project cannot be read just now, or the Inbox is being updated from iCloud, nothing is undone, the message says why, and Undo is offered again.
+- **Undo pressed twice** does nothing the second time. If the idea is in the Inbox already, it is not added again.
+- **The project is made whatever the template is.** No template or an emptied one: the form of build 422. A template still coming from iCloud, or one that cannot be read: the project is made without it and the message says so.
+- **Marks in your answers stay words**: an answer with "#" or "- [ ]" in it never becomes a heading or a task, also inside your template.
+- **The template's facts are taken, the project's own win**: a new hidden id, the name, your deadline (a date standing in the template is not used), who it is shared with, today as its first day.
+
+### Known limits
+- **Travel to another time zone** while a device at home keeps syncing: a task with a time can ring twice, once in each zone's time. A task with only a date rings once.
+- **PARAGON cannot see** whether Reminders is muted on a device or hidden by a Focus.
+- **The bell follows the last sync.** After you set a date it says "No alarm yet" until the next sync (at most 15 minutes, or press Sync now).
 
 ## Build 422 · 29 December 2026
 

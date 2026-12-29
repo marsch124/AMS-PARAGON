@@ -306,6 +306,14 @@ public final class SyncEngine {
                 }
             }
             let list = renamed.first { $0.path == note.relativePath }?.oldList ?? listName(for: note)
+            if list == Alarms.deadlineList {
+                // Build 423: that list is PARAGON's own, for the alarms before a deadline. No
+                // note is ever mapped to it; this one is left out and its page says why.
+                report.warnings.append("\(note.relativePath) is named like PARAGON's own list \"\(list)\"; its tasks are not synced.")
+                report.notesLeftOut.append(.init(path: note.relativePath, title: note.displayTitle, listName: list, usedBy: "PARAGON",
+                                                 reason: "Tasks not synced: the Reminders list \u{201C}\(list)\u{201D} is PARAGON\u{2019}s own, for the alarms before a deadline. Give this note another name."))
+                continue
+            }
             if note.kind == .daily {
                 if pathForList[list] == nil || note.relativePath == todayPath { pathForList[list] = note.relativePath }
             } else if let existing = pathForList[list] {
@@ -481,6 +489,7 @@ public final class SyncEngine {
         // daily lists and a list named in the note's `reminders-list:` were chosen by the user.
         // Any other list with reminders of its own is joined only after a yes.
         var joins: [MassChangeSummary.ListJoin] = []
+        var joinPlaces: [(list: String, path: String)] = []
         var keptApart: [(list: String, path: String)] = []
         for (list, path) in pathForList.sorted(by: { $0.key < $1.key }) where existingLists.contains(list) {
             guard let note = notesByPath[path], note.kind != .inbox, note.kind != .daily,
@@ -505,7 +514,21 @@ public final class SyncEngine {
             let foreign = inList.filter { Self.markerTaskID(in: $0.notes) == nil }.count
             if foreign > 0 {
                 joins.append(.init(noteTitle: note.title, listName: list, reminderCount: foreign, listID: ids.first ?? ""))
+                joinPlaces.append((list, path))
             }
+        }
+        // Build 423: a clash holds only the note that clashes. Until this build one such note
+        // stopped the whole sync, and every alarm with it. Without his yes the note is left out
+        // of this run exactly like one kept apart; the rest goes on, and the app asks about it
+        // afterwards. With his yes (`allowMassChanges`) it is joined, as before.
+        if !allowMassChanges {
+            for (join, place) in zip(joins, joinPlaces) {
+                keptApart.append(place)
+                let n = join.reminderCount
+                report.notesLeftOut.append(.init(path: place.path, title: join.noteTitle, listName: place.list, usedBy: "",
+                    reason: "Tasks not synced yet: Reminders already has a list called \u{201C}\(place.list)\u{201D} with \(n) reminder\(n == 1 ? "" : "s") of its own. Sync now asks what to do."))
+            }
+            report.listsToJoin = joins
         }
         for (list, path) in keptApart {
             pathForList[list] = nil
@@ -623,19 +646,15 @@ public final class SyncEngine {
             let mass = MassChangeSummary.needsConfirmation(total: summary.total - removedByHim,
                                                            perList: changesPerList.map { ($0.value, linkedPerList[$0.key] ?? 0) })
                 || removedByHim > MassChangeSummary.mostRemovedHereWithoutAsking
-            if mass || !joins.isEmpty {
-                if mass {
-                    summary.exampleTitles = Array((cancelTitles + deleteTitles).prefix(5))
-                    summary.lists = changesPerList.keys.sorted()
-                } else {
-                    summary.tasksToCancel = 0
-                    summary.remindersToDelete = 0
-                }
+            // Build 423: only a real mass change stops the run. A list clash alone holds its note.
+            if mass {
+                summary.exampleTitles = Array((cancelTitles + deleteTitles).prefix(5))
+                summary.lists = changesPerList.keys.sorted()
                 summary.listsToJoin = joins
                 return .needsConfirmation(summary)
             }
         }
-        for join in joins {
+        for join in joins where allowMassChanges {
             report.warnings.append("The note \"\(join.noteTitle)\" was joined to the Reminders list \"\(join.listName)\", which was already there.")
         }
 
@@ -938,6 +957,8 @@ public final class SyncEngine {
                 let prefix = parentPrefix(location.path, location.task)
                 var draft = ReminderRecord(listName: listName, listID: knownListIDs[listName] ?? "", title: location.task.title)
                 apply(task: location.task, to: &draft, listName: listName, parentPrefix: prefix)
+                // Build 423: born with PARAGON's own alarm (09:00, or the task's time).
+                draft.alarms = settledAlarms(of: draft, for: location.task, lastOwn: nil)
                 let created: ReminderRecord
                 do { created = try await store.create(draft) } catch {
                     try couldNotWrite(location.task.title, error)
@@ -945,9 +966,13 @@ public final class SyncEngine {
                 }
                 handledReminderIDs.insert(created.identifier)
                 report.remindersCreated += 1
-                state.links[taskID] = TaskLink(taskID: taskID, reminderID: created.identifier, notePath: location.path, listName: listName,
-                                               lastTaskFingerprint: Self.fingerprint(location.task, parentPrefix: prefix),
-                                               lastReminderFingerprint: Self.fingerprint(created), lastSyncedAt: now())
+                if !draft.alarms.isEmpty { report.alarmsSet += 1 }
+                var made = TaskLink(taskID: taskID, reminderID: created.identifier, notePath: location.path, listName: listName,
+                                    lastTaskFingerprint: Self.fingerprint(location.task, parentPrefix: prefix),
+                                    lastReminderFingerprint: Self.fingerprint(Alarms.withoutOwnNine(created, for: location.task)),
+                                    lastSyncedAt: now())
+                noteAlarms(of: created, for: location.task, in: &made)
+                state.links[taskID] = made
             }
 
             // 5. Reminders without a link: import into the note that owns the list.
@@ -1035,9 +1060,12 @@ public final class SyncEngine {
                 updated.notes = Self.notes(reminder.notes, withMarkerFor: id)
                 pendingReminderUpdates.append(updated)
 
-                state.links[id] = TaskLink(taskID: id, reminderID: reminder.identifier, notePath: path, listName: reminder.listName,
-                                           lastTaskFingerprint: Self.fingerprint(appended),
-                                           lastReminderFingerprint: Self.fingerprint(updated), lastSyncedAt: now())
+                var taken = TaskLink(taskID: id, reminderID: reminder.identifier, notePath: path, listName: reminder.listName,
+                                     lastTaskFingerprint: Self.fingerprint(appended),
+                                     lastReminderFingerprint: Self.fingerprint(updated), lastSyncedAt: now())
+                // Build 423: what it rings with today; the next sync adds PARAGON's own alarm.
+                noteAlarms(of: reminder, for: appended, in: &taken)
+                state.links[id] = taken
             }
             for list in otherListsLeftAlone.sorted() {
                 report.warnings.append("There are two Reminders lists called \"\(list)\". PARAGON uses the one it is linked to and leaves the other alone.")
@@ -1064,6 +1092,9 @@ public final class SyncEngine {
                 }
                 report.warnings.append("The Reminders list \"\(item.oldList)\" is now called \"\(item.newList)\", like its note.")
             }
+
+            // 5c. Build 423: the alarms 7 days and 1 day before each project's deadline.
+            try await settleDeadlineAlarms(notes: allNotes, holdsList: holdsLists && otherDevicesSynced, state: &state, report: &report)
         } catch {
             // Keep what was achieved so far; the next run continues from here instead of redoing it.
             persistNotesOrForget()
@@ -1174,9 +1205,11 @@ public final class SyncEngine {
     // MARK: Reconciliation
 
     private func reconcile(task: TaskItem, at path: String, listName: String, parentPrefix: String?,
-                           reminder: ReminderRecord, link: TaskLink, remindersIsNewer: Bool = false, restoredAt: Date? = nil,
+                           reminder found: ReminderRecord, link: TaskLink, remindersIsNewer: Bool = false, restoredAt: Date? = nil,
                            report: inout SyncReport, updateNote: (String, @escaping (inout Note) -> Bool) -> Void) async throws -> TaskLink {
         var task = task
+        // Build 423: PARAGON's own 09:00 never comes back into the note as a time of day.
+        let reminder = Alarms.withoutOwnNine(found, for: task)
         let firstLink = link.lastTaskFingerprint.isEmpty
         // After a restore the note is what counts: an old tick or an old title in Reminders is
         // not taken over. What he changed in Reminders since the restore is his, as ever.
@@ -1210,6 +1243,17 @@ public final class SyncEngine {
 
         if !taskChanged && !reminderChanged && !listChanged && Self.markerTaskID(in: reminder.notes) == task.id
             && !needsFromLine(reminder, listName: listName) {
+            // Build 423: nothing to settle but the alarm. It is set when the reminder has none
+            // for the task's day, and put back when another device took it off.
+            var settled = reminder
+            settled.alarms = settledAlarms(of: reminder, for: task, lastOwn: lastOwn(of: link, in: found), found: found)
+            var held = reminder
+            if settled.alarms != reminder.alarms {
+                keepFoldedNine(&settled, found: found, task: task)
+                held = try await store.update(settled)
+                report.alarmsSet += 1
+            }
+            noteAlarms(of: held, for: task, in: &newLink, found: found)
             return newLink
         }
 
@@ -1232,12 +1276,18 @@ public final class SyncEngine {
         if noteWins {
             var updated = reminder
             apply(task: task, to: &updated, listName: listName, parentPrefix: parentPrefix)
+            updated.alarms = settledAlarms(of: updated, for: task, lastOwn: lastOwn(of: link, in: found), found: found)
+            var held = updated
             if updated != reminder {
-                try await store.update(updated)
+                var written = updated
+                keepFoldedNine(&written, found: found, task: task)
+                held = try await store.update(written)
                 report.remindersUpdated += 1
+                if updated.alarms != reminder.alarms { report.alarmsSet += 1 }
             }
             newLink.lastTaskFingerprint = taskFP
             newLink.lastReminderFingerprint = Self.fingerprint(updated)
+            noteAlarms(of: held, for: task, in: &newLink, found: found)
         } else {
             let zoned = reminder
             // Audit 49: a time set in another time zone is taken over as the same moment here.
@@ -1258,16 +1308,322 @@ public final class SyncEngine {
             }
             report.tasksUpdated += 1
             var updated = reminder
-            if Self.markerTaskID(in: updated.notes) != task.id || listChanged || reminder != zoned {
+            let needsMark = Self.markerTaskID(in: updated.notes) != task.id || listChanged || reminder != zoned
+            if needsMark {
                 updated.notes = Self.notes(updated.notes, withMarkerFor: task.id ?? "")
                 if listChanged { updated.listID = knownListIDs[listName] ?? "" }
                 updated.listName = listName
-                try await store.update(updated)
+            }
+            // Build 423: the day or time was moved in Apple Reminders: PARAGON's own alarm
+            // follows it there. His own alarms stay where he put them.
+            updated.alarms = settledAlarms(of: updated, for: t, lastOwn: lastOwn(of: link, in: found), found: found)
+            var held = updated
+            if needsMark || updated.alarms != reminder.alarms {
+                var written = updated
+                keepFoldedNine(&written, found: found, task: t)
+                held = try await store.update(written)
+                if updated.alarms != reminder.alarms { report.alarmsSet += 1 }
             }
             newLink.lastTaskFingerprint = Self.fingerprint(t, parentPrefix: parentPrefix)
             newLink.lastReminderFingerprint = Self.fingerprint(updated)
+            noteAlarms(of: held, for: t, in: &newLink, found: found)
         }
         return newLink
+    }
+
+    /// Build 423: writes into the link what Apple Reminders holds for the reminder now. The
+    /// bell is drawn from this and from nothing else.
+    private func noteAlarms(of reminder: ReminderRecord, for task: TaskItem, in link: inout TaskLink, found: ReminderRecord? = nil) {
+        // Counted alarms ring from the reminder's real due time: when the 09:00 that
+        // Reminders folded in was read away, it is put back for the count (third review).
+        var asHeld = reminder
+        if task.dueTime == nil, asHeld.dueDate != nil, asHeld.dueTime == nil, found?.dueTime == Alarms.nine { asHeld.dueTime = Alarms.nine }
+        link.alarms = asHeld.ringMoments(zone: timeZone)
+        // A ticked task wants no alarm, but PARAGON's own is still on its reminder: it stays
+        // known as PARAGON's, so an un-tick with a new date moves it and does not leave it
+        // behind as "his" (re-review).
+        let before = link.ownAlarm
+        link.ownAlarm = Alarms.own(in: reminder.alarms, for: task, zone: timeZone)
+            ?? (task.isDone ? before.flatMap { own in reminder.alarms.first { Alarms.same($0, own) } } : nil)
+    }
+
+    /// The dated alarms a reminder should carry for its task. Alarms counted from the due
+    /// time ("15 minutes before") are taken as they will ring once the reminder has the
+    /// task's date: they count as cover and are never written as a fixed alarm (second review).
+    ///
+    /// `found` is the reminder as Reminders gave it. When it holds PARAGON's 09:00 as a due
+    /// time (folded) on a task without a time, the counted alarms ring from 09:00, not from
+    /// midnight (re-review).
+    private func settledAlarms(of reminder: ReminderRecord, for task: TaskItem, lastOwn: Date?, found: ReminderRecord? = nil) -> [Date] {
+        let folded = task.dueTime == nil && found?.dueTime == Alarms.nine
+        return Alarms.settled(reminder.alarms,
+                              moving: Alarms.moving(reminder.alarmOffsets, on: task.dueDate, at: task.dueTime ?? (folded ? Alarms.nine : nil), zone: timeZone),
+                              for: task, lastOwn: lastOwn, now: now(), zone: timeZone)
+    }
+
+    /// A reminder of a task without a time that came back with 09:00 as its due time AND an
+    /// alarm counted from it: a write that took the time away would make that alarm ring
+    /// from midnight. The time stays in Reminders; the note still gets none.
+    private func keepFoldedNine(_ updated: inout ReminderRecord, found: ReminderRecord, task: TaskItem) {
+        guard task.dueTime == nil, task.dueDate != nil, updated.dueDate != nil, updated.dueTime == nil,
+              found.dueTime == Alarms.nine, !found.alarmOffsets.isEmpty else { return }
+        updated.dueTime = Alarms.nine
+    }
+
+    /// PARAGON's own former alarm on a reminder: what this device last saw at the task's
+    /// moment. A link written by a build before 423 has none; such a build put its alarm at
+    /// the reminder's due time, so that one is taken for it (second review: a time changed in
+    /// the note before the first sync of 423 otherwise rang at the old time AND the new one).
+    private func lastOwn(of link: TaskLink, in reminder: ReminderRecord) -> Date? {
+        if let own = link.ownAlarm { return own }
+        guard link.alarms == nil, let day = reminder.dueDate, let time = reminder.dueTime else { return nil }
+        return Alarms.moment(on: day, at: time, zone: timeZone)
+    }
+
+    // MARK: A project's deadline (build 423)
+
+    /// The alarms before each project's deadline, in the ONE list no note is mapped to.
+    ///
+    /// - Made for a live project with a deadline, 7 days and 1 day before, at 09:00, and only
+    ///   while that moment is still to come. Made by the second sync that finds none (at least
+    ///   `goneGrace` on): another device may have made it a moment ago.
+    /// - Two with one mark (two devices each made one): the older stays.
+    /// - PARAGON never removes one. One whose day has passed, or whose project has no
+    ///   deadline any more, is ticked off; one he ticked himself stays ticked; one he removed
+    ///   in Apple Reminders is not made again until the deadline moves.
+    /// - A reminder for a project this device does not know (its notes have not arrived, a
+    ///   new phone) is left exactly as it is.
+    private func settleDeadlineAlarms(notes: [Note], holdsList: Bool, state: inout SyncState, report: inout SyncReport) async throws {
+        func refused(_ what: String, _ error: Error) throws {
+            if error is CancellationError { throw error }
+            if case RemindersStoreError.accessDenied = error { throw error }
+            report.writesFailed += 1
+            report.warnings.append("The alarm \"\(what)\" could not be set (\(error.localizedDescription)). The next sync tries it again.")
+        }
+        let ids = ProjectIDs(notes: notes)
+        // Every alarm the deadlines stand for, and those whose moment is still to come.
+        let all = Alarms.deadlines(for: notes, ids: ids, now: .distantPast, zone: timeZone)
+        let standing = Dictionary(all.map { ($0.key, $0.day) }, uniquingKeysWith: { first, _ in first })
+        let wanted = all.filter { $0.moment > now() }
+        let lists = try await store.lists()
+        let listIDs = Set(lists.map(\.id))
+        let listIsThere = lists.contains { $0.name == Alarms.deadlineList }
+        // Who else syncs (a sync memory written in the last day), and whether any of them
+        // already has deadline alarms: then the list exists and is on its way here.
+        var makesListFirst = true, othersHaveTheList = false
+        if !listIsThere {
+            let others = vault.otherSyncStateFiles(currentDeviceID: deviceID)
+            let lately = Set(others.filter { ($0.modifiedAt ?? .distantPast) > now().addingTimeInterval(-86_400) }.map(\.deviceName))
+            let devices = vault.devices()
+            let syncing = Set(devices.map(\.deviceID).filter { lately.contains(Vault.sanitizeFileName($0)) })
+            makesListFirst = Alarms.makesDeadlineListFirst(devices, thisDeviceID: deviceID, syncing: syncing, now: now())
+            othersHaveTheList = others.contains { file in
+                (file.modifiedAt ?? .distantPast) > now().addingTimeInterval(-30 * 86_400)
+                    // One that cannot be read now (still in iCloud) counts as "has it":
+                    // waiting an hour is the smaller harm than a second list.
+                    && ((try? vault.loadSyncState(deviceID: file.deviceName)).map { !$0.deadlineAlarms.isEmpty } ?? true)
+            }
+        }
+        guard listIsThere || !wanted.isEmpty else {
+            state.deadlineAlarms = [:]
+            state.deadlineAlarmsWaiting = [:]
+            return
+        }
+        var byKey: [String: [ReminderRecord]] = [:]
+        if listIsThere {
+            for record in try await store.reminders(inList: Alarms.deadlineList) {
+                guard let key = Alarms.deadlineKey(inNotes: record.notes) else { continue }
+                byKey[key, default: []].append(record)
+            }
+        } else {
+            // The list is gone (removed, or its account is off): what this device remembers of
+            // it says nothing about a single alarm he removed. They are made anew.
+            state.deadlineAlarms = [:]
+        }
+
+        // Two with one mark: the older one stays, on every device the same one.
+        for (key, records) in byKey.sorted(by: { $0.key < $1.key }) where records.filter({ !$0.isCompleted }).count > 1 {
+            let open = records.filter { !$0.isCompleted }.sorted { a, b in
+                if a.createdAt != b.createdAt { return (a.createdAt ?? .distantPast) < (b.createdAt ?? .distantPast) }
+                return a.identifier < b.identifier
+            }
+            var kept = records.filter(\.isCompleted) + [open[0]]
+            for twin in open.dropFirst() {
+                do {
+                    try await store.delete(identifier: twin.identifier)
+                    report.remindersDeleted += 1
+                    report.warnings.append("\"\(twin.title)\" was in Reminders twice; the extra one was removed.")
+                } catch {
+                    try refused(twin.title, error)
+                    kept.append(twin)
+                }
+            }
+            byKey[key] = kept
+        }
+
+        func probe(_ day: DateOnly) -> TaskItem {
+            var task = TaskItem(title: "")
+            task.dueDate = day
+            return task
+        }
+        let today = DateOnly(now(), calendar: Alarms.calendar(timeZone))
+        let wantedKeys = Set(wanted.map(\.key))
+        var links: [String: DeadlineLink] = [:]
+        var waiting: [String: Date] = [:]
+
+        for alarm in wanted {
+            let title = alarm.reminderTitle(zone: timeZone)
+            let known = state.deadlineAlarms[alarm.key]
+            let lastOwn = known.flatMap { Alarms.moment(on: $0.day, at: nil, zone: timeZone) }
+            let records = byKey[alarm.key] ?? []
+            if let existing = records.first(where: { !$0.isCompleted }) ?? records.first {
+                // Ticked for this very day by him: it stays ticked. One PARAGON ticked itself
+                // on this device (the project had ended, the deadline had gone) is opened again.
+                if existing.isCompleted, existing.dueDate == alarm.day, !Alarms.isOwnTick(existing) {
+                    links[alarm.key] = DeadlineLink(reminderID: existing.identifier, day: alarm.day, alarms: [], listID: existing.listID)
+                    continue
+                }
+                var updated = existing
+                updated.title = title
+                updated.dueDate = alarm.day
+                updated.dueTime = nil
+                updated.isCompleted = false
+                updated.completedAt = nil
+                updated.notes = Alarms.notes(existing.notes, withDeadlineKey: alarm.key)     // PARAGON's tick mark goes
+                updated.alarms = Alarms.settled(existing.alarms, for: probe(alarm.day),
+                                                lastOwn: lastOwn ?? existing.dueDate.flatMap { Alarms.moment(on: $0, at: nil, zone: timeZone) },
+                                                now: now(), zone: timeZone)
+                var held = existing
+                var wasRefused = false
+                if updated != Alarms.withoutOwnNine(existing, for: probe(alarm.day)) {
+                    do {
+                        held = try await store.update(updated)
+                        report.alarmsSet += 1
+                    } catch {
+                        try refused(title, error)
+                        wasRefused = true
+                    }
+                }
+                // A write that was refused leaves the reminder AND this device's memory as they
+                // were: the day it really has (so its old 09:00 is still known as PARAGON's and
+                // moves next time), no bell on a ticked one, PARAGON's own tick still known.
+                links[alarm.key] = DeadlineLink(reminderID: held.identifier,
+                                                day: wasRefused ? (known?.day ?? existing.dueDate ?? alarm.day) : alarm.day,
+                                                alarms: held.isCompleted ? [] : held.alarms,
+                                                tickedHere: Alarms.isOwnTick(held) ? true : nil, listID: held.listID)
+                continue
+            }
+            // None in Reminders. One this device saw for this very day was removed there by
+            // him: it is not made again until the deadline moves. Not so when the whole list
+            // it was in is gone (a second list of that name he tidied away): then it is made anew.
+            let itsListIsGone = known?.listID.map { !$0.isEmpty && !listIDs.contains($0) } ?? false
+            if let known, known.day == alarm.day, !itsListIsGone {
+                links[alarm.key] = DeadlineLink(reminderID: known.reminderID, day: known.day, alarms: [], listID: known.listID)
+                continue
+            }
+            // It may be on its way from another device: the first sync only writes the time down.
+            // While the list itself is missing, ONE device makes it first (the one whose
+            // id sorts first among those on this build); the others give it `listsWait`, so
+            // two devices that sync in the same minute do not make a list each (second review).
+            // A list that another device's memory already knows is on its way: wait for it.
+            // An alarm due within the wait is made at once by whoever sees it (an extra list
+            // is the smaller harm than a deadline that never rang).
+            let since = state.deadlineAlarmsWaiting[alarm.key] ?? now()
+            let long = max(goneGrace, listsWait)
+            let dueSoon = alarm.moment.timeIntervalSince(now()) < long + 1_800
+            let grace = (listIsThere || dueSoon) ? goneGrace : othersHaveTheList ? long : makesListFirst ? goneGrace : long
+            guard state.deadlineAlarmsWaiting[alarm.key] != nil, now().timeIntervalSince(since) >= grace else {
+                waiting[alarm.key] = since
+                // Only a short wait asks the app for another quiet sync soon; the hour-long
+                // one is picked up by the next timed sync (re-review: 28 syncs in that hour).
+                if grace <= goneGrace { report.alarmsWaiting += 1 }
+                continue
+            }
+            // The list itself is held back like every other list on a device whose Reminders
+            // may still be arriving (audit 49): two lists of one name would stay for good.
+            guard (config.createMissingLists && !holdsList) || listIsThere else {
+                waiting[alarm.key] = since
+                continue
+            }
+            var draft = ReminderRecord(listName: Alarms.deadlineList, title: title, dueDate: alarm.day,
+                                       notes: Alarms.notes(nil, withDeadlineKey: alarm.key))
+            draft.alarms = [alarm.moment]
+            do {
+                let created = try await store.create(draft)
+                report.remindersCreated += 1
+                report.alarmsSet += 1
+                links[alarm.key] = DeadlineLink(reminderID: created.identifier, day: alarm.day, alarms: created.alarms, listID: created.listID)
+            } catch {
+                try refused(title, error)
+                waiting[alarm.key] = since
+            }
+        }
+        if !config.createMissingLists, !listIsThere, !wanted.isEmpty {
+            report.warnings.append("The alarms before a deadline need the Reminders list \"\(Alarms.deadlineList)\". It is not made while \"Create missing Reminders lists\" is off.")
+        }
+
+        // What is in the list and not to be made or moved now. Never removed: ticked off, and
+        // only when this device knows why.
+        var goneSince: [String: Date] = [:]
+        let allArrived = vault.notesWaitingForCloud.isEmpty
+        for (key, records) in byKey.sorted(by: { $0.key < $1.key }) where !wantedKeys.contains(key) {
+            let known = state.deadlineAlarms[key]
+            for record in records {
+                if record.isCompleted {
+                    // PARAGON's own tick (the mark is in the reminder, so every device knows).
+                    if Alarms.isOwnTick(record) {
+                        links[key] = DeadlineLink(reminderID: record.identifier, day: record.dueDate ?? known?.day ?? today,
+                                                  alarms: [], tickedHere: true, listID: record.listID)
+                    }
+                    continue
+                }
+                let dayIsOver = record.dueDate.map { $0 < today } ?? false
+                // The deadline stands and this alarm has rung (or was made too late to ring):
+                // it stays open until its day is over. Also when he moved it on in Reminders
+                // after it rang ("remind me tomorrow"): then it is his until that day is over.
+                if !dayIsOver, let day = standing[key], record.dueDate == day || known?.day == day {
+                    links[key] = DeadlineLink(reminderID: record.identifier, day: day, alarms: record.alarms, listID: record.listID)
+                    continue
+                }
+                // The deadline went or moved, or the project ended or was removed. Only a device
+                // that had this alarm in its memory ticks it, and only when it has read every
+                // note. A project that is not among the notes (removed — or renamed or moved
+                // on another device and half arrived) waits `goneGrace`, like a task's reminder.
+                var mayTick = dayIsOver
+                if !mayTick, known != nil, allArrived {
+                    if ids.path(for: Alarms.projectID(ofKey: key)) != nil {
+                        mayTick = true          // the project was read: its deadline went, or it ended
+                    } else if vault.skippedFiles.isEmpty {   // an unreadable file may be this very project
+                        let since = state.deadlineGoneSince[key] ?? now()
+                        if state.deadlineGoneSince[key] != nil, now().timeIntervalSince(since) >= goneGrace {
+                            mayTick = true
+                        } else {
+                            goneSince[key] = since
+                            report.alarmsWaiting += 1
+                        }
+                    }
+                }
+                guard mayTick else {
+                    if let known { links[key] = known }
+                    continue
+                }
+                var done = record
+                done.isCompleted = true
+                done.completedAt = now()
+                done.notes = Alarms.notes(record.notes, withDeadlineKey: key, ownTick: true)
+                do {
+                    try await store.update(done)
+                    links[key] = DeadlineLink(reminderID: record.identifier, day: record.dueDate ?? known?.day ?? today,
+                                              alarms: [], tickedHere: true, listID: record.listID)
+                } catch {
+                    try refused(record.title, error)
+                    if let known { links[key] = known }
+                }
+            }
+        }
+        state.deadlineGoneSince = goneSince
+        state.deadlineAlarms = links
+        state.deadlineAlarmsWaiting = waiting
     }
 
     // MARK: Field mapping

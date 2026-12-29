@@ -78,9 +78,11 @@ final class SyncIdentityTests: XCTestCase {
         try makeProject("Trip", body: "- [ ] Pack\n")
         let textBefore = try vault.loadNote(relativePath: "Projects/Trip.md").text
 
-        guard case .needsConfirmation(let summary) = try await engine.sync() else { return XCTFail("should ask first") }
-        XCTAssertEqual(summary.listsToJoin, [.init(noteTitle: "Trip", listName: "Trip", reminderCount: 1,
-                                                   listID: store.listIDs["Trip"] ?? "")])
+        // Build 423: the sync is not stopped any more; only this note is held back, and the
+        // report carries the question.
+        guard case .finished(let held) = try await engine.sync() else { return XCTFail("only the note is held, the sync goes on") }
+        XCTAssertEqual(held.listsToJoin, [.init(noteTitle: "Trip", listName: "Trip", reminderCount: 1,
+                                                listID: store.listIDs["Trip"] ?? "")])
         XCTAssertEqual(try vault.loadNote(relativePath: "Projects/Trip.md").text, textBefore)
         XCTAssertEqual(store.records.count, 1)
 
@@ -92,7 +94,7 @@ final class SyncIdentityTests: XCTestCase {
         // The list is deleted and somebody makes another with the same name: not ours any more.
         store.simulateUserDeleteList("Trip")
         try await store.simulateUserCreate(list: "Trip", title: "Something else")
-        guard case .needsConfirmation(let asked) = try await engine.sync(), !asked.listsToJoin.isEmpty else {
+        guard case .finished(let asked) = try await engine.sync(), !asked.listsToJoin.isEmpty else {
             return XCTFail("same name, another list: should ask")
         }
     }

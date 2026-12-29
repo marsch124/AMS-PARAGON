@@ -100,6 +100,8 @@ enum Marks {
         "person.linked": .init(kind: .drawn(Marks.personLinkedPath)),
         // Build 361: two people — a project shared with someone (AMS-Icons app mark "people").
         "people": .init(kind: .drawn(Marks.peoplePath)),
+        // Build 423: a bell — Apple Reminders rings for this (AMS-Icons app mark "bell").
+        "bell": .init(kind: .drawn(Marks.bellPath)),
         // Round 350 (voice-controls): a microphone, for the Voice notes page.
         "voice": .init(kind: .drawn(Marks.voicePath)),
         // Build 343: a Google notebook linked to a Resource — the ringed notebook from the
@@ -223,6 +225,8 @@ enum Marks {
     static let pinPath = "M9 3h6 M10 3v5.5L7 12.5h10L14 8.5V3 M12 12.5V21"
     static let mappinPath = "M12 20.5C8 15.5 6 12.5 6 9.5a6 6 0 0 1 12 0c0 3-2 6-6 11Z M12 7.6a1.9 1.9 0 1 0 0 3.8a1.9 1.9 0 1 0 0-3.8Z"
     static let personLinkedPath = "M12 4.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7Z M5 20c0-3.9 3.1-6.5 7-6.5s7 2.6 7 6.5"
+    /// Build 423: the AMS-Icons app mark "bell" — a clapper on top, the bell, its tongue.
+    static let bellPath = "M12 3.2v1.8 M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15Z M10 20.5a2 2 0 0 0 4 0"
     static let peoplePath = "M10 6a3 3 0 1 0 0 6a3 3 0 1 0 0-6Z M4 20c0-3.6 2.7-6 6-6s6 2.4 6 6 M15.2 5.3a2.6 2.6 0 1 1 1.3 4.9 M17.8 14.2c2.2.6 3.7 2.7 3.7 5.8"
     /// Build 421: the kinds of a project's Material.
     static let materialMapPath = "M9 9.5h6a2.5 2.5 0 0 1 0 5H9a2.5 2.5 0 0 1 0-5Z M7.6 9.6C6.6 7.2 6 5.5 3 5.5 M7.6 14.4C6.6 16.8 6 18.5 3 18.5 M16.4 9.6C17.4 7.2 18 5.5 21 5.5 M16.4 14.4C17.4 16.8 18 18.5 21 18.5"

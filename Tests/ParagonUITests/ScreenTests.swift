@@ -3531,6 +3531,98 @@ final class ScreenTests: XCTestCase {
                       "The idea is still in the Inbox after it became a project. On screen: \(visibleTexts())")
     }
 
+    /// Build 423, **Undo after Make project**: the message "… is a project now." carries
+    /// Undo. A press takes the project out of Projects, and the idea is in the Inbox again
+    /// with its Make project….
+    func testUndoAfterMakeProjectBringsTheIdeaBack() {
+        app.terminate()
+        app = XCUIApplication()
+        app.launchArguments += ["-paragon-test-vault", "-paragon-idea-sample", "-inbox.notesFolded", "NO"]
+        app.launch()
+
+        go(to: .inbox)
+        let door = reveal("inbox.note.makeProject", tries: 14)
+        XCTAssertTrue(door.waitForExistence(timeout: 20), "The idea in the Inbox has no Make project\u{2026}. On screen: \(visibleTexts())")
+        door.press()
+        let name = element("makeProject.name")
+        XCTAssertTrue(name.waitForExistence(timeout: 20), "The Make project page did not open. On screen: \(visibleTexts())")
+        let make = element("makeProject.make")
+        XCTAssertTrue(make.exists && make.isEnabled, "Make project is missing or greyed out.")
+        make.press()
+        XCTAssertTrue(name.waitForNonExistence(timeout: 20), "The page stayed open after Make project. On screen: \(visibleTexts())")
+
+        // In the test notes the offer stays a minute (`flashSeconds`), so a slow runner has time.
+        let undo = element("flash.undo")
+        XCTAssertTrue(undo.waitForExistence(timeout: 20), "The message after Make project has no Undo. On screen: \(visibleTexts())")
+        XCTAssertTrue(spokenText(of: element("flash.message")).contains("is a project now"),
+                      "The message with Undo says: \(spokenText(of: element("flash.message")))")
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "423-make-project-undo"
+        shot.lifetime = .keepAlways
+        add(shot)
+        undo.press()
+        XCTAssertTrue(undo.waitForNonExistence(timeout: 20), "Undo is still on offer after it was pressed. On screen: \(visibleTexts())")
+
+        go(to: .inbox)
+        XCTAssertTrue(reveal("inbox.note.makeProject", tries: 14).waitForExistence(timeout: 20),
+                      "The idea is not back in the Inbox after Undo. On screen: \(visibleTexts())")
+        go(to: .projects)
+        XCTAssertFalse(element("note.Projects/Build a shed for the bikes.md").waitForExistence(timeout: 3),
+                       "The project is still in Projects after Undo. On screen: \(visibleTexts())")
+    }
+
+    /// Build 423, **Alarms you can trust**: the question is asked once; a task whose alarm
+    /// Apple Reminders gave back has the bell with its time; one without says "No alarm yet";
+    /// the project's page shows the days before its deadline that ring. The sample stands in
+    /// for a sync (`-paragon-alarm-sample`): the test notes never reach Reminders.
+    func testTheAlarmQuestionIsAskedOnceAndABellShowsOnlyARealAlarm() {
+        app.terminate()
+        app = XCUIApplication()
+        let env = ProcessInfo.processInfo.environment
+        let night = (env["TEST_RUNNER_NIGHT"] ?? env["NIGHT"]) == "1"
+        app.launchArguments += ["-paragon-test-vault", "-paragon-alarm-sample", "-paragon-ask-alarms", night ? "-paragon-night" : "-paragon-day"]
+        app.launch()
+
+        func picture(_ name: String) {
+            sleep(1)
+            let shot = XCTAttachment(screenshot: app.screenshot())
+            shot.name = "423-\(name)-\(night ? "night" : "day")"
+            shot.lifetime = .keepAlways
+            add(shot)
+            #if os(iOS)
+            look("423-\(name)-\(night ? "night" : "day")")
+            #endif
+        }
+
+        let card = element("alarms.card")
+        XCTAssertTrue(card.waitForExistence(timeout: appears), "The question about alarms was not asked. On screen: \(visibleTexts())")
+        XCTAssertTrue(element("alarms.turnOn").exists && element("alarms.notNow").exists, "The question has not both answers.")
+        picture("1-question")
+        element("alarms.notNow").press()
+        XCTAssertTrue(card.waitForNonExistence(timeout: 10), "The question stayed after Not now.")
+
+        go(to: .allActions)
+        let bell = reveal("task.alarm", tries: 8)
+        XCTAssertTrue(bell.waitForExistence(timeout: 20), "No task shows a bell. On screen: \(visibleTexts())")
+        let bells = app.descendants(matching: .any).matching(identifier: "task.alarm").allElementsBoundByIndex.map { spokenText(of: $0) }
+        XCTAssertTrue(bells.contains { $0.contains("09:00") }, "No bell says 09:00: \(bells)")
+        XCTAssertTrue(bells.contains { $0.contains("14:30") }, "No bell says 14:30: \(bells)")
+        XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "task.noAlarm").count, 1,
+                       "Exactly one dated task has no alarm in the sample. On screen: \(visibleTexts())")
+        picture("2-actions")
+
+        go(to: .projects)
+        let row = element("note.Projects/Plan the Kungsleden trip.md")
+        XCTAssertTrue(row.waitForExistence(timeout: 20), "The Projects list does not show the trip. On screen: \(visibleTexts())")
+        row.press()
+        let deadline = reveal("project.alarm", tries: 6)
+        XCTAssertTrue(deadline.waitForExistence(timeout: 20), "The project's page shows no alarm for its deadline. On screen: \(visibleTexts())")
+        XCTAssertTrue(spokenText(of: deadline).hasPrefix("Alarm "), "The deadline's alarm says: \(spokenText(of: deadline))")
+        picture("3-project")
+        // Asked once: it has not come back on the way.
+        XCTAssertFalse(card.exists, "The question came back.")
+    }
+
     func testAProjectHasAClockAndAWeeklyGoal() {
         app.terminate()
         app = XCUIApplication()

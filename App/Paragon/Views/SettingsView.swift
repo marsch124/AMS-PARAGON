@@ -155,6 +155,8 @@ struct SettingsView: View {
                     Text("Every 30 minutes").tag(30)
                     Text("Every hour").tag(60)
                 }
+                // Build 423: what this device does about alarms, and a device that can lose one.
+                AlarmSettingsLines(model: model)
                 // Round 9 (build 316): shorter words on the iPhone, so the label and its
                 // value share one line (the value used to drop to a second line).
                 Picker(phoneLook ? "If both changed" : "When both sides changed", selection: Binding(

@@ -176,7 +176,7 @@ enum AppSheet: String, Identifiable {
 
 /// Bumped on every push so the running build can be told apart from an older one.
 enum BuildStamp {
-    static let number = 422
+    static let number = 423
 }
 
 @MainActor
@@ -225,6 +225,8 @@ final class AppModel: ObservableObject {
     func leaveStartScreen() {
         guard startScreenUp else { return }
         withAnimation(Motion.fade) { startScreenUp = false }
+        // Build 423: the one question about alarms waits until the start screen has gone.
+        afterUpdate { [weak self] in self?.askAboutAlarmsIfDue() }
     }
 
     /// Build 393: a line on the start screen is a door: leave, and go there.
@@ -791,6 +793,12 @@ final class AppModel: ObservableObject {
                 }
                 // Build 348: the recording's Lock Screen card and its filing, for pictures,
                 // with sample words instead of the microphone. Build 365: the Mac's card too.
+                #if DEBUG && targetEnvironment(simulator)
+                // Build 423: the real sync against the simulator's Reminders (`AlarmProbe423`).
+                if ProcessInfo.processInfo.arguments.contains("-paragon-alarm-probe") {
+                    Task { @MainActor in await self.runAlarmProbe() }
+                }
+                #endif
                 #if DEBUG
                 if ProcessInfo.processInfo.arguments.contains("-paragon-voice-demo"), #available(iOS 26.0, macOS 26.0, *) {
                     Task { @MainActor in await VoiceRecorder.shared.demo() }
@@ -951,6 +959,157 @@ final class AppModel: ObservableObject {
             defaults.set(newValue, forKey: autoSyncKey)
             scheduleAutoSync()
         }
+    }
+
+    // MARK: Alarms (build 423)
+
+    /// The time alarms Apple Reminders gave back at this device's last sync, by task mark. The
+    /// bell on a row is drawn from this and from nothing else. Set by `refreshAlarms` only.
+    @Published private(set) var taskAlarms: [String: [Date]] = [:]
+    /// The alarms before each project's deadline, as the last sync saw them (`Alarms.deadlineKey`).
+    @Published private(set) var deadlineAlarms: [String: DeadlineLink] = [:]
+    /// Other devices that used this folder lately with a build that can take an alarm off.
+    /// Set by the safety look only.
+    @Published private(set) var olderAlarmDevices: [VaultDevice] = []
+    /// The question of build 423 is on screen. It is asked once on each device.
+    @Published var alarmQuestionShown = false
+    private let alarmAskKey = "alarmAsk423"
+    /// Closed without an answer in this run (a tap beside the card): asked again at the next start.
+    private var alarmQuestionPutOff = false
+    /// Lists a quiet sync already said it held a note back for (said once, not every 15 minutes).
+    private var heldJoinsSaid = Set<String>()
+
+    /// Whether this device keeps Reminders in step by itself: on, off because he said so, or
+    /// never chosen. "Never chosen" used to look exactly like "Off".
+    var alarmChoice: Alarms.Choice {
+        .from(minutes: defaults.object(forKey: autoSyncKey) as? Int, asked: defaults.string(forKey: alarmAskKey))
+    }
+
+    var hasRemindersAccess: Bool { EKEventStore.authorizationStatus(for: .reminder) == .fullAccess }
+
+    /// Whether a note's tasks go to Apple Reminders at all (the rule of `SyncEngine.syncableNotes`).
+    func syncsTasks(of note: Note) -> Bool {
+        guard note.kind.isTaskKind, note.isSyncEnabled, !note.isArchived, !note.isConflictCopy else { return false }
+        if note.kind == .area && !config.syncAreas { return false }
+        if note.kind == .daily && !config.syncDailyNotes { return false }
+        return lastReport?.notesLeftOut.contains { $0.path == note.relativePath } != true
+    }
+
+    /// What a task's row says about its alarm. A task in a note that never syncs says nothing:
+    /// its page already reads "Not synced".
+    func alarmShown(for ref: TaskRef) -> Alarms.Shown {
+        guard ref.task.dueDate != nil, !ref.task.isDone, let note = note(at: ref.notePath), syncsTasks(of: note) else { return .nothing }
+        return Alarms.shown(for: ref.task, alarms: ref.task.id.flatMap { taskAlarms[$0] }, now: Date())
+    }
+
+    /// The line of the task's date window: when it rings, or why there is no alarm yet.
+    func alarmLine(for ref: TaskRef) -> String? {
+        guard let note = note(at: ref.notePath) else { return nil }
+        let device = AppModel.thisDevice
+        guard syncsTasks(of: note) else { return ref.task.dueDate == nil ? nil : "No alarm: the tasks of this note are not synced to Reminders." }
+        switch alarmShown(for: ref) {
+        case .rings(let at):
+            return "Alarm: \(Alarms.words(for: at, due: nil)), in Apple Reminders."
+        case .noAlarmYet:
+            if !alarmChoice.isOn { return "No alarm yet: Reminders sync is off on \(device). Turn it on in Settings \u{203A} Reminders sync." }
+            if !hasRemindersAccess { return "No alarm yet: PARAGON may not use Reminders on \(device)." }
+            return "No alarm yet. The next sync sets one, unless that day already has an alarm of yours."
+        case .nothing:
+            return alarmChoice.isOn ? "A day without a time rings at 09:00, a time at that time." : nil
+        }
+    }
+
+    /// The alarms still to come before a project's deadline, as Apple Reminders gave them back.
+    func deadlineAlarmDates(for note: Note) -> [Date] {
+        Alarms.deadlineShown(projectID: index.projectID(of: note), links: deadlineAlarms, now: Date())
+    }
+
+    /// Under a project's deadline when no bell is drawn: "No alarm yet" while an alarm is
+    /// still to be made, a plain reason when the one in Reminders was ticked off or removed
+    /// there, nothing when both days before the deadline have gone by (second review: it
+    /// promised an alarm that would never come).
+    func deadlineAlarmWords(for note: Note) -> String? {
+        guard Alarms.deadlineRings(for: note), let id = index.projectID(of: note) else { return nil }
+        let ahead = Alarms.deadlines(for: [note], now: Date())
+        guard !ahead.isEmpty else { return nil }
+        // Still to be made, moved to a new day, or opened again after PARAGON's own tick.
+        let coming = ahead.contains { alarm in
+            guard let link = deadlineAlarms[Alarms.deadlineKey(id, alarm.daysBefore)] else { return true }
+            return link.tickedHere == true || link.day != alarm.day
+        }
+        return coming ? "No alarm yet" : "No alarm: ticked off or removed in Reminders"
+    }
+
+    /// The question is put off for this run: a tap beside the card is not an answer.
+    func putOffAlarmQuestion() {
+        alarmQuestionShown = false
+        alarmQuestionPutOff = true
+    }
+
+    /// Reads what this device's last sync wrote down about alarms. Never waits for iCloud.
+    func refreshAlarms() {
+        guard let vault else {
+            if !taskAlarms.isEmpty { taskAlarms = [:] }
+            if !deadlineAlarms.isEmpty { deadlineAlarms = [:] }
+            return
+        }
+        let root: URL = vault.rootURL
+        let config: VaultConfig = vault.config
+        let id = deviceID
+        let syncsHere = alarmChoice.isOn
+        Task { [weak self] in
+            let state: SyncState? = await AppModel.away {
+                guard let copy = try? Vault(rootURL: root, config: config) else { return nil }
+                let own = try? copy.loadSyncState(deviceID: id)
+                // A device that does not sync by itself shows what another of his devices read
+                // back last, when that is newer than its own memory: the alarm is in iCloud's
+                // Reminders and rings here too.
+                guard !syncsHere else { return own }
+                let ownWritten = (try? FileManager.default.attributesOfItem(atPath: copy.syncStateURL(deviceID: id).path))?[.modificationDate] as? Date
+                for file in copy.otherSyncStateFiles(currentDeviceID: id).reversed() {
+                    guard let written = file.modifiedAt, written > (ownWritten ?? .distantPast) else { break }
+                    // Only a memory that knows about alarms: one written by a build before 423
+                    // has none, and every bell would go (second review).
+                    if let other = try? copy.loadSyncState(deviceID: file.deviceName),
+                       other.links.values.contains(where: { $0.alarms != nil }) { return other }
+                }
+                return own
+            }
+            guard let self, self.vault?.rootURL == root, let state else { return }
+            let alarms = state.links.compactMapValues(\.alarms)
+            if alarms != self.taskAlarms { self.taskAlarms = alarms }
+            if state.deadlineAlarms != self.deadlineAlarms { self.deadlineAlarms = state.deadlineAlarms }
+        }
+    }
+
+    /// Build 423: asked once on each device, when the notes are here and nothing else is on
+    /// screen. Never in the test notes, unless a picture run asks for it.
+    func askAboutAlarmsIfDue() {
+        guard vault != nil, !startScreenUp, alarmChoice == .neverChosen, !alarmQuestionShown, !alarmQuestionPutOff,
+              activeSheet == nil, errorMessage == nil,
+              massChangeQuestion == nil, clockWaiting == nil, !isSyncing,
+              notesWaitingForCloud.isEmpty, vault?.isArriving != true, vault?.configIsStandIn != true else { return }
+        // The test notes never ask, unless a picture run or a screen test wants the card.
+        if TestVault.isWanted, !ProcessInfo.processInfo.arguments.contains("-paragon-ask-alarms") { return }
+        alarmQuestionShown = true
+    }
+
+    /// His answer. Either way the question never comes again on this device: "Not now" is a
+    /// no he said himself, and Settings › Reminders sync says so.
+    func answerAlarmQuestion(turnOn: Bool) {
+        guard alarmQuestionShown else { return }
+        alarmQuestionShown = false
+        defaults.set(turnOn ? "on" : "no", forKey: alarmAskKey)
+        log("alarm question: \(turnOn ? "turned on" : "not now")")
+        guard turnOn else {
+            objectWillChange.send()
+            return
+        }
+        autoSyncMinutes = Alarms.standardMinutes
+        // The test notes never reach Apple Reminders.
+        guard !TestVault.isWanted else { return }
+        // The first sync asks for Reminders once, and says so when it may not use them.
+        Task { await syncNow() }
     }
 
     /// Calendars whose events are shown; nil means all of them.
@@ -1404,6 +1563,7 @@ final class AppModel: ObservableObject {
         StartRecord.note(.folderOpened)
         reload()
         StartRecord.note(.notesRead, count: notes.count)
+        refreshAlarms()
         followArrival(of: opened)
         // Build 340: lines waiting in the outbox (Share, Shortcuts, AMS Seedboard) are filed as
         // soon as there is a vault. Before, the only looks came when the window appeared and on
@@ -1415,6 +1575,7 @@ final class AppModel: ObservableObject {
         backUpDaily()
         purgeOldDeleted()
         scheduleAutoSync()
+        afterUpdate { [weak self] in self?.askAboutAlarmsIfDue() }
         vaultOpenedForOwnFolder()
     }
 
@@ -1494,7 +1655,10 @@ final class AppModel: ObservableObject {
         safetyAgainLeft = 24
         safetyDevices = []
         safetyDevicesRoot = nil
+        olderAlarmDevices = []
+        alarmQuestionShown = false
         vault = nil
+        refreshAlarms()
         notes = []
         // After `notes = []`, whose change has started a write of its own: with no vault open
         // `writeWidgetSnapshot` would write "nothing due, nothing waiting" (build 179). The
@@ -2093,6 +2257,7 @@ final class AppModel: ObservableObject {
             StartRecord.note(.folderOpened)
             reload()
             StartRecord.note(.notesRead, count: notes.count)
+            refreshAlarms()
             followArrival(of: vault)
             afterUpdate { [weak self] in self?.drainOutbox() }  // build 340, see `openVault`
             scheduleAutoSync()
@@ -6000,6 +6165,8 @@ final class AppModel: ObservableObject {
         guard let vault else { return 0 }
         // Build 422: a Make project the app was closed in the middle of is finished or forgotten.
         finishMakeProjects()
+        // Build 423: the same for an Undo of Make project that was closed in the middle.
+        finishMakeProjectUndos()
         // Build 368: the same moments — the vault has opened, the app came to the front — are when
         // Finance Steward's messages are read and the project list is written again.
         defer { syncSteward() }
@@ -6525,6 +6692,9 @@ final class AppModel: ObservableObject {
             }
             self.safetyDevices = devices
             self.safetyDevicesRoot = root
+            // Build 423: a device on an older build can take an alarm off; Settings names it.
+            let older = Alarms.olderDevices(devices, thisDeviceID: id)
+            if older != self.olderAlarmDevices { self.olderAlarmDevices = older }
             let lines = SafetyCheck.lines(SafetyCheck.Facts(
                 devices: devices, thisDeviceID: id, thisDeviceName: name, thisBuild: build,
                 newestInsideCopy: found.inside, newestOutsideCopy: outside, notePaths: paths,
@@ -7554,6 +7724,22 @@ final class AppModel: ObservableObject {
             if report.writesFailed > 0, !quietly || failedBefore == 0 {
                 flash("Synced, but \(report.writesFailed) change\(report.writesFailed == 1 ? "" : "s") could not be written. The next sync tries again.")
             }
+            // Build 423: a list clash holds only its own note. The rest is synced; the question
+            // comes after it — at once when he started the sync, once in words when it was timed.
+            if !report.listsToJoin.isEmpty, !allowMassChanges {
+                let question = MassChangeSummary(heldJoins: report.listsToJoin)
+                let names = Set(report.listsToJoin.map(\.listName))
+                if quietly {
+                    if !names.isSubset(of: heldJoinsSaid) {
+                        flash("Synced. \(names.count == 1 ? "One note was" : "\(names.count) notes were") held back: Sync now asks about \(names.count == 1 ? "it" : "them").")
+                    }
+                } else {
+                    afterUpdate { self.massChangeQuestion = question }
+                }
+                heldJoinsSaid = names
+            } else {
+                heldJoinsSaid = []
+            }
             // Build 331: a reminder whose task line is gone waits two minutes before it is
             // deleted (the task may be on its way to another note). One quiet sync is planned
             // for the end of that wait, so a task he deleted does not keep its reminder until
@@ -7569,10 +7755,14 @@ final class AppModel: ObservableObject {
             }
             reload()
             refreshSafety()
+            refreshAlarms()
             await forgetDeletedListsKeptApart(in: vault)
         } catch {
             errorMessage = error.localizedDescription
-            if self.vault === vault { reload() }
+            if self.vault === vault {
+                reload()
+                refreshAlarms()
+            }
         }
     }
 

@@ -115,6 +115,12 @@ struct ShareListView: View {
                 .font(Txt.label)
                 .foregroundStyle(.soft)
                 .fixedSize(horizontal: false, vertical: true)
+            // Build 423: an alarm on a shared list rings for everyone the list is shared with.
+            Text("Alarms PARAGON sets on this list are in the shared list: \(names.isEmpty ? "the others" : names.joined(separator: " and ")) may hear them too.")
+                .font(Txt.label)
+                .foregroundStyle(.soft)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("share.alarms")
             if note.isShared {
                 Button("Stop sharing", role: .destructive) {
                     model.share(note, myName: myName, with: [])

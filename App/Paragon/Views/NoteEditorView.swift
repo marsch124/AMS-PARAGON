@@ -2117,6 +2117,8 @@ struct NoteHeader: View {
             }
             if note.kind == .project {
                 if shows(set: note.dueDate != nil) { ProjectDeadlineChip(model: model, note: note) }
+                // Build 423: the days before the deadline that ring, or "No alarm yet".
+                ProjectAlarmFact(model: model, note: note)
                 // Build 368: the event it is linked to in Finance Steward.
                 StewardFactChip(note: note)
                 // Build 407: the wishes in Steward's "Thinking about it" linked to this project.
@@ -2427,6 +2429,9 @@ struct TaskRow: View {
                                 // Build 316: with a deadline, late means past the deadline; a
                                 // do-day that has gone by stays grey and the deadline's mark carries the red.
                                 .rowTint(due < .today() && !ref.task.isDone && ref.task.deadline == nil ? Color.red : Color.secondary)
+                            // Build 423: the bell and the time Apple Reminders rings, from what
+                            // the last sync read back; "No alarm yet" while there is none.
+                            AlarmFact(shown: model.alarmShown(for: ref), due: due)
                         }
                         DeadlineLabel(task: ref.task)
                         if let rule = ref.task.repeatRule {

@@ -101,7 +101,9 @@ struct SyncSafetyDialogs: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .alert("Sync stopped to ask you", isPresented: massPresented, presenting: model.massChangeQuestion) { summary in
+            // Build 423: a list clash holds only its own note; the sync itself has finished.
+            .alert(model.massChangeQuestion?.heldOnly == true ? "Synced. One question" : "Sync stopped to ask you",
+                   isPresented: massPresented, presenting: model.massChangeQuestion) { summary in
                 Button("Do it", role: .destructive) {
                     Task { await model.syncNow(allowMassChanges: true) }
                 }

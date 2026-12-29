@@ -132,6 +132,15 @@ struct ContentView: View {
         .safeAreaInset(edge: .top, spacing: 0) {
             OwnFolderBanner()
         }
+        // Build 423: asked once on each device. Only a press on one of its two buttons is an
+        // answer; a tap beside the card (Escape on the Mac) puts it off until the next start.
+        .overlay {
+            if model.alarmQuestionShown {
+                AlarmQuestionCard(model: model)
+                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+            }
+        }
+        .animation(Motion.arrive, value: model.alarmQuestionShown)
         // Build 410 (H1): a new clock never replaces a running one without a yes.
         .questionCard(isPresented: Binding(get: { model.clockWaiting != nil }, set: { if !$0 { model.keepRunningClock() } }),
                       title: model.focus?.isPaused == true
@@ -312,6 +321,8 @@ struct ContentView: View {
                     model.syncFocusActivity()
                     // Build 411 (review): the device line is tried again at each return to the app.
                     model.noteThisDevice()
+                    // Build 423: the one question about alarms, once on each device.
+                    model.askAboutAlarmsIfDue()
                     // Round 350: today's steps and workouts, when the switch in Settings is on.
                     model.updateHealthLine()
                     // Build 369: the "Training:" line on Today.

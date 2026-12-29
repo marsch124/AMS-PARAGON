@@ -23,7 +23,8 @@ final class RoundEightATests: XCTestCase {
         try vault.save(note)
         let textBefore = try vault.loadNote(relativePath: "Projects/Trip.md").text
 
-        guard case .needsConfirmation(let asked) = try await SyncEngine(vault: vault, store: store, deviceID: "d").sync(),
+        // Build 423: the question comes with a finished sync; only this note was held back.
+        guard case .finished(let asked) = try await SyncEngine(vault: vault, store: store, deviceID: "d").sync(),
               let join = asked.listsToJoin.first else { return XCTFail("should ask first") }
         XCTAssertEqual(join.listID, store.listIDs["Trip"])
 
@@ -63,7 +64,8 @@ final class RoundEightATests: XCTestCase {
         // Connect again: the next sync asks as before.
         config.listsKeptApart = ListsKeptApart.removing(KeptApartList(id: join.listID, name: "Trip"), from: config.listsKeptApart)
         try reopened.save(config: config)
-        guard case .needsConfirmation = try await SyncEngine(vault: reopened, store: store, deviceID: "d").sync() else {
+        guard case .finished(let again) = try await SyncEngine(vault: reopened, store: store, deviceID: "d").sync(),
+              !again.listsToJoin.isEmpty else {
             return XCTFail("connected again: should ask")
         }
     }

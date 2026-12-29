@@ -9,6 +9,13 @@ public struct TaskLink: Codable, Equatable, Sendable {
     public var lastTaskFingerprint: String
     public var lastReminderFingerprint: String
     public var lastSyncedAt: Date
+    /// Build 423: the time alarms Apple Reminders gave back for the reminder at the last sync.
+    /// The bell on a task is drawn from this, never from the note. Optional: a memory written
+    /// by an older build has none, and an older build reads this file as ever.
+    public var alarms: [Date]?
+    /// Build 423: PARAGON's own alarm among them (the task's time, or 09:00 on its day), so it
+    /// can be taken off again when the task's day moves. His own alarms are never in here.
+    public var ownAlarm: Date?
 
     public init(taskID: String, reminderID: String, notePath: String, listName: String,
                 lastTaskFingerprint: String, lastReminderFingerprint: String, lastSyncedAt: Date) {
@@ -59,6 +66,17 @@ public struct SyncState: Codable, Equatable, Sendable {
     public var listsHeldSince: Date?
     /// The restore this device has finished a full sync after (`LastRestore.id`).
     public var settledRestore: String?
+    /// Build 423: the alarms before a project's deadline, by `Alarms.deadlineKey`, as this
+    /// device last saw them in the list `Alarms.deadlineList`.
+    public var deadlineAlarms: [String: DeadlineLink] = [:]
+    /// Build 423: deadline alarms a sync found missing, and since when. They may still be on
+    /// their way from another device: a later sync, `SyncEngine.goneGrace` on, makes them when
+    /// there still are none.
+    public var deadlineAlarmsWaiting: [String: Date] = [:]
+    /// Build 423 (re-review): deadline alarms whose project was not among the notes read, and
+    /// since when. A project renamed or moved on another device is half here for a moment:
+    /// its alarms are ticked off only by a later sync, `SyncEngine.goneGrace` on.
+    public var deadlineGoneSince: [String: Date] = [:]
 
     public init() {}
 
@@ -77,6 +95,9 @@ public struct SyncState: Codable, Equatable, Sendable {
         listRenameSeen = try c.decodeIfPresent([String: SeenRename].self, forKey: .listRenameSeen) ?? [:]
         listsHeldSince = try c.decodeIfPresent(Date.self, forKey: .listsHeldSince)
         settledRestore = try c.decodeIfPresent(String.self, forKey: .settledRestore)
+        deadlineAlarms = try c.decodeIfPresent([String: DeadlineLink].self, forKey: .deadlineAlarms) ?? [:]
+        deadlineAlarmsWaiting = try c.decodeIfPresent([String: Date].self, forKey: .deadlineAlarmsWaiting) ?? [:]
+        deadlineGoneSince = try c.decodeIfPresent([String: Date].self, forKey: .deadlineGoneSince) ?? [:]
     }
 
     public static let encoder: JSONEncoder = {
@@ -159,6 +180,15 @@ public struct MassChangeSummary: Equatable, Sendable {
 
     public init() {}
 
+    /// Build 423: the question about notes a finished sync held back (nothing else waits).
+    public init(heldJoins: [ListJoin]) {
+        listsToJoin = heldJoins
+        heldOnly = true
+    }
+
+    /// Build 423: the sync has finished; only the notes in `listsToJoin` were held back.
+    public var heldOnly = false
+
     public var total: Int { tasksToCancel + remindersToDelete + listsToJoin.reduce(0) { $0 + $1.reminderCount } }
 
     public var message: String {
@@ -175,9 +205,12 @@ public struct MassChangeSummary: Equatable, Sendable {
         }
         for join in listsToJoin {
             let n = join.reminderCount
-            sentences.append("Reminders already has a list called \u{201C}\(join.listName)\u{201D} with \(n) reminder\(n == 1 ? "" : "s") that PARAGON did not make. This sync would join it to the note \u{201C}\(join.noteTitle)\u{201D} and add \(n == 1 ? "that reminder" : "those reminders") to the note as tasks.")
+            sentences.append("Reminders already has a list called \u{201C}\(join.listName)\u{201D} with \(n) reminder\(n == 1 ? "" : "s") that PARAGON did not make. \(heldOnly ? "Do it joins it" : "This sync would join it") to the note \u{201C}\(join.noteTitle)\u{201D} and \(heldOnly ? "adds" : "add") \(n == 1 ? "that reminder" : "those reminders") to the note as tasks.")
         }
         if !listsToJoin.isEmpty { sentences.append("If the note and the list are two different things, choose Keep them apart: PARAGON leaves both as they are and does not ask about \(listsToJoin.count == 1 ? "this list" : "these lists") again.") }
+        if heldOnly {
+            return sentences.joined(separator: " ") + " Only \(listsToJoin.count == 1 ? "this note was" : "these notes were") held back; everything else was synced."
+        }
         return sentences.joined(separator: " ") + " Nothing was changed."
     }
 
@@ -237,13 +270,21 @@ public struct SyncReport: Equatable, Sendable {
     /// Audit 24a: open tasks whose reminder is gone and that wait out the same time.
     public var tasksWaitingToCancel = 0
     /// Something waits for `SyncEngine.goneGrace` to pass: one more quiet sync is worth planning.
-    public var isWaiting: Bool { remindersWaitingToGo + tasksWaitingToCancel > 0 }
+    public var isWaiting: Bool { remindersWaitingToGo + tasksWaitingToCancel + alarmsWaiting > 0 }
+    /// Build 423: alarms before a deadline that wait out the same time before they are made.
+    public var alarmsWaiting = 0
     /// Audit 22: changes that could not be written this time. The next sync tries them again.
     public var writesFailed = 0
     /// Of the tasks he removed on this device, the ones whose reminder is still there.
     public var removalsNotDone: Set<String> = []
     /// Audit 25: notes left out because another note already uses the same Reminders list.
     public var notesLeftOut: [LeftOutNote] = []
+    /// Build 423: new notes named like a Reminders list that was already there, with reminders
+    /// of its own. Only these notes were held back; everything else was synced. The app asks
+    /// "join or keep apart" about them after the sync.
+    public var listsToJoin: [MassChangeSummary.ListJoin] = []
+    /// Build 423: alarms PARAGON set or put back in this run (tasks and deadlines).
+    public var alarmsSet = 0
     /// How many things in this report he should look at, for the sync line.
     public var toLookAt: Int { notesLeftOut.count + (writesFailed > 0 ? 1 : 0) }
     public var idsAssigned = 0
@@ -257,10 +298,21 @@ public struct SyncReport: Equatable, Sendable {
         public var listName: String
         /// The note that uses the list.
         public var usedBy: String
+        /// Build 423: another reason than "another note uses the list", in whole words.
+        public var reason: String?
+
+        public init(path: String, title: String, listName: String, usedBy: String, reason: String? = nil) {
+            self.path = path
+            self.title = title
+            self.listName = listName
+            self.usedBy = usedBy
+            self.reason = reason
+        }
 
         /// The line on the note's own page.
         public var words: String {
-            "Tasks not synced: \u{201C}\(usedBy)\u{201D} already uses the list \u{201C}\(listName)\u{201D}. Give one of the two another name."
+            if let reason { return reason }
+            return "Tasks not synced: \u{201C}\(usedBy)\u{201D} already uses the list \u{201C}\(listName)\u{201D}. Give one of the two another name."
         }
     }
 
@@ -280,6 +332,7 @@ public struct SyncReport: Equatable, Sendable {
         if tasksCreated > 0 { parts.append("\(tasksCreated) task\(tasksCreated == 1 ? "" : "s") added to notes") }
         if tasksUpdated > 0 { parts.append("\(tasksUpdated) task\(tasksUpdated == 1 ? "" : "s") updated in notes") }
         if tasksCancelled > 0 { parts.append("\(tasksCancelled) cancelled") }
+        if alarmsSet > 0 { parts.append("\(alarmsSet) alarm\(alarmsSet == 1 ? "" : "s") set") }
         if !conflicts.isEmpty { parts.append("\(conflicts.count) conflict\(conflicts.count == 1 ? "" : "s")") }
         if !warnings.isEmpty { parts.append("\(warnings.count) warning\(warnings.count == 1 ? "" : "s")") }
         return parts.isEmpty ? "Everything in sync (\(notesSynced) notes)" : parts.joined(separator: ", ")

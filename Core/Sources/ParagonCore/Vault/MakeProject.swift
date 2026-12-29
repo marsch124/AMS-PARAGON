@@ -251,39 +251,63 @@ public enum MakeProject {
                             mapLine: String? = nil, today: DateOnly) -> Note {
         let title = Frontmatter.oneLine(answers.name.trimmingCharacters(in: .whitespacesAndNewlines))
         var body: [String] = ["# \(title)", ""]
+        for chapter in chapters(answers: answers, words: words, voiceTitle: voiceTitle, taskLines: taskLines, mapLine: mapLine) {
+            body += ["## \(chapter.heading)", ""]
+            if !chapter.lines.isEmpty { body += chapter.lines + [""] }
+        }
+        var note = Note(relativePath: relativePath, kind: .project,
+                        text: (facts(today: today) + body).joined(separator: "\n"), modifiedAt: nil)
+        setFacts(on: &note, title: title, id: id, key: key, answers: answers)
+        return note
+    }
 
+    /// One part of the project's file as PARAGON writes it: its heading and the lines under it.
+    struct Chapter: Equatable {
+        var heading: String
+        var lines: [String]
+    }
+
+    /// The parts PARAGON writes, in the order build 422 writes them. A question left empty has
+    /// no part; **Tasks** is always among them, also with nothing in it. Everything he wrote
+    /// has been through `plain` here, so whoever places these lines places plain words.
+    static func chapters(answers: Answers, words: String, voiceTitle: String?, taskLines: [String],
+                         mapLine: String?) -> [Chapter] {
+        var parts: [Chapter] = []
         let idea = plain(words)
-        if voiceTitle != nil || !idea.isEmpty {
-            body += ["## \(ideaHeading)", ""]
-            if let voiceTitle { body += [voiceLine(voiceTitle), ""] }
-            if !idea.isEmpty { body += idea + [""] }
+        if let voiceTitle {
+            parts.append(Chapter(heading: ideaHeading, lines: [voiceLine(voiceTitle)] + (idea.isEmpty ? [] : [""] + idea)))
+        } else if !idea.isEmpty {
+            parts.append(Chapter(heading: ideaHeading, lines: idea))
         }
         for (heading, answer) in [(doneWhenHeading, answers.doneWhen), (whyHeading, answers.why),
                                   (firstStepHeading, answers.firstStep), (obstaclesHeading, answers.obstacles)] {
             let lines = plain(answer)
-            guard !lines.isEmpty else { continue }
-            body += ["## \(heading)", ""] + lines + [""]
+            if !lines.isEmpty { parts.append(Chapter(heading: heading, lines: lines)) }
         }
-        body += ["## Tasks", ""]
         var tasks: [String] = []
         if let first = firstTask(from: answers.firstStep) { tasks.append("- [ ] " + first) }
         tasks += taskLines
-        if !tasks.isEmpty { body += tasks + [""] }
-        if let mapLine, !mapLine.isEmpty {
-            body += ["## \(Material.heading)", "", mapLine, ""]
-        }
+        parts.append(Chapter(heading: tasksHeading, lines: tasks))
+        if let mapLine, !mapLine.isEmpty { parts.append(Chapter(heading: Material.heading, lines: [mapLine])) }
+        return parts
+    }
 
-        let facts = ["---", "title: x", "type: project", "status: active", "area:", "due:",
-                     "created: \(today.description)", "tags: []", "related: []", "---"]
-        var note = Note(relativePath: relativePath, kind: .project,
-                        text: (facts + body).joined(separator: "\n"), modifiedAt: nil)
+    static let tasksHeading = "Tasks"
+
+    /// The facts a made project starts with when no template gives them.
+    static func facts(today: DateOnly) -> [String] {
+        ["---", "title: x", "type: project", "status: active", "area:", "due:",
+         "created: \(today.description)", "tags: []", "related: []", "---"]
+    }
+
+    /// The project's own facts, written over whatever stood there.
+    static func setFacts(on note: inout Note, title: String, id: String, key: String, answers: Answers) {
         note.frontmatter.set("title", title)
         if let deadline = answers.deadline { note.frontmatter.set("due", deadline.description) }
         note.frontmatter.set(ProjectID.key, id)
         note.frontmatter.set(fromKey, key)
         let people = answers.sharedWith.compactMap(SharedTasks.cleanName)
         if !people.isEmpty { note.frontmatter.set("shared-with", list: people) }
-        return note
     }
 
     // MARK: The mind map's outline
@@ -305,10 +329,17 @@ public enum MakeProject {
     }
 
     /// The same outline read back from a project's file, for a mind map added later.
-    public static func outline(of note: Note) -> String {
-        func part(_ heading: String) -> String {
-            let all = note.lines
-            guard let at = all.firstIndex(where: { Note.isHeading($0, titled: heading) && Note.headingLevel($0) >= 2 }) else { return "" }
+    ///
+    /// `template` is his Project template's text when it is at hand: the lines the template
+    /// itself has under a heading (its question "What does done look like?") are not his
+    /// answer and are left out (second review of 423).
+    public static func outline(of note: Note, template: String? = nil) -> String {
+        let templateLines = (template ?? "").components(separatedBy: "\n")
+        func own(_ heading: String, in all: [String]) -> [String]? {
+            let names = [heading] + (otherNames[heading] ?? [])
+            guard let at = names.lazy.compactMap({ name in
+                all.firstIndex(where: { Note.isHeading($0, titled: name) && Note.headingLevel($0) >= 2 })
+            }).first else { return nil }
             let level = Note.headingLevel(all[at])
             var found: [String] = []
             for line in all[(at + 1)...] {
@@ -316,6 +347,12 @@ public enum MakeProject {
                 if l > 0 && l <= level { break }
                 found.append(line)
             }
+            return found
+        }
+        func part(_ heading: String) -> String {
+            guard var found = own(heading, in: note.lines) else { return "" }
+            let theirs = Set((own(heading, in: templateLines) ?? []).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })
+            if !theirs.isEmpty { found.removeAll { theirs.contains($0.trimmingCharacters(in: .whitespaces)) } }
             return found.joined(separator: "\n")
         }
         return outline(Answers(name: note.displayTitle, doneWhen: part(doneWhenHeading), why: part(whyHeading),

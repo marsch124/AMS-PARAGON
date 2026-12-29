@@ -106,6 +106,34 @@ enum TestVault {
         }
     }
 
+    /// Build 423: what a sync would have left behind, written by hand — nothing reaches Reminders.
+    private static func addAlarmSample(to vault: Vault) throws {
+        let path = "Projects/\(project).md"
+        let soon = DateOnly.today().adding(days: 3)
+        let deadline = DateOnly.today().adding(days: 20)
+        var live = try vault.loadNote(relativePath: path)
+        live.body += "- [ ] \(alarmTask) >\(soon) ^t9a01\n- [ ] Call the harbour >\(soon)T14:30 ^t9a02\n- [ ] \(noAlarmTask) >\(soon.adding(days: 2)) ^t9a03\n"
+        live.frontmatter.set("due", deadline.description)
+        live = try vault.save(live)
+        var state = SyncState()
+        func link(_ id: String, _ time: String) {
+            var one = TaskLink(taskID: id, reminderID: "sample-\(id)", notePath: path, listName: live.remindersListName,
+                               lastTaskFingerprint: "", lastReminderFingerprint: "", lastSyncedAt: Date())
+            one.alarms = TimeOfDay(time).flatMap { Alarms.moment(on: soon, at: $0) }.map { [$0] } ?? []
+            state.links[id] = one
+        }
+        link("t9a01", "09:00")
+        link("t9a02", "14:30")
+        if let id = ProjectIDs(notes: try vault.allNotes()).id(forPath: path) {
+            for days in Alarms.daysBefore {
+                let day = deadline.adding(days: -days)
+                guard let at = Alarms.moment(on: day, at: Alarms.nine) else { continue }
+                state.deadlineAlarms[Alarms.deadlineKey(id, days)] = DeadlineLink(reminderID: "sample-d\(days)", day: day, alarms: [at])
+            }
+        }
+        try vault.save(syncState: state, deviceID: "test-vault-device")
+    }
+
     static func make() throws -> URL {
         let root = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
             .appendingPathComponent(folderName, isDirectory: true)
@@ -141,6 +169,7 @@ enum TestVault {
             try vault.save(config: named)
         }
         _ = try vault.save(trip)
+        if ProcessInfo.processInfo.arguments.contains(alarmSampleArgument) { try addAlarmSample(to: vault) }
         // A project that is already over (build 262), so the line "Done on … · after 41 days ·
         // 2 tasks finished" has something to say. Its body is **set**, never added to, so the
         // project template's own open task is not in it (build 162). Its two ticked tasks carry
@@ -236,6 +265,11 @@ enum TestVault {
     static let lastEvening = "A quiet day by the sea."
     /// Build 402: adds a name and Anna's actions, for the Who row's pictures.
     static let shareSampleArgument = "-paragon-share-sample"
+    /// Build 423, pictures and the screen test: three dated tasks in the sample project, two of
+    /// them with an alarm "read back" in this device's sync memory, and a deadline that rings.
+    static let alarmSampleArgument = "-paragon-alarm-sample"
+    static let alarmTask = "Book the ferry"
+    static let noAlarmTask = "Buy the map of the trail"
     /// Build 408: adds one worked line with a place to today's note.
     static let timeSampleArgument = "-paragon-time-sample"
     /// Build 409: also a weekly time goal of 5 h on the project.

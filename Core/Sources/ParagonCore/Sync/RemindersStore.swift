@@ -27,6 +27,20 @@ public struct ReminderRecord: Equatable, Sendable {
     /// Audit 49: the moment a due time means, only when it was set in another time zone and
     /// this device's clock shows another time then. Nil for every other reminder.
     public var dueMoment: Date?
+    /// Build 423: the reminder's alarms with a date of their own, earliest first, as Apple
+    /// Reminders holds them. Place alarms are not in it. On a write the store makes the
+    /// reminder's dated alarms these, and touches no other kind of alarm.
+    public var alarms: [Date]
+    /// Build 423 (second review): its alarms counted from the due time ("15 minutes
+    /// before" = -900). Read only: they move with the due time by themselves, and the store
+    /// never writes or removes one.
+    public var alarmOffsets: [TimeInterval]
+
+    /// Every moment the reminder rings: its dated alarms and the counted ones, from its own
+    /// due time (or the start of its day when it has no time). For the bell.
+    public func ringMoments(zone: TimeZone = .current) -> [Date] {
+        (alarms + Alarms.moving(alarmOffsets, on: dueDate, at: dueTime, zone: zone)).sorted()
+    }
 
     /// See `dueMoment`. `parts` are the reminder's own, with the zone they were written in.
     public static func dueMoment(of parts: DateComponents?, here: TimeZone = .current) -> Date? {
@@ -53,7 +67,9 @@ public struct ReminderRecord: Equatable, Sendable {
                 createdAt: Date? = nil,
                 place: ReminderPlace? = nil,
                 repeats: Bool = false,
-                dueMoment: Date? = nil) {
+                dueMoment: Date? = nil,
+                alarms: [Date] = [],
+                alarmOffsets: [TimeInterval] = []) {
         self.identifier = identifier
         self.listName = listName
         self.listID = listID
@@ -69,6 +85,8 @@ public struct ReminderRecord: Equatable, Sendable {
         self.place = place
         self.repeats = repeats
         self.dueMoment = dueMoment
+        self.alarms = alarms.sorted()
+        self.alarmOffsets = alarmOffsets.sorted()
     }
 }
 
@@ -130,7 +148,10 @@ public protocol RemindersStore: AnyObject {
     /// list with the draft's `listID` when that list is there under the draft's name, else into
     /// the first list with that name.
     func create(_ draft: ReminderRecord) async throws -> ReminderRecord
-    func update(_ record: ReminderRecord) async throws
+    /// Build 423: gives the reminder back as Reminders holds it after the write, so what the
+    /// screen says about an alarm is what was read back and never what was asked for.
+    @discardableResult
+    func update(_ record: ReminderRecord) async throws -> ReminderRecord
     func delete(identifier: String) async throws
 }
 
@@ -154,6 +175,21 @@ public final class InMemoryRemindersStore: RemindersStore {
     public var undeletableTitles: Set<String> = []
     /// Simulates Apple Reminders failing to answer: every fetch throws while this is set.
     public var failFetches = false
+    /// Build 423: a Reminders that takes a write and keeps no alarm from it.
+    public var dropsAlarms = false
+    /// Build 423: a Reminders that folds an alarm at 09:00 on a day without a time into the
+    /// due time (what the note must never take over as a time of day).
+    public var foldsNineIntoDueTime = false
+
+    private func asKept(_ record: ReminderRecord) -> ReminderRecord {
+        var kept = record
+        if dropsAlarms { kept.alarms = [] }
+        if foldsNineIntoDueTime, kept.dueTime == nil, let day = kept.dueDate,
+           let nine = Alarms.moment(on: day, at: nil), kept.alarms.contains(where: { Alarms.same($0, nine) }) {
+            kept.dueTime = Alarms.nine
+        }
+        return kept
+    }
 
     public init(lists: [String] = []) {
         self.lists = lists
@@ -231,7 +267,7 @@ public final class InMemoryRemindersStore: RemindersStore {
         if refusedTitles.contains(draft.title) { throw RemindersStoreError.underlying("simulated refusal") }
         try await ensureList(named: draft.listName)
         counter += 1
-        var record = draft
+        var record = asKept(draft)
         record.identifier = "rem-\(counter)"
         record.listID = listIDs[record.listName] ?? ""
         record.lastModified = now()
@@ -240,16 +276,22 @@ public final class InMemoryRemindersStore: RemindersStore {
         return record
     }
 
-    public func update(_ record: ReminderRecord) async throws {
+    @discardableResult
+    public func update(_ record: ReminderRecord) async throws -> ReminderRecord {
         if failNextUpdate { failNextUpdate = false; throw RemindersStoreError.reminderNotFound("simulated failure") }
         if refusedTitles.contains(record.title) { throw RemindersStoreError.underlying("simulated refusal") }
         guard records[record.identifier] != nil else { throw RemindersStoreError.reminderNotFound(record.identifier) }
         try await ensureList(named: record.listName)
-        var updated = record
+        var updated = asKept(record)
         updated.listID = listIDs[record.listName] ?? ""
         updated.lastModified = now()
         records[record.identifier] = updated
+        writes += 1
+        return updated
     }
+
+    /// Build 423: how many reminders were written over (for "nothing is written twice").
+    public private(set) var writes = 0
 
     public func delete(identifier: String) async throws {
         if let title = records[identifier]?.title, undeletableTitles.contains(title) { throw RemindersStoreError.underlying("simulated refusal") }

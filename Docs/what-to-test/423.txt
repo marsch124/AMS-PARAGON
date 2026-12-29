@@ -1,0 +1,14 @@
+Build 423 (29 Dec 2026) — Alarms you can trust
+iPhone and iPad:
+1. Open PARAGON. Where Reminders sync was off, the question "Alarms for tasks with a date?" comes once: tap Turn on. Where it was on already, nothing is asked.
+2. Give a task a date for tomorrow, no time. Tap the sync ring › Sync now. The row shows a bell and 09:00.
+3. Apple Reminders: that reminder has an alarm tomorrow at 09:00.
+4. Give a project a deadline 10 days ahead. Sync now, wait 2 minutes, Sync now again. Its page shows a bell with two days; Reminders has the list PARAGON Deadlines.
+5. Inbox › an idea › Make project… › answer › Make project. The project has your template's parts, your answers inside them.
+6. Make one more and tap Undo on the message within 10 seconds: the idea is back in the Inbox.
+Mac:
+1. Open PARAGON. Where Reminders sync was off, the question "Alarms for tasks with a date?" comes once: click Turn on. Where it was on already, nothing is asked.
+2. Settings › Reminders sync: the line says "On this Mac, every 15 minutes…". A device still on 422 is named below it.
+3. Give a task a date, no time. File › Sync with Reminders (⇧⌘R). The row shows a bell and 09:00.
+4. Right-click the task › Reschedule › Pick a date…: the line under the tabs says "Alarm: 09:00…".
+5. Inbox › an idea › Make project… › ⌘Return. Click Undo on the message within 10 seconds: the idea is back in the Inbox.

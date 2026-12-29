@@ -27,6 +27,8 @@ enum UndoableChange {
     case inboxNote(InboxNotes.Removed)
     /// Build 421: a line taken out of a project's Material: the line as it stood, and the project.
     case material(line: String, title: String, path: String)
+    /// Build 423: a project made with Make project: what puts its idea back (`MakeProjectUndo423.swift`).
+    case madeProject(MakeProject.UndoSlip)
 }
 
 /// Build 393: where a message's **Show** button goes.
@@ -65,6 +67,8 @@ extension AppModel {
             putNoteBack(removed)
         case .material(let line, let title, let path):
             putMaterialBack(line, title: title, path: path)
+        case .madeProject(let made):
+            undoMakeProject(made)
         }
     }
 

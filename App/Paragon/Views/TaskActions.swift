@@ -388,7 +388,8 @@ struct TaskDatePicker: View {
                                time: ref.task.dueTime,
                                clearTitle: ref.task.dueDate == nil ? nil : "No date",
                                cancel: { isPresented = false },
-                               header: AnyView(TaskWindowTabs(tab: $tab)),
+                               // Build 423: when Apple Reminders rings for it, or why not yet.
+                               header: AnyView(TaskWindowTabs(tab: $tab, hint: model.alarmLine(for: ref))),
                                confirmTitle: "Save", tint: tint,
                                sheetHeight: TaskWindowHeight.phone) { chosenDate, chosenTime in
                 model.setDue(ref, date: chosenDate, time: chosenTime)

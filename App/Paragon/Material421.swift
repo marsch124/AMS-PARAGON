@@ -77,10 +77,17 @@ extension AppModel {
 
     /// The link that opens (or makes) this project's mind map in Seedboard, as agreed between
     /// the apps: `seedboard://project?board=<uuid>&project=<id>&title=<title>&outline=<lines>`.
+    /// His Project template's text when it is here now (never waits for iCloud), so the
+    /// outline can leave the template's own lines out.
+    private func projectTemplateText() -> String? {
+        guard let vault, case .text(let text) = vault.projectTemplateForMake() else { return nil }
+        return text
+    }
+
     func mindMapLink(for note: Note, board: UUID = UUID()) -> URL? {
         guard let id = index.projectID(of: note) else { return nil }
         // Build 422: his answers (Done when, Why, First step, What could stop it, the deadline)
         // ride along as the map's outline, also for a map added after the project was made.
-        return mindMapLink(projectID: id, title: note.displayTitle, outline: MakeProject.outline(of: note), board: board)
+        return mindMapLink(projectID: id, title: note.displayTitle, outline: MakeProject.outline(of: note, template: projectTemplateText()), board: board)
     }
 }
