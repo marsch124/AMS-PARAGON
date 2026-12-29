@@ -16,7 +16,10 @@ final class Pictures423: XCTestCase {
     override func setUpWithError() throws {
         let env = ProcessInfo.processInfo.environment
         folder = env["TEST_RUNNER_LOOK_DIR"] ?? env["LOOK_DIR"]
-        try XCTSkipIf(folder == nil, "Pictures only when TEST_RUNNER_LOOK_DIR is set.")
+        // GitHub's Mac job names a look folder for every test, so the folder alone is no
+        // sign of a picture round (build 423: these ran there and failed).
+        try XCTSkipIf(folder == nil || (env["TEST_RUNNER_PICTURES"] ?? env["PICTURES"]) != "1",
+                      "Pictures only with TEST_RUNNER_PICTURES=1 and TEST_RUNNER_LOOK_DIR.")
         continueAfterFailure = true
         app = XCUIApplication()
         app.launchArguments += ["-paragon-test-vault", "-paragon-alarm-sample", isNight ? "-paragon-night" : "-paragon-day"]
