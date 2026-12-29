@@ -2,8 +2,8 @@ import XCTest
 
 /// Build 424, pictures for the look round only (never part of a normal run): Today with its
 /// **Projects** section, by day and by night, and the same screen once per choice of the late
-/// colour (`-paragon-late orange|red|lilac`). Runs only when a folder is named
-/// (`TEST_RUNNER_LOOK_DIR`). The test notes get six invented projects for it
+/// colour (`-paragon-late orange|red|lilac`). Runs only with `TEST_RUNNER_PICTURES=1` and a
+/// folder (`TEST_RUNNER_LOOK_DIR`). The test notes get six invented projects for it
 /// (`-paragon-projects-sample`): a late one, a stalled one, one with days left, one with no
 /// next task, and seven running in all, so **Show all 7** shows.
 final class Pictures424: XCTestCase {
@@ -13,7 +13,10 @@ final class Pictures424: XCTestCase {
     override func setUpWithError() throws {
         let env = ProcessInfo.processInfo.environment
         folder = env["TEST_RUNNER_LOOK_DIR"] ?? env["LOOK_DIR"]
-        try XCTSkipIf(folder == nil, "Pictures only when TEST_RUNNER_LOOK_DIR is set.")
+        // GitHub's Mac job names a look folder for every test, so the folder alone is no
+        // sign of a picture round (build 423: these ran there and failed).
+        try XCTSkipIf(folder == nil || (env["TEST_RUNNER_PICTURES"] ?? env["PICTURES"]) != "1",
+                      "Pictures only with TEST_RUNNER_PICTURES=1 and TEST_RUNNER_LOOK_DIR.")
         continueAfterFailure = true
     }
 

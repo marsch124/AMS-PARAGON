@@ -3522,8 +3522,9 @@ final class ScreenTests: XCTestCase {
 
         make.press()
         XCTAssertTrue(name.waitForNonExistence(timeout: 20), "The page stayed open after Make project. On screen: \(visibleTexts())")
-        let task = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR title CONTAINS %@ OR value CONTAINS %@",
-                                                                         "Measure the yard", "Measure the yard", "Measure the yard")).firstMatch
+        // By the row's own name: a search through every label, title and value of the made
+        // project's page ran out of time on GitHub's Mac (build 423).
+        let task = element("task.Measure the yard")
         XCTAssertTrue(task.waitForExistence(timeout: 20), "The project does not show its first task. On screen: \(visibleTexts())")
 
         go(to: .inbox)
