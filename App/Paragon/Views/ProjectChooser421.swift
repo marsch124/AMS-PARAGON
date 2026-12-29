@@ -97,7 +97,11 @@ struct ProjectChooserSheet: View {
                         .foregroundStyle(Theme.soft)
                 }
             } header: {
+                #if os(macOS)
+                Text("Click a project to add it there")
+                #else
                 Text("Tap a project to add it there")
+                #endif
             }
             Section {
                 row("Inbox", id: "pick.inbox", color: ParaKind.inbox.tint) { model.pickInbox(for: shown) }

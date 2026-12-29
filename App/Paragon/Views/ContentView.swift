@@ -210,6 +210,11 @@ struct ContentView: View {
                 ProjectChooserSheet()
                     .environmentObject(model)
                     .environment(\.focusBarShown, false)
+            case .makeProject:
+                // Build 422: an idea becomes a project.
+                MakeProjectSheet()
+                    .environmentObject(model)
+                    .environment(\.focusBarShown, false)
             case .settings:
                 NavigationStack {
                     SettingsView()

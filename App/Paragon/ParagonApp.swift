@@ -25,6 +25,11 @@ struct ParagonApp: App {
         let args = ProcessInfo.processInfo.arguments
         return args.contains("-paragon-night") && args.contains("-paragon-test-vault")
     }()
+    /// Build 422: the picture run asks for day on a Mac that is set to dark; test vault only.
+    static let picturesByDay: Bool = {
+        let args = ProcessInfo.processInfo.arguments
+        return args.contains("-paragon-day") && args.contains("-paragon-test-vault")
+    }()
     /// The main window's name, so the menu bar clock's **Show PARAGON** can open a fresh one when
     /// it was closed (build 257's review).
     static let mainWindowID = "main"
@@ -49,10 +54,13 @@ struct ParagonApp: App {
                 // Build 381: the All keys window (AllKeysWindow.swift).
                 .modifier(AllKeysHost())
                 // Build 394: the How it works pictures by night (`-paragon-night`, test vault only).
-                .preferredColorScheme(ParagonApp.picturesAtNight ? .dark : nil)
+                .preferredColorScheme(ParagonApp.picturesAtNight ? .dark : (ParagonApp.picturesByDay ? .light : nil))
                 #if os(macOS)
                 // The Mac's windows follow the app's appearance, not the colour scheme asked for.
-                .onAppear { if ParagonApp.picturesAtNight { NSApp.appearance = NSAppearance(named: .darkAqua) } }
+                .onAppear {
+                    if ParagonApp.picturesAtNight { NSApp.appearance = NSAppearance(named: .darkAqua) }
+                    else if ParagonApp.picturesByDay { NSApp.appearance = NSAppearance(named: .aqua) }
+                }
                 #endif
                 #if !os(macOS)
                 // Build 393: the sheet that Help › About this screen opens.

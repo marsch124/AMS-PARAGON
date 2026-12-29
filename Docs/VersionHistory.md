@@ -1,6 +1,42 @@
 # Version history
 
-The version is shown as 1.0 (421) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (422) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 422 · 29 December 2026
+
+**An idea becomes a project on one page.** Third step of "from idea to project": one button, a few questions, one tap, and the project is there with its first task and its deadline.
+
+### New
+- **Make project…** on every idea. Three places: on a line under **Notes** in the Inbox (a written idea and a recorded one), on the page of a recorded thought, and on the recording page after Stop. Before: you made a new project by hand and copied the idea into it.
+- **The page "Idea to project".** Your own words on top, then a **Name** (already filled in from the idea), then four short questions: **Done when**, **Why**, **First step**, **What could stop it**, and a **Deadline**. None of them has to be answered. **Cancel** on the left, a green **Make project** on the right.
+- **Answer by voice** beside each question. Press it, speak, press **Stop**: your words stand in the box and you can still change them. It listens on the device; only one question listens at a time.
+- **Deadline with one press**: **2 weeks**, **1 month**, **3 months** or **Pick a date…** (a calendar opens). A second press on the chosen one takes the deadline away again.
+- **Shared with Anna** as a switch. On: the project is marked as shared from the start. The line under it says what still has to be done: she gets its tasks once you share its list in Apple Reminders; **Share…** on the project page says how.
+- **One tap makes the lot**: the project with its hidden id, the first step as its first open task, the deadline, your answers as short chapters in the note (Idea, Done when, Why, First step, What could stop it), and the idea leaves the Inbox. A recorded thought stays where it is; the project links to it.
+- **The mind map line.** When the Seedboard on the device can open a project's map, the new project gets a **Mind map** line in Material, filled with your answers. When it cannot (Seedboard missing or too old), the page says so, and nothing is promised that does not work. Today no Seedboard can do it yet, so the page says so on every device.
+
+### Changed
+- **A line to sort** has **Make project…** in its menu (right-click, or hold on the iPhone). **Turn into a note › Project**, **New note from this line… › Project** and **+ New › Project** are as they were: they make an empty project from your template.
+- **The Inbox row of an idea** has its buttons on a line of their own when the words are long, so nothing is squeezed.
+- **Add to a project** on the Mac says **Click a project to add it there** (before: "Tap").
+
+### Safe by design
+- **Never half.** The whole project is written in one go. If PARAGON is closed in the middle, you find either the idea still in the Inbox or the finished project; the idea's line is then taken out the next time PARAGON opens. Never both for good, never neither.
+- **Never twice.** The project remembers which idea it was made from. A second press on the same idea opens the project and says "This idea is the project … already." This also holds after you rename the recorded thought, and after a line to sort got its hidden mark from the Reminders sync. The same plain words captured again more than 7 days later count as a new idea.
+- **A line that changed while the page was open** (another device edited it, or the sync marked it) is found again and leaves the Inbox. If it cannot be found, the project is still made and the message says that its line is still in the Inbox.
+- **A new title typed on the recording page** is taken before the page opens: the project is named after the thought as it is called now, and links to it.
+- **A line that starts with a link** is only treated as a recorded thought when it is one. Any other such line goes into the project with all its words.
+- **A name that is taken** makes nothing; the page says "There is a note with this name already. Give the project another name." and keeps everything you wrote.
+- **Two equal lines in the Inbox**: only the one you pressed leaves.
+- **Your words stay words.** A "#", a tick box, a line of dashes or the marks of a code block in an answer never turn into a heading, a task or a break in the project, and never hide the first task. Nothing is cut, also not 20,000 letters.
+- **While your notes are still arriving from iCloud** nothing is made; the page says so and keeps what you wrote.
+
+### On the Mac
+- In the answer boxes **Return is a new line**; **Tab** goes to the next question; **⌘Return** makes the project; **Esc** cancels. The line with the keys stays in sight at the foot of the page.
+
+### Under the hood
+- The project carries one more hidden line, `made-from`, with the key of its idea. Older builds (421, 420) leave it alone and show the project like any other.
+- The Reminders sync is untouched (that is the next release).
 
 ## Build 421 · 28 December 2026
 

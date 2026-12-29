@@ -242,6 +242,7 @@ struct InboxTriageView: View {
                             if !notesFolded {
                                 ForEach(visibleNotes, id: \.self) { line in
                                     InboxNoteRow(line: line,
+                                                 makeProject: { model.startMakeProject(fromInboxNote: line) },
                                                  makeTask: { changeInbox { InboxNotes.makingTask($0, line: line) } },
                                                  delete: { if let inbox { model.removeInboxNote(line, from: inbox.relativePath) } },
                                                  open: { title in model.openWikiLink(title, from: model.vault?.config.inboxFile ?? "Inbox.md") })
@@ -690,6 +691,9 @@ struct InboxLineMenu: View {
             FilingPlaces(ref: ref, places: projects)
         }
         .disabled(projects.isEmpty)
+        // Build 422: an idea becomes a project on one page (name, the few questions, deadline).
+        Button("Make project\u{2026}") { model.startMakeProject(from: ref) }
+            .accessibilityIdentifier("inbox.line.makeProject")
         Menu("Turn into a note") {
             Button("Project") { model.makeNote(from: ref, kind: .project) }
             Button("Area") { model.makeNote(from: ref, kind: .area) }
@@ -1112,42 +1116,73 @@ struct DestinationRow: View {
 }
 
 /// Build 299: one note captured into the Inbox — its words, Make task, and the bin.
+/// Build 422: **Make project…** in front of them (not on a picture or a PDF). A short note keeps
+/// one line; a long one has its buttons on a line of their own under the words, at the right.
 struct InboxNoteRow: View {
     let line: InboxNotes.Line
+    var makeProject: (() -> Void)?
     let makeTask: () -> Void
     let delete: () -> Void
     var open: (String) -> Void = { _ in }
 
     var body: some View {
-        HStack(spacing: 8) {
-            // Build 318: a shared picture or PDF shows as itself and opens large on a press;
-            // it is not something to make a task of.
-            InboxNoteWords(text: line.text)
-            if let link = VoiceThought.link(inInboxLine: line.text) {
-                // Build 348: a line that leads to a note opens it; it is not made a task.
-                Button("Open") { open(link.title) }
-                    .buttonStyle(.filled(SidebarSection.inbox.tint))
-                    .controlSize(.small)
-                    .accessibilityIdentifier("inbox.note.open")
-            } else if !InboxNoteWords.isAttachment(line.text) {
-                Button("Make task", action: makeTask)
-                    .buttonStyle(.filled(SidebarSection.inbox.tint))
-                    .controlSize(.small)
-                    .accessibilityIdentifier("inbox.note.makeTask")
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                // Build 318: a shared picture or PDF shows as itself and opens large on a press;
+                // it is not something to make a task of.
+                InboxNoteWords(text: line.text)
+                buttons
             }
-            // Build 383: only the bin, no word, but a wide tap area (44 pt) so a thumb hits it.
-            Button(action: delete) {
-                MarkImage("trash", size: Marks.tap)
-                    .frame(width: 44, height: 36)
-                    .contentShape(Rectangle())
+            VStack(alignment: .leading, spacing: 2) {
+                InboxNoteWords(text: line.text)
+                HStack(spacing: 8) {
+                    Spacer(minLength: 0)
+                    buttons
+                }
             }
-            .accessibilityLabel("Remove")
-            .buttonStyle(.borderless)
-            .foregroundStyle(.red)
-            .padding(.trailing, -8)
-            .help("Remove this note")
-            .accessibilityIdentifier("inbox.note.delete")
         }
+        // `.contain` first: a name on a container alone hides the buttons inside from the
+        // screen tests and VoiceOver.
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("inbox.note")
+    }
+
+    @ViewBuilder
+    private var buttons: some View {
+        let isAttachment = InboxNoteWords.isAttachment(line.text)
+        if let makeProject, !isAttachment {
+            Button("Make project\u{2026}", action: makeProject)
+                .buttonStyle(.filled(ParaKind.project.tint))
+                .controlSize(.small)
+                .fixedSize()
+                .help("Turn this idea into a project: a name, a few questions, a deadline")
+                .accessibilityIdentifier("inbox.note.makeProject")
+        }
+        if let link = VoiceThought.link(inInboxLine: line.text) {
+            // Build 348: a line that leads to a note opens it; it is not made a task.
+            Button("Open") { open(link.title) }
+                .buttonStyle(.filled(SidebarSection.inbox.tint))
+                .controlSize(.small)
+                .fixedSize()
+                .accessibilityIdentifier("inbox.note.open")
+        } else if !isAttachment {
+            Button("Make task", action: makeTask)
+                .buttonStyle(.filled(SidebarSection.inbox.tint))
+                .controlSize(.small)
+                .fixedSize()
+                .accessibilityIdentifier("inbox.note.makeTask")
+        }
+        // Build 383: only the bin, no word, but a wide tap area (44 pt) so a thumb hits it.
+        Button(action: delete) {
+            MarkImage("trash", size: Marks.tap)
+                .frame(width: 44, height: 36)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel("Remove")
+        .buttonStyle(.borderless)
+        .foregroundStyle(.red)
+        .padding(.trailing, -8)
+        .help("Remove this note")
+        .accessibilityIdentifier("inbox.note.delete")
     }
 }

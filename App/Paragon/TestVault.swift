@@ -200,6 +200,26 @@ enum TestVault {
             }
             _ = try vault.save(live)
         }
+        // Build 422 (`-paragon-idea-sample`): one idea under the Inbox's Notes, for Make project.
+        if ProcessInfo.processInfo.arguments.contains(ideaSampleArgument) {
+            _ = try vault.capture(CaptureItem(text: ideaSample, asTask: false))
+        }
+        // Build 422, pictures only (`-paragon-voice-idea-sample`): a recorded thought with its
+        // line in the Inbox, so its row and its own page show Make project… too.
+        if ProcessInfo.processInfo.arguments.contains(voiceIdeaSampleArgument) {
+            let text = ["---", "title: \(voiceIdeaSample)", "type: resource", "created: \(DateOnly.today().description)",
+                        "source: voice", "tags: [voice]", "---", "# \(voiceIdeaSample)", "",
+                        "Voice note \u{00B7} \(DateOnly.today().description) 07:40 \u{00B7} 0:37", "", "## Summary", "",
+                        "A shed behind the garage for the four bikes.", "", "## Full text", "",
+                        "I think we should build a shed behind the garage, so the four bikes stand dry and the hall is free again. Larch for the floor, and a roof that holds snow.", ""]
+                .joined(separator: "\n")
+            let folder = vault.config.folder(for: .resource) ?? "Resources"
+            _ = try vault.save(Note(relativePath: "\(folder)/\(voiceIdeaSample).md", kind: .resource, text: text, modifiedAt: nil))
+            var inbox = try vault.loadNote(relativePath: vault.config.inboxFile)
+            let line = VoiceThought.inboxNoteLine(title: voiceIdeaSample, duration: 37)
+            inbox.appendLine(line, under: "Notes")
+            _ = try vault.save(inbox)
+        }
         return root
     }
 
@@ -222,6 +242,12 @@ enum TestVault {
     static let timeGoalSampleArgument = "-paragon-time-goal-sample"
     /// Build 421: three lines in the project's Material (a mind map, a page, a mail).
     static let materialSampleArgument = "-paragon-material-sample"
+    /// Build 422: one captured idea in the Inbox (a plain line under Notes).
+    static let ideaSampleArgument = "-paragon-idea-sample"
+    static let ideaSample = "Build a shed for the bikes"
+    /// Build 422, pictures only: a recorded thought and its line in the Inbox.
+    static let voiceIdeaSampleArgument = "-paragon-voice-idea-sample"
+    static let voiceIdeaSample = "Garden shed idea"
     /// Build 421: one kept hand-over line of a kind this build does not know.
     static let unreadSampleArgument = "-paragon-unread-sample"
     static let unreadSampleWords = "Route ideas for the summer"

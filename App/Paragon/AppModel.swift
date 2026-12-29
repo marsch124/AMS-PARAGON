@@ -168,13 +168,15 @@ enum AppSheet: String, Identifiable {
     case ask
     /// Build 421: the project chooser, for a thing another app handed over (`…&pick=project`).
     case projectPick
+    /// Build 422: **Make project** — the one page that turns an idea into a project.
+    case makeProject
 
     var id: String { rawValue }
 }
 
 /// Bumped on every push so the running build can be told apart from an older one.
 enum BuildStamp {
-    static let number = 421
+    static let number = 422
 }
 
 @MainActor
@@ -543,6 +545,8 @@ final class AppModel: ObservableObject {
     /// Build 421: what another app handed over with "show the project chooser", waiting for
     /// his pick. The first one is on the chooser. Kept over a restart (`HandOvers421.swift`).
     @Published var projectPicks: [CaptureItem] = []
+    /// Build 422: the idea the Make project page is open for (`MakeProject422.swift`).
+    @Published var makeProjectDraft: MakeProjectDraft?
     @Published var lastCaptureMessage: String? {
         didSet {
             if !keepingUndoOffer {
@@ -2927,6 +2931,11 @@ final class AppModel: ObservableObject {
         UserDefaults.standard.set(path, forKey: Self.removedHereFolderKey)
     }
 
+    /// Build 422: Make project takes the idea's line out of the Inbox with the vault's own
+    /// save (it has to work after a restart, before any screen is up). This tells the sync
+    /// about it exactly as `save(_:)` does. Call it after the notes were read again.
+    func taskLinesLeft(before: Note, after: Note) { rememberRemovedHere(before: before, after: after) }
+
     /// Called after every save made here, with the note as it was and as it is now. Cheap
     /// when no task line went: the other notes are only looked through when one did.
     private func rememberRemovedHere(before: Note, after: Note, byTyping: Bool = false) {
@@ -3109,6 +3118,8 @@ final class AppModel: ObservableObject {
 
     /// Build 414: the notes whose rename is waiting for its safety copy, by path.
     private var renamesUnderWay: Set<String> = []
+    /// Build 422: a rename of this note is under way (the recording page waits for it).
+    func isRenaming(_ path: String) -> Bool { renamesUnderWay.contains(path) }
 
     /// The rename itself, after its copy (build 414). Everything is asked again here: the
     /// copy took a moment, and the app was live meanwhile.
@@ -5987,6 +5998,8 @@ final class AppModel: ObservableObject {
         noteAbilities()
         noteShareProjects()
         guard let vault else { return 0 }
+        // Build 422: a Make project the app was closed in the middle of is finished or forgotten.
+        finishMakeProjects()
         // Build 368: the same moments — the vault has opened, the app came to the front — are when
         // Finance Steward's messages are read and the project list is written again.
         defer { syncSteward() }

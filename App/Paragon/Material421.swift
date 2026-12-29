@@ -76,15 +76,11 @@ extension AppModel {
     }
 
     /// The link that opens (or makes) this project's mind map in Seedboard, as agreed between
-    /// the apps: `seedboard://project?board=<uuid>&project=<id>&title=<title>`.
+    /// the apps: `seedboard://project?board=<uuid>&project=<id>&title=<title>&outline=<lines>`.
     func mindMapLink(for note: Note, board: UUID = UUID()) -> URL? {
         guard let id = index.projectID(of: note) else { return nil }
-        var parts = URLComponents()
-        parts.scheme = "seedboard"
-        parts.host = "project"
-        parts.queryItems = [URLQueryItem(name: "board", value: board.uuidString),
-                            URLQueryItem(name: "project", value: id),
-                            URLQueryItem(name: "title", value: note.displayTitle)]
-        return parts.url
+        // Build 422: his answers (Done when, Why, First step, What could stop it, the deadline)
+        // ride along as the map's outline, also for a map added after the project was made.
+        return mindMapLink(projectID: id, title: note.displayTitle, outline: MakeProject.outline(of: note), board: board)
     }
 }

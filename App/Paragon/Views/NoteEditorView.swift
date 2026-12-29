@@ -2069,6 +2069,20 @@ struct NoteHeader: View {
             if note.kind != .inbox, note.kind != .daily {
                 NoteStatusChip(model: model, note: note)
             }
+            // Build 422: a recorded thought can become a project, on the Make project page.
+            if model.isVoiceThought(note) {
+                Button {
+                    model.startMakeProject(fromVoiceTitle: note.displayTitle)
+                } label: {
+                    MarkLabel("Make project\u{2026}", "flag")
+                        .fontWeight(.semibold)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(ParaKind.project.tint.deep)
+                .fixedSize()
+                .help("Turn this idea into a project: a name, a few questions, a deadline")
+                .accessibilityIdentifier("page.makeProject")
+            }
             if note.kind == .project {
                 if shows(set: note.area != nil) { ProjectAreaChip(model: model, note: note) }
             } else if let area = note.area {

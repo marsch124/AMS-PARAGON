@@ -493,6 +493,9 @@ struct SheetBar: View {
     var actionIdentifier = "sheet.action"
     /// False when the content carries its own doing button (the capture inside New note).
     var showsAction = true
+    /// Build 422: false on a page with several text boxes, where Return belongs to the box
+    /// and must never fire the doing button; ⌘Return (and ⌘S) fire it there.
+    var returnActs = true
     let cancel: () -> Void
     let act: () -> Void
 
@@ -510,7 +513,7 @@ struct SheetBar: View {
                 .accessibilityIdentifier("sheet.cancel")
             if showsAction {
                 Button(actionTitle, action: act)
-                    .keyboardShortcut(.defaultAction)
+                    .keyboardShortcut(.return, modifiers: returnActs ? [] : .command)
                     // Build 310: the app's own filled button. Apple's turns grey whenever
                     // the window is not the front one.
                     .buttonStyle(.filled(tint))
@@ -540,6 +543,7 @@ struct SheetChrome: ViewModifier {
     var canAct = true
     var actionIdentifier = "sheet.action"
     var showsAction = true
+    var returnActs = true
     let cancel: () -> Void
     let act: () -> Void
 
@@ -547,7 +551,8 @@ struct SheetChrome: ViewModifier {
         #if os(macOS)
         VStack(spacing: 0) {
             SheetBar(title: title, tint: tint, actionTitle: actionTitle, canAct: canAct,
-                     actionIdentifier: actionIdentifier, showsAction: showsAction, cancel: cancel, act: act)
+                     actionIdentifier: actionIdentifier, showsAction: showsAction, returnActs: returnActs,
+                     cancel: cancel, act: act)
                 .padding(.horizontal, 20)
                 .padding(.vertical, 12)
             Divider()
@@ -609,9 +614,10 @@ extension View {
     /// Gives an edit sheet its Cancel and doing button, the keys that drive them, and its title.
     func sheetChrome(title: String, tint: Color, actionTitle: String, canAct: Bool = true,
                      actionIdentifier: String = "sheet.action", showsAction: Bool = true,
+                     returnActs: Bool = true,
                      cancel: @escaping () -> Void, act: @escaping () -> Void) -> some View {
         modifier(SheetChrome(title: title, tint: tint, actionTitle: actionTitle, canAct: canAct,
-                             actionIdentifier: actionIdentifier, showsAction: showsAction,
+                             actionIdentifier: actionIdentifier, showsAction: showsAction, returnActs: returnActs,
                              cancel: cancel, act: act))
     }
 }

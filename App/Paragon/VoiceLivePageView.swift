@@ -534,6 +534,9 @@ struct VoiceLivePageView: View {
             LivePageButton(title: all, mark: "plus", fill: Self.inbox.opacity(0.55), id: "voiceLive.createAll") { createAll() }
         }
         if center.result != nil {
+            // Build 422 (his pick 10): straight from the thought to a project. Only once the
+            // note is saved (`center.result`): the project links to it.
+            LivePageButton(title: "Make project\u{2026}", mark: "flag", fill: ParaKind.project.tint.deep, id: "voiceLive.makeProject") { makeProject() }
             HStack(spacing: 10) {
                 LivePageButton(title: "Open the note", mark: "doc.text", id: "voiceLive.open") { openNote() }
                 LivePageButton(title: "Throw it away", mark: "trash", id: "voiceLive.throwAway") { throwAway() }
@@ -903,6 +906,23 @@ struct VoiceLivePageView: View {
         // An older thought that was never looked at gets its check card now. Not when the save
         // just failed: the message about that is up, and a card over it would be two at once.
         if model.errorMessage == nil { model.presentVoiceCheckIfWaiting() }
+    }
+
+    /// **Make project…**: what he ticked is kept as with Done, the page closes, and the Make
+    /// project page opens for the thought's note.
+    private func makeProject() {
+        // Its place before a new title moves it: the model waits for that rename.
+        let path = center.result?.path
+        let title = VoiceThought.tidyTitle(center.title)
+        keep()
+        center.close()
+        // Keeping it failed and said so: no page over that message.
+        guard model.errorMessage == nil else { return }
+        if let path {
+            model.startMakeProject(fromVoicePath: path, renamedTo: title.isEmpty ? nil : title)
+        } else {
+            model.flash("The note is not here yet. Make project is on its line in the Inbox.", seconds: 6, showing: .section(.inbox))
+        }
     }
 
     private func openNote() {

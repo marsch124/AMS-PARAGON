@@ -3476,6 +3476,61 @@ final class ScreenTests: XCTestCase {
         XCTAssertTrue(element("settings.capture.unread.show").waitForNonExistence(timeout: 10), "Show is still offered with nothing kept.")
     }
 
+    /// Build 422, **Make project**: an idea in the Inbox has Make project…; the one page shows
+    /// his words, a name, the four questions each with Answer by voice, the deadline pills and
+    /// Shared with; Make project lands on the project with its first task, and the idea is out
+    /// of the Inbox. Everything is found by something inside the page (the Mac gives no
+    /// element to a name on a whole sheet).
+    func testAnIdeaInTheInboxBecomesAProjectOnOnePage() {
+        app.terminate()
+        app = XCUIApplication()
+        // The Notes fold is remembered on a device; here it is open.
+        app.launchArguments += ["-paragon-test-vault", "-paragon-idea-sample", "-inbox.notesFolded", "NO"]
+        app.launch()
+
+        go(to: .inbox)
+        let door = reveal("inbox.note.makeProject", tries: 14)
+        XCTAssertTrue(door.waitForExistence(timeout: 20), "The idea in the Inbox has no Make project\u{2026}. On screen: \(visibleTexts())")
+        door.press()
+
+        let name = element("makeProject.name")
+        XCTAssertTrue(name.waitForExistence(timeout: 20), "The Make project page did not open. On screen: \(visibleTexts())")
+        XCTAssertTrue(spokenText(of: element("makeProject.words")).contains("Build a shed for the bikes"),
+                      "His words are not at the top of the page. On screen: \(visibleTexts())")
+        XCTAssertEqual(name.value as? String, "Build a shed for the bikes", "The name does not start with the idea's words.")
+        for question in ["doneWhen", "why", "firstStep", "obstacles"] {
+            XCTAssertTrue(element("makeProject.\(question)").exists, "No box for \(question). On screen: \(visibleTexts())")
+            XCTAssertTrue(element("makeProject.voice.\(question)").exists, "No Answer by voice for \(question).")
+        }
+        XCTAssertTrue(element("makeProject.shared").exists, "No Shared with switch.")
+        XCTAssertTrue(element("makeProject.map").exists, "The page says nothing about the mind map.")
+        XCTAssertTrue(element("sheet.cancel").exists, "No Cancel on the page.")
+        let make = element("makeProject.make")
+        XCTAssertTrue(make.exists && make.isEnabled, "Make project is missing or greyed out.")
+
+        // A deadline from a pill: the line beside "Deadline" turns from "none" into a day.
+        element("makeProject.deadline.month").press()
+        XCTAssertTrue(becomes(within: 5) { !self.spokenText(of: self.element("makeProject.deadline")).contains("none") },
+                      "The pill set no deadline: \(spokenText(of: element("makeProject.deadline")))")
+        let first = element("makeProject.firstStep")
+        first.press()
+        first.typeText("Measure the yard")
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "422-make-project"
+        shot.lifetime = .keepAlways
+        add(shot)
+
+        make.press()
+        XCTAssertTrue(name.waitForNonExistence(timeout: 20), "The page stayed open after Make project. On screen: \(visibleTexts())")
+        let task = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR title CONTAINS %@ OR value CONTAINS %@",
+                                                                         "Measure the yard", "Measure the yard", "Measure the yard")).firstMatch
+        XCTAssertTrue(task.waitForExistence(timeout: 20), "The project does not show its first task. On screen: \(visibleTexts())")
+
+        go(to: .inbox)
+        XCTAssertTrue(element("inbox.note.makeProject").waitForNonExistence(timeout: 20),
+                      "The idea is still in the Inbox after it became a project. On screen: \(visibleTexts())")
+    }
+
     func testAProjectHasAClockAndAWeeklyGoal() {
         app.terminate()
         app = XCUIApplication()
