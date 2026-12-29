@@ -101,7 +101,7 @@ struct SmallProjectMark: View {
 /// Short words the three new views share, so a project says the same thing in each.
 enum ProjectOverviewWords {
     static func tint(of line: ProjectLine) -> Color {
-        line.status == .active || line.status == .done ? ParaKind.project.tint : Color.secondary
+        line.isRunning || line.status == .done ? ParaKind.project.tint : Color.secondary
     }
 
     /// "Next: …" words without "Next:", or what stands in for it.
@@ -109,18 +109,19 @@ enum ProjectOverviewWords {
         switch line.need {
         case .next: return (line.nextTitle ?? "", true)
         case .allFinished, .waitingOnly:
-            if case .waitingOnly(let count) = line.need, line.status != .active {
+            if case .waitingOnly(let count) = line.need, !line.isRunning {
                 return (ProjectLine.waitingText(count: count), false)
             }
-            return (line.status == .active ? "No next action" : ProjectLine.finishedText(count: line.done), false)
-        case .noTasks: return ("No tasks yet", false)
+            return (line.isRunning ? ProjectLine.noNextActionText : ProjectLine.finishedText(count: line.done), false)
+        // Build 424: "No tasks yet" only for a note with no task line at all (`noNextText`).
+        case .noTasks: return (line.noNextText, false)
         }
     }
 
     static func deadline(_ line: ProjectLine) -> (text: String, late: Bool)? {
         guard let deadline = line.deadline else { return nil }
         return (ProjectLine.deadlineText(deadline, today: DateOnly.today()),
-                line.status == .active && line.deadlinePassed)
+                line.isRunning && line.deadlinePassed)
     }
 }
 
@@ -290,7 +291,7 @@ struct ProjectListOverview<Menu: View>: View {
         // look" stays for a late date.
         return Text(line.stalledDays.map { Stalled.text(days: $0) } ?? column?.title ?? line.status.label)
             .foregroundStyle(column == .needsALook ? AnyShapeStyle(Theme.attention.ink)
-                             : line.status == .active ? AnyShapeStyle(ParaKind.project.tint)
+                             : line.isRunning ? AnyShapeStyle(ParaKind.project.tint)
                              : AnyShapeStyle(.secondary))
             .lineLimit(1)
     }
@@ -503,7 +504,7 @@ struct ProjectCardsOverview<Menu: View>: View {
                             .lineLimit(2)
                             .multilineTextAlignment(.leading)
                             .foregroundStyle(.primary)
-                        if line.status != .active {
+                        if !line.isRunning {
                             Text(line.status.label)
                                 .font(Txt.listSecond)
                                 .foregroundStyle(.secondary)
@@ -513,7 +514,14 @@ struct ProjectCardsOverview<Menu: View>: View {
                 if line.total > 0 {
                     ProjectProgress(done: line.done, total: line.total)
                 } else {
-                    Text("No tasks yet").font(Txt.label).foregroundStyle(.tertiary)
+                    // Nothing is counted (`TaskCount`). Build 424: that is "No tasks yet" only
+                    // for a note with no task line; a project whose lines all repeat, are for
+                    // someday, steps or milestones says its next task, or "No next action".
+                    let words = ProjectOverviewWords.next(line)
+                    Text(words.isTask ? "Next: " + words.text : words.text)
+                        .font(Txt.label).foregroundStyle(.tertiary)
+                        .lineLimit(1)
+                        .accessibilityIdentifier("projects.cards.noCount.\(line.id)")
                 }
                 if let days = line.stalledDays {
                     StalledCapsule(days: days, identifier: "project.stalled.\(line.id)")

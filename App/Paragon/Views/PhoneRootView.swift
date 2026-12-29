@@ -631,7 +631,13 @@ extension AppModel {
         case .review:
             return count == 0 ? DayWords.weekAndYear(.current())
                 : count == 1 ? "1 project needs a look" : "\(count) projects need a look"
-        case .kind(.project): return count == 0 ? "None running" : "\(count) running"
+        case .kind(.project):
+            // Build 424: "running" is one thing in the whole app (`Note.isRunningProject`), the
+            // number Today's Projects heading shows. It counted the projects on hold too.
+            let running = sidebarCounts.runningProjects
+            let onHold = sidebarCounts.liveProjects - running
+            return (running == 0 ? "None running" : "\(running) running")
+                + (onHold > 0 ? " \u{00B7} \(onHold) on hold" : "")
         case .kind(.goal): return count == 0 ? "None with a date yet" : "\(count) with a date"
         case .deleted: return count == 0 ? "Nothing removed" : "\(count) can be put back"
         case .templates: return templates.isEmpty ? "Nothing here yet" : "\(templates.count) in all"

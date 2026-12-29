@@ -242,7 +242,9 @@ struct TaskContextMenu: View {
                     Button("No time") { model.setMinutes(ref, nil) }
                 }
             } label: {
-                MarkLabel("How long", "hourglass")
+                // Build 424: plain words. The hourglass means "waiting for someone" and
+                // nothing else (one mark, one meaning).
+                Text("How long")
             }
         }
         if note?.kind == .project, !ref.task.isSubtask {

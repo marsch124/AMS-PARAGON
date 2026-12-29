@@ -151,6 +151,13 @@ enum TestVault {
         try make(lateProject, created: 40, due: -4,
                  ["- [x] Find the old policy \(done(6))", "- [x] Compare three offers \(done(3))",
                   "- [ ] \(lateTask) >\(today.adding(days: -2))", "- [ ] Sign the new policy", "- [ ] File the papers"])
+        // One late task outside every project, so Today's Overdue has a row of its own.
+        var home = try vault.createNote(kind: .area, title: "Home")
+        home.body += "\n- [ ] \(overdueTask) >\(today.adding(days: -3))\n"
+        _ = try vault.save(home)
+        // The short sample stops here: the late project's row and the Overdue heading with its
+        // late tasks then stand on one screen (the pictures of the late colour).
+        if ProcessInfo.processInfo.arguments.contains(lateSampleArgument) { return }
         // Stalled: nothing finished for 16 days.
         try make(stalledProject, created: 30, due: nil,
                  ["- [x] Buy the paint \(done(16))", "- [ ] \(stalledTask)", "- [ ] First coat", "- [ ] Second coat"])
@@ -165,10 +172,6 @@ enum TestVault {
         try make("Learn the new camera", created: 3, due: 40,
                  ["- [ ] Read the first three chapters", "- [ ] Try the night setting"])
         try make(emptyProject, created: 1, due: nil, [])
-        // One late task outside every project, so Today's Overdue has a row and its heading shows.
-        var home = try vault.createNote(kind: .area, title: "Home")
-        home.body += "\n- [ ] \(overdueTask) >\(today.adding(days: -3))\n"
-        _ = try vault.save(home)
     }
 
     static func make() throws -> URL {
@@ -207,7 +210,8 @@ enum TestVault {
         }
         _ = try vault.save(trip)
         if ProcessInfo.processInfo.arguments.contains(alarmSampleArgument) { try addAlarmSample(to: vault) }
-        if ProcessInfo.processInfo.arguments.contains(projectsSampleArgument) { try addProjectsSample(to: vault) }
+        if ProcessInfo.processInfo.arguments.contains(projectsSampleArgument)
+            || ProcessInfo.processInfo.arguments.contains(lateSampleArgument) { try addProjectsSample(to: vault) }
         // A project that is already over (build 262), so the line "Done on … · after 41 days ·
         // 2 tasks finished" has something to say. Its body is **set**, never added to, so the
         // project template's own open task is not in it (build 162). Its two ticked tasks carry
@@ -310,6 +314,8 @@ enum TestVault {
     static let noAlarmTask = "Buy the map of the trail"
     /// Build 424, pictures and the screen test: six more running projects for Today's Projects.
     static let projectsSampleArgument = "-paragon-projects-sample"
+    /// The same, cut short: only the late project and the late task of no project.
+    static let lateSampleArgument = "-paragon-late-sample"
     static let lateProject = "Renew the boat insurance"
     static let lateTask = "Call the insurer"
     static let stalledProject = "Paint the garden fence"

@@ -438,7 +438,7 @@ struct ProjectRow: View {
                         .lineLimit(1)
                         .foregroundStyle(isOver ? HierarchicalShapeStyle.secondary : HierarchicalShapeStyle.primary)
                     Spacer(minLength: 6)
-                    if line.status != .active {
+                    if !line.isRunning {
                         Pill(text: line.status.label, color: line.status.tint(onNote: ParaKind.project.tint))
                     }
                     // Build 424: no task finished for 14 days (`Stalled`, Core). Only a
@@ -564,7 +564,9 @@ struct ProjectRow: View {
             if line.total > 0, line.openCount > 0 { count = "\(line.done) of \(line.total)" }
             parts.append(contentsOf: needFacts)
             if let next = line.nextTask {
-                if useTaskTimes, let minutes = next.minutes { parts.append(Fact("clock", TaskTime.label(minutes))) }
+                // Build 424: "45 min" in plain words. It stood behind the clock face, which
+                // means a time of day everywhere else (one mark, one meaning).
+                if useTaskTimes, let minutes = next.minutes { parts.append(Fact("", TaskTime.label(minutes))) }
                 if let due = next.dueDate {
                     parts.append(Fact("calendar", due.timeLeftText(from: today)))
                     if isRunning, due < today { late = true }
@@ -579,7 +581,9 @@ struct ProjectRow: View {
                 late = true
             }
             if isRunning, line.dueAfterGoal {
-                parts.append(Fact("exclamationmark.triangle", "Due after its goal"))
+                // Build 424: plain words. It shared the triangle with "N overdue", two
+                // different things behind one mark on one line.
+                parts.append(Fact("", "Due after its goal"))
                 attention = true
             }
         }
@@ -599,16 +603,17 @@ struct ProjectRow: View {
     /// after the ticked box and "No next action" after the dashed ring (not set yet).
     private var needFacts: [ProjectFacts.Fact] {
         typealias Fact = ProjectFacts.Fact
-        let running = line.status == .active
+        let running = line.isRunning
         switch line.need {
         case .next: return [Fact("circle", "Next: " + (line.nextTitle ?? ""))]
         case .allFinished(let count):
             return [Fact("checkmark.square.fill", ProjectLine.finishedText(count: count))]
-                + (running ? [Fact("circle.dashed", "No next action")] : [])
+                + (running ? [Fact("circle.dashed", ProjectLine.noNextActionText)] : [])
         case .waitingOnly(let count):
             return [Fact("hourglass", ProjectLine.waitingText(count: count))]
-                + (running ? [Fact("circle.dashed", "No next action")] : [])
-        case .noTasks: return [Fact("circle.dashed", "No tasks yet")]
+                + (running ? [Fact("circle.dashed", ProjectLine.noNextActionText)] : [])
+        // Build 424: "No tasks yet" only for a note with no task line at all.
+        case .noTasks: return [Fact("circle.dashed", line.noNextText)]
         }
     }
 
@@ -620,12 +625,12 @@ struct ProjectRow: View {
         switch line.need {
         case .next: return "Next: " + (line.nextTitle ?? "")
         case .allFinished(let count):
-            return ProjectLine.finishedText(count: count) + (line.status == .active ? " \u{00B7} No next action" : "")
+            return ProjectLine.finishedText(count: count) + (line.isRunning ? " \u{00B7} " + ProjectLine.noNextActionText : "")
         case .waitingOnly(let count):
             // Build 279: every open line is waiting for somebody else. The same calm grey as
             // "All finished": there is no next action, but not "finished", which would be false.
-            return ProjectLine.waitingText(count: count) + (line.status == .active ? " \u{00B7} No next action" : "")
-        case .noTasks: return "No tasks yet"
+            return ProjectLine.waitingText(count: count) + (line.isRunning ? " \u{00B7} " + ProjectLine.noNextActionText : "")
+        case .noTasks: return line.noNextText
         }
     }
 
@@ -855,6 +860,7 @@ struct ProjectTile: View {
 /// and still takes the colour of the line (build 344, his note 1 on the Projects screenshot).
 enum ProjectFacts {
     struct Fact {
+        /// The mark's name; empty for a fact that is said in words only.
         let mark: String
         let words: String
         init(_ mark: String, _ words: String) {
@@ -873,6 +879,10 @@ enum ProjectFacts {
         var result = Text("")
         for (index, fact) in facts.enumerated() {
             if index > 0 { result = result + Text(SecondLine.dot) }
+            if fact.mark.isEmpty {
+                result = result + Text(fact.words)
+                continue
+            }
             let mark = Text(Marks.templateImage(fact.mark, size: markSize).renderingMode(.template))
                 .baselineOffset(-1)
             result = result + mark + Text("\u{2009}" + fact.words)

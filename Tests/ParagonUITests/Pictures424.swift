@@ -5,7 +5,10 @@ import XCTest
 /// colour (`-paragon-late orange|red|lilac`). Runs only with `TEST_RUNNER_PICTURES=1` and a
 /// folder (`TEST_RUNNER_LOOK_DIR`). The test notes get six invented projects for it
 /// (`-paragon-projects-sample`): a late one, a stalled one, one with days left, one with no
-/// next task, and seven running in all, so **Show all 7** shows.
+/// next task, and seven running in all, so **Show all 7** shows. The three pictures of the late
+/// colour use the short sample (`-paragon-late-sample`: the late project and one late task of no
+/// project), so ONE screen at ONE scroll position holds the late project's row ("Deadline 4 days
+/// over", its late task's date) and the Overdue heading with its late tasks.
 final class Pictures424: XCTestCase {
     private var app: XCUIApplication!
     private var folder: String?
@@ -22,7 +25,8 @@ final class Pictures424: XCTestCase {
 
     private func launch(night: Bool, late: String? = nil) {
         app = XCUIApplication()
-        app.launchArguments += ["-paragon-test-vault", "-paragon-projects-sample", night ? "-paragon-night" : "-paragon-day"]
+        app.launchArguments += ["-paragon-test-vault", late == nil ? "-paragon-projects-sample" : "-paragon-late-sample",
+                                night ? "-paragon-night" : "-paragon-day"]
         if let late { app.launchArguments += ["-paragon-late", late] }
         app.launch()
     }
@@ -66,20 +70,33 @@ final class Pictures424: XCTestCase {
         #endif
     }
 
-    /// Today with the late project's row right under the band, so one screen holds the late
-    /// deadline, the late task's date and the Overdue heading with its row.
+    /// Today with the late project's row right under the band: the same scroll position for
+    /// every late colour, with the row and the Overdue heading and its tasks on one screen.
     private func showTheLateThings() {
         showProjects()
         #if os(iOS)
         let first = element("today.project.name.Projects/Renew the boat insurance.md")
         let band = element("today.band")
         guard first.waitForExistence(timeout: 10), band.exists else { return }
-        let by = first.frame.minY - band.frame.maxY - 10
-        if by > 4 {
+        var tries = 0
+        while tries < 3 {
+            let by = first.frame.minY - band.frame.maxY - 70
+            guard by > 12 else { break }
             let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
             from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -by)),
                        withVelocity: .slow, thenHoldForDuration: 0.3)
+            tries += 1
         }
+        // Both on one screen: the row's name, the Overdue heading (its move button) and the
+        // late task under it, all inside the window.
+        let heading = element("today.overdue.today")
+        let lateTask = element("task.Call the insurer")
+        let bottom = app.frame.height - 90
+        XCTAssertTrue(heading.exists && heading.frame.maxY < bottom,
+                      "The Overdue heading is not on the same screen as the late project's row.")
+        XCTAssertTrue(lateTask.exists && lateTask.frame.maxY < bottom,
+                      "The late task under Overdue is not on the same screen as the late project's row.")
+        XCTAssertTrue(first.exists && first.frame.minY > band.frame.maxY, "The late project's row has scrolled away.")
         #endif
     }
 
@@ -109,16 +126,14 @@ final class Pictures424: XCTestCase {
     func test1TodayByDay() { todayPictures(night: false) }
     func test2TodayByNight() { todayPictures(night: true) }
 
-    /// The same screen by day, once per choice of the late colour: `late-orange.png` (the late
-    /// project's row) and `late-orange-overdue.png` (the Overdue heading and a late task).
+    /// The same screen at the same scroll position by day, once per choice of the late colour:
+    /// `late-orange.png`, `late-red.png`, `late-lilac.png`. Each shows the late project's row
+    /// and the Overdue heading with its late tasks.
     func test3TheThreeLateColours() {
         for late in ["orange", "red", "lilac"] {
             launch(night: false, late: late)
             showTheLateThings()
             save("late-\(late)")
-            // One screen cannot hold both: a second picture with the Overdue heading and its row.
-            drag(by: 330)
-            save("late-\(late)-overdue")
             app.terminate()
             _ = app.wait(for: .notRunning, timeout: 10)
         }

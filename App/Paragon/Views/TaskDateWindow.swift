@@ -385,11 +385,12 @@ struct DeadlineLabel: View {
                     .accessibilityLabel("Deadline \(deadline.description)")
             } else {
                 HStack(spacing: RowFact.markGap) {
-                    // Build 424: the one late colour, on the day itself and after it; before
-                    // that day the mark is grey like the words (it was always red).
+                    // Build 424: the one late colour once the day has PASSED
+                    // (`TaskDeadline.hasPassed`); on the day itself and before it the mark is
+                    // grey like the words, as a project's "Deadline today" (it was always red).
                     MarkImage("deadline", text: .footnote)
-                        .rowTint(TaskDeadline.isPressing(deadline, on: today) ? Theme.late.ink : Theme.soft)
-                    if TaskDeadline.isPressing(deadline, on: today) {
+                        .rowTint(TaskDeadline.hasPassed(deadline, on: today) ? Theme.late.ink : Theme.soft)
+                    if TaskDeadline.hasPassed(deadline, on: today) {
                         Text(TaskDeadline.words(until: deadline, from: today))
                             .lineLimit(1)
                             .rowTint(Theme.late.ink)

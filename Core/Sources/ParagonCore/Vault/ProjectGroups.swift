@@ -46,8 +46,12 @@ public struct ProjectLine: Identifiable, Equatable, Sendable {
     public var done: Int
     public var total: Int
     public var openCount: Int
-    /// Open tasks whose date has passed, subtasks included — what the review calls overdue.
+    /// Open tasks whose day has passed, steps included: `ProjectLate.overdueTasks`, the ONE
+    /// rule (build 424). The do-day or the task's deadline, as Today's **Overdue** and the
+    /// review count — until 423 this counted the do-day only.
     public var overdueCount: Int
+    /// The note holds at least one task line of any kind (build 424). False: "No tasks yet".
+    public var hasTaskLines: Bool
     /// The goal the `goal:` line resolves to. Nil when there is no line, or it names nothing.
     public var goal: Note?
     /// The `goal:` line names something that cannot be found. Drawn dashed: not connected.
@@ -73,9 +77,18 @@ public struct ProjectLine: Identifiable, Equatable, Sendable {
 
     /// Build 424: a date has passed on a running project — its own deadline, or an open task's
     /// date. The one meaning of "late" for a project: its row's late colour, and first on Today.
-    public var isLate: Bool {
-        status == .active && (deadlinePassed || overdueCount > 0)
-    }
+    public var isLate: Bool { isRunning && (deadlinePassed || overdueCount > 0) }
+
+    /// Running: active, not archived (`Note.isRunningProject`, the one meaning of the word).
+    public var isRunning: Bool { status == .active && !note.isArchived }
+
+    /// What a row says where the next task would stand, when there is none (build 424, ONE
+    /// wording for Today, the List, the Cards and By goal): **"No tasks yet"** only when the
+    /// note has no task line at all; **"No next action"** otherwise — a project whose only lines
+    /// are for someday, repeat, are steps or milestones does have tasks.
+    public var noNextText: String { hasTaskLines ? Self.noNextActionText : Self.noTasksYetText }
+    public static let noNextActionText = "No next action"
+    public static let noTasksYetText = "No tasks yet"
 
     /// Days to the deadline, counted from `today` as it was handed in; negative once it has passed.
     public var daysLeft: Int?
@@ -124,10 +137,8 @@ public struct ProjectLine: Identifiable, Equatable, Sendable {
         }
         daysLeft = note.dueDate.map { $0.days(since: today) }
         weekly = WeeklyFinished(tasks: tasks, today: today)
-        overdueCount = tasks.filter { task in
-            guard !task.isDone, let due = task.dueDate else { return false }
-            return due < today
-        }.count
+        overdueCount = ProjectLate.overdueTasks(in: tasks, on: today).count
+        hasTaskLines = !tasks.isEmpty
         if let reference = note.goal {
             let found = index.goal(matching: reference)
             goal = found
@@ -137,7 +148,7 @@ public struct ProjectLine: Identifiable, Equatable, Sendable {
             goalIsMissing = false
         }
         deadline = note.dueDate
-        deadlinePassed = note.dueDate.map { $0 < today } ?? false
+        deadlinePassed = ProjectLate.deadlinePassed(note, on: today)
         if let due = note.dueDate, let target = goal?.targetDate {
             dueAfterGoal = due > target
         } else {

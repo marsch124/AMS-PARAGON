@@ -156,10 +156,12 @@ enum WidgetLook {
     static let calendar = Color(lightHex: 0x6B4EA8, darkHex: 0xA98FE0)   // CalendarTint
     static let archive = Color(lightHex: 0x6E6E73, darkHex: 0x9A9AA2)    // ArchiveTint
     static let attention = Color.orange
-    /// Late, the same colour as in the app (`Theme.late`, build 424: ONE colour for late, his
-    /// pick from one picture; orange until he picks). The widget cannot read the app's `Theme`,
-    /// so **change this line together with `Theme.late`**. It was red from build 352 to 423.
-    static let overdue = attention
+    /// Late, the same colour as in the app: `Theme.late` in `App/Paragon/Views/Look.swift`,
+    /// which is `Theme.attention` (D4640A by day, FFA23A by night). Build 424: ONE colour for
+    /// late, his pick from one picture; orange until he picks. The widget cannot read the app's
+    /// `Theme`, so **these two values are the widget's own copy: change them together with
+    /// `Theme.late`**. It was the system orange in the first 424, and red from 352 to 423.
+    static let overdue = Color(lightHex: 0xD4640A, darkHex: 0xFFA23A)
 
     /// The colour of each kind of note, as `ParaKind.tint` gives it in the app. All seven are
     /// here because `symbol(forKind:)` below already knows all seven: a task in the Inbox note
@@ -478,7 +480,7 @@ struct CountsWidgetView: View {
                 }
                 WidgetLink(to: link(.overdue)) {
                     CountLine(number: s.overdue, word: "overdue",
-                              symbol: "clock.badge.exclamationmark", tint: WidgetLook.overdue)
+                              symbol: "exclamationmark.triangle", tint: WidgetLook.overdue)
                 }
                 WidgetLink(to: link(.inbox)) {
                     CountLine(number: s.inboxCount, word: "in the Inbox",

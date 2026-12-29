@@ -13,8 +13,7 @@ public struct SidebarCounts: Equatable, Sendable {
     /// Open tasks due today or earlier, archived notes left out: `openTasks(dueOnOrBefore: day)`.
     public var dueByToday = 0
     /// What Today shows for today: `dueByToday` and the rest of today's own note, each task once
-    /// (`TodayTasks.count`). Build 424: a task counts wherever on Today it stands, also as the
-    /// next task in a project's row.
+    /// (`TodayTasks.count`).
     public var today = 0
     /// Every open task outside the archive: `openTasks(includeArchived: false)`.
     public var openTasks = 0
@@ -26,44 +25,38 @@ public struct SidebarCounts: Equatable, Sendable {
     public var projectsNeedingAttention = 0
     public var aspirations = 0
     public var datedGoals = 0
-    /// Projects still running: not ended, not archived (build 253).
+    /// Projects that are live: running or on hold, so not ended and not archived (build 253).
+    /// "Running" alone is `Note.isRunningProject` (build 424).
     public var liveProjects = 0
+    /// Projects that are running (`Note.isRunningProject`, build 424): the ones Today's
+    /// **Projects** lists. Every "N running" in the app says this number.
+    public var runningProjects = 0
     public var notesByKind: [ParaKind: Int] = [:]
 
     public init(day: DateOnly = .today()) { self.day = day }
 }
 
-/// Today's lists before he picks: **every task stands in one of them only** (the once-only
-/// rule). The order that decides, first wins:
-/// 1. **Projects** (build 424): the next task of each project row Today draws,
-/// 2. **Overdue** and **Due today**,
-/// 3. **From today's note**,
-/// 4. **Important, no date**.
+/// Today's task lists before he picks. **Every task stands in one of them only** (the once-only
+/// rule): **Overdue** and **Due today** first, then **From today's note**, then **Important, no
+/// date**. Overdue and Due today are always complete: every open task whose day has come is in
+/// one of the two, whatever project it belongs to.
 ///
-/// So a task shown under its project is not shown again in Overdue or Due today. A project
-/// whose row is not drawn (behind **Show all N**) keeps its dated next task in Overdue or Due
-/// today, where it was before.
+/// **A project's row on Today is not one of these lists** (build 424). It is the project's
+/// summary and names the project's real next task, also when that task stands under Overdue or
+/// Due today. So folding **Projects** away never hides a task that is due, the band's and the
+/// headings' figures never depend on which rows are drawn, and "Move every overdue task" moves
+/// every one.
 ///
-/// **The number at Today** (`count`) is every task that is for today, wherever on Today it
-/// stands: Overdue, Due today, From today's note, and the next task of a project row when its
-/// date is today or has passed. It is the same figure as `SidebarCounts.today`, which is
-/// counted without knowing which rows are drawn — so the number never changes with **Show
-/// all N**. Undated next tasks and important ones without a date are suggestions and not in it.
+/// **The number at Today** (`count`) counts every task for today once: Overdue, Due today and
+/// From today's note. It is the same figure as `SidebarCounts.today`. Important ones without a
+/// date, and a project's next task without a date, are suggestions and not in it.
 public struct TodayTasks: Sendable {
     public let overdue: [TaskRef]
     public let dueToday: [TaskRef]
     public let fromTodayNote: [TaskRef]
     public let important: [TaskRef]
-    /// The next task of each project row Today draws, in the rows' order (build 424; until
-    /// 423 these stood under **Next actions**).
-    public let projectNext: [TaskRef]
 
-    public var count: Int {
-        overdue.count + dueToday.count + fromTodayNote.count + projectNextForToday
-    }
-
-    /// How many of the project rows' next tasks are for today: their date is today or has passed.
-    public let projectNextForToday: Int
+    public var count: Int { overdue.count + dueToday.count + fromTodayNote.count }
 
     /// The lines of today's note that no date puts in **Overdue** or **Due today**. One with a
     /// do-day later on is not for today.
@@ -74,29 +67,42 @@ public struct TodayTasks: Sendable {
         }
     }
 
-    /// `projects`: the project rows Today draws (`TodayProjects.shown`). None: Today as it is
-    /// without the section.
-    public init(index: NoteIndex, today: DateOnly, projects: [ProjectLine] = []) {
-        projectNext = TodayProjects.nextTasks(of: projects)
-        var shown = Set(projectNext.map(\.id))
-        projectNextForToday = projectNext.filter { ($0.task.pressingDay.map { $0 <= today }) ?? false }.count
-        let dated = index.openTasks(dueOnOrBefore: today).filter { !shown.contains($0.id) }
+    public init(index: NoteIndex, today: DateOnly) {
+        let dated = index.openTasks(dueOnOrBefore: today)
         // Build 325: by the earlier of do-day and deadline (`TaskItem.pressingDay`).
         overdue = dated.filter { $0.task.isOverdue(on: today) }
         dueToday = dated.filter { $0.task.isDue(on: today) }
         fromTodayNote = index.dailyNote(for: today).map { note in
             Self.onlyFromItsNote(note, today: today)
                 .map { TaskRef(notePath: note.relativePath, noteTitle: "Today's note", task: $0) }
-                .filter { !shown.contains($0.id) }
         } ?? []
-        shown.formUnion((dated + fromTodayNote).map(\.id))
+        let shown = Set((dated + fromTodayNote).map(\.id))
         important = index.openTasks().filter {
             $0.task.dueDate == nil && $0.task.priority >= 2 && !shown.contains($0.id)
         }
     }
 
-    /// Every list of Today in the order it is drawn, for the once-only rule's test.
-    public var allLists: [[TaskRef]] { [projectNext, fromTodayNote, overdue, dueToday, important] }
+    /// Every task list of Today in the order it is drawn, for the once-only rule's test.
+    public var allLists: [[TaskRef]] { [fromTodayNote, overdue, dueToday, important] }
+
+    /// The section a task stands in, by its id: "Overdue", "Due today", "From today's note" or
+    /// "Important, no date". A project's row uses it to say where its next task is listed.
+    public var sectionByID: [String: String] {
+        var out: [String: String] = [:]
+        for (name, list) in [("From today's note", fromTodayNote), ("Overdue", overdue),
+                             ("Due today", dueToday), ("Important, no date", important)] {
+            for ref in list where out[ref.id] == nil { out[ref.id] = name }
+        }
+        return out
+    }
+
+    /// **While picking**: the next tasks of the project rows that no list holds, in the rows'
+    /// order. Only these get **Pick** in a project's row; a next task that stands under Overdue
+    /// or Due today is picked there, once.
+    public func nextTasksOnlyInRows(of projects: [ProjectLine]) -> [TaskRef] {
+        let listed = Set(allLists.flatMap { $0 }.map(\.id))
+        return TodayProjects.nextTasks(of: projects).filter { !listed.contains($0.id) }
+    }
 }
 
 public extension NoteIndex {
@@ -122,6 +128,7 @@ public extension NoteIndex {
             switch note.kind {
             case .project where !archived && !note.isEnded:
                 counts.liveProjects += 1
+                if note.isRunningProject { counts.runningProjects += 1 }
                 if health(of: note, today: today, config: config, calendar: calendar).needsAttention {
                     counts.projectsNeedingAttention += 1
                 }

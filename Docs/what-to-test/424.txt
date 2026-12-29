@@ -5,9 +5,12 @@ iPhone and iPad:
 3. Tap Start the clock on a row. The timer bar appears, and the row says "The clock is running". Stop it.
 4. With more than 5 running projects: tap "Show all 7" under the fifth row, then "Show the first 5".
 5. A project with no finished task for 14 days says "Stalled 16 days" in orange, here and in Projects.
-6. A late project stands first. Its next task is not listed a second time under Overdue.
-7. Tap Start on the band: each project's next task has Pick in front. Tap Done.
-8. Open a project: the heading says "Tasks, 3 open", the same figure as its row.
+6. A late project stands first. Its late next task also stands under Overdue, with the same orange date; the band counts it.
+7. Fold Projects away: Overdue and Due today still hold every task that is due.
+8. Tap Start on the band: every project shows; a next task that is not under Overdue or Due today has Pick in front, the others say where to pick them. Tap Done.
+9. Rename the next task in a project's row: the field stays open while you type.
+10. Open a project: the heading says "Tasks, 3 open", the same figure as its row.
+11. Projects on the iPhone: the band says "3 running · 1 on hold".
 Mac:
 1. Open Today. The section Projects stands where Next actions stood.
 2. Make the Today column narrow (open a note beside it): the facts wrap, and Start the clock goes under the task, never cut.
@@ -15,4 +18,6 @@ Mac:
 4. Projects › List, Board and Cards: a stalled project says "Stalled 16 days"; the Board has it under Needs a look.
 5. Open a project: the Start the clock button is copper with the timer mark; the deadline chip says "Deadline in 11 days" and the day.
 6. Settings › Weekly review: "A project is stalled after 14 days with no task finished".
-7. A late date is orange everywhere: a task's date, Today's Overdue heading, Calendar, Waiting for.
+7. A late date is orange everywhere: a task's date, Today's Overdue heading, Calendar, Waiting for. A date that is today is not orange.
+8. "2 overdue" has the warning triangle in Projects, on an area's page and in the weekly review.
+9. Right-click a task: "How long" is plain words; the hourglass stands only at Waiting for.

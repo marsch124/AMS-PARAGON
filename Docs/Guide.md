@@ -326,8 +326,13 @@ Each part is one picture of the real screen and a few short lines. A number on a
 - **"5 of 8" behind a green bar:** finished tasks of a project. One count everywhere: steps, called-off, repeating, someday tasks and milestones are left out.
 - **Orange capsule "Stalled 16 days":** a running project with no task finished for 14 days or more. Nothing rings.
 - **A pennant with "Deadline in 11 days":** a project's date, in the same words on every screen.
-- **An orange date:** late. The same orange everywhere; red is no longer "overdue".
-- **The copper timer mark with "Start the clock":** starts the focus clock, on every screen.
+- **An orange date:** late, which means passed. On the day itself nothing is orange yet. The same orange everywhere; red is no longer "overdue".
+- **The warning triangle with "2 overdue":** tasks whose day or deadline has passed. The one mark of "overdue" on every screen and in the widgets; alone it means "needs a look".
+- **The hourglass:** waiting for someone. Nothing else ("How long" is plain words).
+- **The clock face:** a time of day. How long a task takes is plain words ("45 min").
+- **"No tasks yet":** the note has no task line at all. Otherwise a project with nothing to do next says "No next action".
+- **"3 running":** active projects, the ones Today lists. On hold is counted beside it, not in it.
+- **The copper timer mark (a stopwatch) with "Start the clock":** starts the focus clock, on every screen. The stopwatch means the focus clock and nothing else.
 - **A bell with a time** (after a task's date, and under a project's deadline): Apple Reminders rings for this at that time. It shows only when Reminders really has the alarm and the time is still to come.
 - **"No alarm yet"** in grey, no bell: the task has a date, and Reminders has no alarm for it yet.
 - **Five small green marks in Material** (project page): a middle with four branches = a mind map, a paper clip = a file or scan, a window with a play triangle = a page or video, an envelope = a mail, the arrow up and to the right = anything else (it opens another app).

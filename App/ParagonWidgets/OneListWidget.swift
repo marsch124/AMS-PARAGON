@@ -85,7 +85,9 @@ struct OneListLook {
             name = "Today"; symbol = "calendar"; tint = WidgetLook.project
             words = "due today"; emptyWords = "Nothing due today"
         case .overdue:
-            name = "Overdue"; symbol = "clock.badge.exclamationmark"; tint = WidgetLook.overdue
+            // Build 424: the triangle, the app's one mark of "overdue". (The old name was not
+            // in `WidgetMark`'s map, so the widget drew the project's flag here.)
+            name = "Overdue"; symbol = "exclamationmark.triangle"; tint = WidgetLook.overdue
             words = "overdue"; emptyWords = "Nothing overdue"
         case .inbox:
             name = "Inbox"; symbol = "tray"; tint = WidgetLook.resource

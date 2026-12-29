@@ -544,8 +544,13 @@ public enum TaskDeadline {
         return "\(n) day\(n == 1 ? "" : "s") \(left > 0 ? "left" : "late")"
     }
 
-    /// True on the deadline's own day and after it: the words turn red.
+    /// True on the deadline's own day and after it: the task stands on Today.
     public static func isPressing(_ deadline: DateOnly, on today: DateOnly) -> Bool { deadline <= today }
+
+    /// **Late means passed** (build 424, one rule for a task and a project): true from the day
+    /// after the deadline. On the day itself nothing is late yet, so "Due today" keeps the
+    /// plain colour, as a project's "Deadline today" does.
+    public static func hasPassed(_ deadline: DateOnly, on today: DateOnly) -> Bool { deadline < today }
 }
 
 public extension TaskItem {

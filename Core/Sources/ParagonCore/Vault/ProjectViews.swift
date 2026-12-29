@@ -137,7 +137,7 @@ public enum ProjectOverview {
     /// button above the List shows only these. A project on hold is never counted: it is
     /// paused on purpose.
     public static func needsNextAction(_ line: ProjectLine) -> Bool {
-        guard line.status == .active else { return false }
+        guard line.isRunning else { return false }
         if case .next = line.need { return false }
         return true
     }

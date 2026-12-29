@@ -71,7 +71,7 @@ final class ProjectsOnToday424Tests: XCTestCase {
                          text: "---\ntitle: Shed\ntype: project\n---\n- [ ] Draw it\n")
         XCTAssertNil(Stalled.days(of: noDay, today: today), "no created day: never guessed")
         let noStamp = project("Shed", created: "2026-11-01", "- [x] Draw it\n- [ ] Buy the wood\n")
-        XCTAssertNil(Stalled.days(of: noStamp, today: today), "ticked without a day: the file cannot say since when")
+        XCTAssertNil(Stalled.days(of: noStamp, today: today), "ticked without a day, no change day known: never guessed")
     }
 
     func testOnHoldEndedAndWaitingOnlyAreNeverStalled() {
@@ -135,7 +135,108 @@ final class ProjectsOnToday424Tests: XCTestCase {
 
     // MARK: The once-only rule
 
-    func testATaskStandsInOneListOfTodayOnly() {
+    /// A tick that says no day may be newer than every dated tick: then the count starts at
+    /// the later of the last dated tick and the note's last change.
+    func testStalledWithUndatedTicksCountsFromTheNotesLastChange() {
+        func changed(_ day: Int, month: Int = 12) -> Date {
+            DateOnly.calendar.date(from: DateComponents(year: 2026, month: month, day: day, hour: 12))!
+        }
+        func fence(_ body: String, changed: Date?) -> Note {
+            var note = project("Fence", created: "2026-10-01", body)
+            note.modifiedAt = changed
+            return note
+        }
+        let mixed = "- [x] Buy the paint @done(2026-11-19 10:00)\n- [x] Borrow the ladder\n- [ ] Sand the old paint\n"
+        // One dated tick 40 days back, a newer one without a day, the note changed 3 days ago.
+        XCTAssertNil(Stalled.days(of: fence(mixed, changed: changed(26)), today: today), "it read Stalled 40 days")
+        // The note itself is quiet for 20 days: stalled 20, not 40.
+        XCTAssertEqual(Stalled.days(of: fence(mixed, changed: changed(9)), today: today), 20)
+        // The dated tick is the later of the two: it counts.
+        XCTAssertEqual(Stalled.days(of: fence(mixed, changed: changed(2, month: 11)), today: today), 40)
+        // Only undated ticks: from the last change; none known: never guessed.
+        let undated = "- [x] Borrow the ladder\n- [ ] Sand the old paint\n"
+        XCTAssertEqual(Stalled.days(of: fence(undated, changed: changed(9)), today: today), 20)
+        XCTAssertNil(Stalled.days(of: fence(undated, changed: nil), today: today))
+        // Every tick has a day: the note's last change says nothing (a renamed task is not work).
+        let dated = "- [x] Buy the paint @done(2026-11-19 10:00)\n- [ ] Sand the old paint\n"
+        XCTAssertEqual(Stalled.days(of: fence(dated, changed: changed(28)), today: today), 40)
+    }
+
+    // MARK: The next task, the wording, late, running
+
+    func testAMilestoneIsNeverTheNextTask() {
+        let note = project("Boat", "- [ ] In the water >2027-05-01 #milestone\n- [ ] Paint the hull\n")
+        XCTAssertEqual(note.nextThing?.title, "Paint the hull")
+        let tagged = project("Boat", "- [ ] In the water #milestone #next\n- [ ] Paint the hull\n")
+        XCTAssertEqual(tagged.nextThing?.title, "Paint the hull", "not even with #next")
+        XCTAssertNil(project("Boat", "- [ ] In the water >2027-05-01 #milestone\n").nextThing)
+    }
+
+    func testNoTasksYetOnlyForANoteWithNoTaskLine() {
+        func line(_ body: String) -> ProjectLine {
+            let note = project("Boat", body)
+            return ProjectLine(note: note, index: NoteIndex(notes: [note]), today: today)
+        }
+        XCTAssertEqual(line("Just words.\n").noNextText, "No tasks yet")
+        for body in ["- [ ] Sail to Gotland #someday\n",
+                     "- [ ] In the water >2027-05-01 #milestone\n",
+                     "- [-] Sell the old sail\n    - [ ] Take a picture of it\n"] {
+            let row = line(body)
+            XCTAssertEqual(row.need, .noTasks, body)
+            XCTAssertEqual(row.total, 0)
+            XCTAssertEqual(row.noNextText, "No next action", body)
+        }
+        // A project whose only line repeats has a next task, and still nothing to count.
+        let repeating = line("- [ ] Air the cabin @repeat(weekly) >2026-12-30\n")
+        XCTAssertEqual(repeating.nextTitle, "Air the cabin")
+        XCTAssertEqual(repeating.total, 0)
+    }
+
+    /// ONE rule for late: the do-day or the task's deadline has passed; today is not late.
+    func testLateIsOneRuleForRowsTodayAndTheReview() {
+        let boat = project("Boat", """
+            - [ ] Call the insurer >2026-12-27
+            - [ ] Send the form >2027-01-10 @deadline(2026-12-28)
+            - [ ] Pay the fee @deadline(2026-12-29)
+            - [ ] Paint the hull >2026-12-29
+            - [x] Old one >2026-12-01 @done(2026-12-02 09:00)
+            """)
+        let index = NoteIndex(notes: [boat])
+        let row = ProjectLine(note: boat, index: index, today: today)
+        XCTAssertEqual(row.overdueCount, 2, "a passed deadline counts, as under Overdue; today does not")
+        XCTAssertTrue(row.isLate)
+        XCTAssertEqual(index.health(of: boat, today: today, config: VaultConfig()).overdueTaskCount, row.overdueCount)
+        XCTAssertEqual(TodayTasks(index: index, today: today).overdue.count, row.overdueCount)
+        XCTAssertEqual(ProjectLate.overdueTasks(in: boat.tasks, on: today).map(\.title), ["Call the insurer", "Send the form"])
+
+        // The project's own deadline: late from the day after, like a task's.
+        let dueToday = project("Shed", due: "2026-12-29", "- [ ] Draw it\n")
+        XCTAssertFalse(ProjectLate.deadlinePassed(dueToday, on: today))
+        XCTAssertFalse(ProjectLine(note: dueToday, index: index, today: today).isLate)
+        XCTAssertTrue(ProjectLate.deadlinePassed(dueToday, on: today.adding(days: 1)))
+        XCTAssertFalse(TaskDeadline.hasPassed(today, on: today), "a task's deadline today is not late either")
+        XCTAssertTrue(TaskDeadline.hasPassed(today.adding(days: -1), on: today))
+        // On hold: a passed date, but not late — it is not running.
+        let held = project("Hut", due: "2026-12-01", status: "on-hold", "- [ ] Draw it >2026-12-02\n")
+        XCTAssertFalse(ProjectLine(note: held, index: index, today: today).isLate)
+    }
+
+    func testRunningIsOneThing() {
+        let notes = [project("Boat", "- [ ] Paint\n"), project("Hut", status: "on-hold", "- [ ] Draw\n"),
+                     project("Shed", status: "done", "- [x] Build\n")]
+        let index = NoteIndex(notes: notes)
+        XCTAssertEqual(notes.map(\.isRunningProject), [true, false, false])
+        let counts = index.sidebarCounts(today: today, config: VaultConfig())
+        XCTAssertEqual(counts.runningProjects, 1)
+        XCTAssertEqual(counts.liveProjects, 2, "live = running or on hold")
+        XCTAssertEqual(index.todayProjects(today: today).count, counts.runningProjects, "Today's heading says the same number")
+    }
+
+    // MARK: Today's task lists
+
+    /// A task stands once among the task lists; Overdue and Due today are complete; a project's
+    /// row is its summary and may name a task that a list holds.
+    func testATaskStandsOnceAmongTodaysTaskLists() {
         let daily = Note(relativePath: "Calendar/20261229.md", kind: .daily, text: """
             # 2026-12-29
             - [ ] Plain line
@@ -144,28 +245,30 @@ final class ProjectsOnToday424Tests: XCTestCase {
         let boat = project("Boat", order: 10, "- [ ] Call the insurer >2026-12-27\n- [ ] Second, also late >2026-12-26\n")
         let fence = project("Fence", order: 20, "- [ ] !! Sand the old paint\n")
         let party = project("Party", order: 30, "- [ ] Book the hall >2026-12-29\n")
-        let index = NoteIndex(notes: [daily, boat, fence, party])
+        let shed = project("Shed", order: 40, "- [ ] Draw it\n")
+        let index = NoteIndex(notes: [daily, boat, fence, party, shed])
         let rows = index.todayProjects(today: today)
 
-        let lists = TodayTasks(index: index, today: today, projects: rows)
+        let lists = TodayTasks(index: index, today: today)
         let all = lists.allLists.flatMap { $0 }
-        XCTAssertEqual(Set(all.map(\.id)).count, all.count, "no task twice")
-        XCTAssertEqual(lists.projectNext.map(\.task.title), ["Call the insurer", "!! Sand the old paint", "Book the hall"].map {
-            $0.replacingOccurrences(of: "!! ", with: "")
-        })
-        XCTAssertEqual(lists.overdue.map(\.task.title), ["Second, also late"], "the next task is under its project, not here again")
-        XCTAssertEqual(lists.dueToday.map(\.task.title), ["Due today"])
-        XCTAssertTrue(lists.important.isEmpty, "the important one is its project's next task")
-        // The number at Today: every task that is for today, wherever it stands.
+        XCTAssertEqual(Set(all.map(\.id)).count, all.count, "no task twice among the lists")
+        // Complete, as in 423: a project's late next task stands under Overdue.
+        XCTAssertEqual(lists.overdue.map(\.task.title), ["Second, also late", "Call the insurer"])
+        XCTAssertEqual(lists.dueToday.map(\.task.title).sorted(), ["Book the hall", "Due today"])
+        XCTAssertEqual(lists.fromTodayNote.map(\.task.title), ["Plain line"])
+        XCTAssertEqual(lists.important.map(\.task.title), ["Sand the old paint"])
+        // The number at Today: every task for today once, whatever rows are drawn.
         XCTAssertEqual(lists.count, 5)
         XCTAssertEqual(index.sidebarCounts(today: today, config: VaultConfig()).today, 5)
 
-        // A project whose row is not drawn keeps its dated next task in Overdue; the number stays.
-        let fewer = TodayTasks(index: index, today: today, projects: Array(rows.dropFirst()))
-        XCTAssertEqual(fewer.overdue.map(\.task.title), ["Second, also late", "Call the insurer"])
-        XCTAssertEqual(fewer.count, 5)
-        let none = TodayTasks(index: index, today: today)
-        XCTAssertEqual(none.count, 5)
-        XCTAssertEqual(none.important.map(\.task.title), ["Sand the old paint"])
+        // Every row names its project's real next task, also one that a list holds.
+        XCTAssertEqual(TodayProjects.nextTasks(of: rows).map(\.task.title),
+                       ["Call the insurer", "Sand the old paint", "Book the hall", "Draw it"])
+        // Where a row's next task is listed: the row says so while picking.
+        let boatNext = TodayProjects.nextTasks(of: rows)[0]
+        XCTAssertEqual(lists.sectionByID[boatNext.id], "Overdue")
+        XCTAssertEqual(lists.sectionByID[TodayProjects.nextTasks(of: rows)[2].id], "Due today")
+        // Picked in a row: only a next task that no list holds, of every project.
+        XCTAssertEqual(lists.nextTasksOnlyInRows(of: rows).map(\.task.title), ["Draw it"])
     }
 }

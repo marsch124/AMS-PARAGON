@@ -778,9 +778,16 @@ struct NoteEditorView: View {
                             // Build 424: the figure is the ONE count (`TaskCount`), so it
                             // agrees with "2 of 5" on the project's row; the eye still hides
                             // every finished line, steps and called-off ones too.
-                            Text("\(note.taskCount.done) finished")
-                                .font(Txt.label)
-                                .foregroundStyle(.soft)
+                            // No line at 0: with only steps or called-off lines ticked the
+                            // count is 0, and "0 finished" beside a button that hides
+                            // finished lines reads as a fault.
+                            let counted = note.taskCount.done
+                            if counted > 0 {
+                                Text("\(counted) finished")
+                                    .font(Txt.label)
+                                    .foregroundStyle(.soft)
+                                    .accessibilityIdentifier("note.tasks.finished")
+                            }
                             StateToggle(markName: "eye.slash", title: "Hide finished",
                                         isOn: hideFinishedTasks, tint: note.tint) {
                                 withAnimation(Motion.settle) { hideFinishedTasks.toggle() }
@@ -1444,7 +1451,11 @@ struct ProjectDeadlineChip: View {
             MarkLabel(note.dueDate.map { ProjectLine.deadlineText($0, today: .today(), withDay: true) } ?? "Set a deadline\u{2026}", "deadline")
         }
         .buttonStyle(.bordered)
-        .foregroundStyle(note.dueDate == nil ? Theme.soft : ParaKind.project.tint.ink)
+        // Build 424: the late colour once the day has passed on a running project (it stayed
+        // green while it read "4 days over").
+        .foregroundStyle(note.dueDate == nil ? Theme.soft
+                         : note.isRunningProject && ProjectLate.deadlinePassed(note, on: .today()) ? Theme.late.ink
+                         : ParaKind.project.tint.ink)
         .help("When this project has to be finished. The weekly review compares it with the goal it serves.")
         .popover(isPresented: $picking) {
             DateChoiceView(current: note.dueDate,
@@ -2270,6 +2281,10 @@ struct TaskRow: View {
     /// Build 424: false where the row stands beside a worded **Start the clock** button of its
     /// own (a project's row on Today), so the Mac's small hover button is not a second one.
     var ownClockButton = true
+    /// The first word of the row's identifiers. Build 424: a project's row on Today names the
+    /// project's next task, and the same task may stand under Overdue or Due today on the same
+    /// page — the copy in the project's row is "today.project.task.<title>", so each is found alone.
+    var idPrefix = "task"
     var onAddSubtask: (() -> Void)? = nil
     let toggle: () -> Void
     @State private var pickingDate = false
@@ -2384,7 +2399,7 @@ struct TaskRow: View {
             // line. It stood on the baseline before and hung half a line above the words.
             .centredOnFirstLine()
             // For the screen tests (build 255): the tick a test presses to finish a task.
-            .accessibilityIdentifier("task.tick.\(ref.task.title)")
+            .accessibilityIdentifier("\(idPrefix).tick.\(ref.task.title)")
             // What the circle shows, in words (build 268): a screen reader said only "button",
             // and a test could not tell a press that ticked from one that did nothing.
             .accessibilityValue(tickState)
@@ -2408,7 +2423,7 @@ struct TaskRow: View {
                                 .fixedSize()
                                 .foregroundStyle(.soft)
                                 .accessibilityLabel(steps.spoken ?? words)
-                                .accessibilityIdentifier("task.steps.\(ref.task.title)")
+                                .accessibilityIdentifier("\(idPrefix).steps.\(ref.task.title)")
                         }
                         if isNext && !ref.task.isDone {
                             Text("next")
@@ -2460,7 +2475,7 @@ struct TaskRow: View {
                             // Round 350 (pick 48): the question is in the task's menu.
                             RowFact(movedWords, "chevron.right")
                                 .rowTint(Theme.attention.ink)
-                                .accessibilityIdentifier("task.moved.\(ref.task.title)")
+                                .accessibilityIdentifier("\(idPrefix).moved.\(ref.task.title)")
                         }
                         if showNote {
                             RowFact(ref.noteTitle, noteSymbol, shortens: true)
@@ -2489,7 +2504,7 @@ struct TaskRow: View {
                     .lineLimit(1)
                     .fixedSize()
                     .accessibilityLabel("\(who) does it")
-                    .accessibilityIdentifier("task.who.\(ref.task.title)")
+                    .accessibilityIdentifier("\(idPrefix).who.\(ref.task.title)")
             }
             // How long it takes (build 248). A finished task keeps its time as plain words and
             // asks for nothing: "time?" on a ticked line would be a question with no use.
@@ -2526,7 +2541,7 @@ struct TaskRow: View {
                 .opacity(hovering ? 1 : 0)
                 .help("Start the clock on this task")
                 .accessibilityLabel("Start the clock")
-                .accessibilityIdentifier("task.focus.\(ref.task.title)")
+                .accessibilityIdentifier("\(idPrefix).focus.\(ref.task.title)")
             }
             #endif
         }
@@ -2554,7 +2569,7 @@ struct TaskRow: View {
                     }
                 }
                 .tint(ref.task.isDone ? .gray : .green)
-                .accessibilityIdentifier("task.swipeDone.\(ref.task.title)")
+                .accessibilityIdentifier("\(idPrefix).swipeDone.\(ref.task.title)")
             }
         }
         // **Build 305 (his ask): swipe from the right to move a task to tomorrow.** The same
@@ -2577,7 +2592,7 @@ struct TaskRow: View {
                     }
                 }
                 .tint(Theme.eveningTint)
-                .accessibilityIdentifier("task.swipeTomorrow.\(ref.task.title)")
+                .accessibilityIdentifier("\(idPrefix).swipeTomorrow.\(ref.task.title)")
                 // **Build 316: Focus on this, beside Tomorrow.** Since build 312 the time button
                 // (which holds it) is shown only in Start the day and Plan the day, so on every
                 // other list it was in the long-press menu alone. The second button of the same
@@ -2593,7 +2608,7 @@ struct TaskRow: View {
                         }
                     }
                     .tint(Theme.planBlockTint)
-                    .accessibilityIdentifier("task.swipeFocus.\(ref.task.title)")
+                    .accessibilityIdentifier("\(idPrefix).swipeFocus.\(ref.task.title)")
                 }
             }
         }
@@ -2611,7 +2626,7 @@ struct TaskRow: View {
         // since build 191, and what lets a screen test see a list narrow (build 211).
         // Accessibility only: nothing here may take the row's click (builds 71–74).
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("task.\(ref.task.title)")
+        .accessibilityIdentifier("\(idPrefix).\(ref.task.title)")
     }
 
     /// The field shows the task the way the row does: without the #next marker, which

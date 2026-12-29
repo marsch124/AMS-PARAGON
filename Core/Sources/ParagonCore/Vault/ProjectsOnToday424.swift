@@ -5,7 +5,7 @@ import Foundation
 // Four rules he reads on many screens, each in ONE place:
 // `TaskCount` (every "X of Y" and "N open"), `Stalled` (the orange "Stalled 16 days"),
 // `TodayProjects` (which projects Today lists, and in what order) and, in `SidebarCounts.swift`,
-// `TodayTasks` (each task in one list of Today only).
+// `TodayTasks` (each task in one task list of Today only), and `ProjectLate` (what late means).
 
 /// **The ONE count** behind every "5 of 8" and every "3 open" in the app.
 ///
@@ -68,8 +68,12 @@ public extension Note {
 ///   repeating task too: ticking a step is work. A stamp in the future is not believed.
 /// - Nothing was ever ticked: counted from the day the project was made (`created:`). No such
 ///   day either: never called stalled. A day is read, never guessed.
-/// - Lines are ticked but none says when (ticked in another app, no `@done` day): never called
-///   stalled, for the same reason.
+/// - **A ticked line that says no day** (ticked in another app, no `@done` day) may be newer
+///   than every dated tick, so the dated ticks alone prove nothing: one old dated tick plus
+///   newer undated ones used to read "Stalled 40 days". Then it counts from the **later** of
+///   the last dated tick and the day the note itself was last changed (`contentChangedAt`: a
+///   tick is a change, so it cannot be newer than that). Neither day known: never called
+///   stalled. A day is read, never guessed.
 /// - **Not** a project on hold (paused on purpose), not one that is over or archived, and not
 ///   one that only waits (every open line is in somebody else's hands).
 ///
@@ -82,7 +86,7 @@ public enum Stalled {
     public static func days(of note: Note, tasks: [TaskItem]? = nil, today: DateOnly,
                             after limit: Int = Stalled.days,
                             calendar: Calendar = DateOnly.calendar) -> Int? {
-        guard note.declaredKind == .project, !note.isArchived, note.noteStatus == .active else { return nil }
+        guard note.isRunningProject else { return nil }
         let lines = tasks ?? note.tasks
         // Only waits: something is open, and nothing of it is his to do.
         let open = lines.filter { !$0.isDone }
@@ -94,9 +98,14 @@ public enum Stalled {
             guard day <= today else { continue }
             if last.map({ day > $0 }) ?? true { last = day }
         }
-        // Ticked, and no tick says when (ticked in another app): the file cannot say how long
-        // the project has been quiet, so it is not called stalled from its first day.
-        if last == nil, tickedWithoutADay { return nil }
+        if tickedWithoutADay {
+            // The undated tick was made on the day of the note's last change at the latest.
+            if let changed = note.contentChangedAt.map({ DateOnly($0, calendar: calendar) }), changed <= today,
+               last.map({ changed > $0 }) ?? true {
+                last = changed
+            }
+            if last == nil { return nil }
+        }
         guard let from = last ?? note.createdDate, from <= today else { return nil }
         let quiet = today.days(since: from, calendar: calendar)
         return quiet >= max(1, limit) ? quiet : nil
@@ -113,6 +122,39 @@ public enum Stalled {
     }
 }
 
+/// **Late**, the ONE rule for a project (build 424): which of its tasks are overdue, and whether
+/// the project is late. Today's order, "N overdue" on every row, the row's late colour and the
+/// weekly review all ask here, so no two screens can disagree.
+public enum ProjectLate {
+    /// The open tasks whose day has **passed**: the do-day or the task's deadline, whichever is
+    /// earlier (`TaskItem.isOverdue`) — the very rule of Today's **Overdue**. Steps count too.
+    /// Today itself is not late.
+    public static func overdueTasks(in tasks: [TaskItem], on today: DateOnly) -> [TaskItem] {
+        tasks.filter { !$0.isDone && $0.isOverdue(on: today) }
+    }
+
+    /// The note's own deadline has passed. On the day itself it has not.
+    public static func deadlinePassed(_ note: Note, on today: DateOnly) -> Bool {
+        note.dueDate.map { $0 < today } ?? false
+    }
+
+    /// A date has passed. (Whether the project is running is the caller's question:
+    /// `ProjectLine.isLate` asks both.)
+    public static func hasPassedDate(_ note: Note, tasks: [TaskItem]? = nil, on today: DateOnly) -> Bool {
+        deadlinePassed(note, on: today) || !overdueTasks(in: tasks ?? note.tasks, on: today).isEmpty
+    }
+}
+
+public extension Note {
+    /// **A running project** — the ONE meaning of the word (build 424): a project that is
+    /// active. Not on hold, not over (done, missed, dropped), not archived. Today's section,
+    /// the rows' colours, the Board's "Running" and "Needs a look", Stalled and "No next
+    /// action" all ask here. ("Live" is wider: running **or on hold** — `SidebarCounts.liveProjects`.)
+    var isRunningProject: Bool {
+        declaredKind == .project && !isArchived && noteStatus == .active
+    }
+}
+
 /// **Projects on Today**: one row per running project, the ones that need him first.
 public enum TodayProjects {
     /// The section's name, also the name its fold is remembered under.
@@ -122,9 +164,7 @@ public enum TodayProjects {
 
     /// A project is **running** when it is active: not on hold, not over, not archived. The one
     /// meaning of the word on Today, on the Projects page's rows and in its Board.
-    public static func isRunning(_ line: ProjectLine) -> Bool {
-        line.status == .active && !line.note.isArchived
-    }
+    public static func isRunning(_ line: ProjectLine) -> Bool { line.isRunning }
 
     /// The running projects in Today's order:
     /// 1. **late** first (`ProjectLine.isLate`: its deadline has passed, or a task's date has),

@@ -313,8 +313,8 @@ final class HonestScreensTests: XCTestCase {
         - [ ] Later >2026-03-20
         """)
         let index = NoteIndex(notes: [daily, project("- [ ] !! Late form @deadline(2026-03-09)\n- [ ] Buy rope #next\n")])
-        // Build 424: the project rows' next tasks stand where Next actions stood.
-        let lists = TodayTasks(index: index, today: today, projects: index.todayProjects(today: today))
+        // Build 424: the task lists, without Next actions (a project's row is its summary).
+        let lists = TodayTasks(index: index, today: today)
         let all = lists.allLists.flatMap { $0 }
         XCTAssertEqual(Set(all.map(\.id)).count, all.count, "no task twice")
         XCTAssertEqual(lists.fromTodayNote.count, 2)

@@ -6,8 +6,12 @@ import ParagonCore
 // One row per running project: its name, "5 of 8" with a green bar, the days left to its
 // deadline behind the pennant, an orange "Stalled 16 days" when stalled, and its next task with
 // **Start the clock**. Which projects, in what order, how many, what is counted and when one is
-// stalled is all decided in Core (`TodayProjects`, `TaskCount`, `Stalled`, `ProjectLine`); this
-// file only draws it.
+// stalled or late is all decided in Core (`TodayProjects`, `TaskCount`, `Stalled`, `ProjectLate`,
+// `ProjectLine`); this file only draws it.
+//
+// **A row is the project's summary, not a task list.** It names the project's real next task
+// also when that task stands under Overdue or Due today (those two lists are always complete).
+// Folding the section away therefore never hides a task that is due.
 
 /// The rows of the section, and **Show all N** under them. Rows of Today's own `List`, so they
 /// scroll with it and each is a card on the iPhone.
@@ -23,15 +27,18 @@ struct TodayProjectRows: View {
     /// **Marked first last evening**.
     var plannedAt: [String: Int] = [:]
     var markedAbove: Set<String> = []
+    /// The task list a task stands in on this page, by its id ("Overdue", "Due today", …).
+    var listedUnder: [String: String] = [:]
 
     var body: some View {
         ForEach(shown) { line in
             TodayProjectRow(line: line, picking: picking, isPhone: isPhone,
-                            plannedAt: plannedAt, markedAbove: markedAbove)
+                            plannedAt: plannedAt, markedAbove: markedAbove, listedUnder: listedUnder)
                 .tag(line.note.relativePath)
         }
-        // "Show all 12": a small button, never a strip. Only with more than five projects.
-        if let more = TodayProjects.showAllText(count: all.count) {
+        // "Show all 12": a small button, never a strip. Only with more than five projects, and
+        // not while picking: then every project shows, so no pick is ever folded out of sight.
+        if !picking, let more = TodayProjects.showAllText(count: all.count) {
             Button {
                 withAnimation(Motion.fold) { showingAll.toggle() }
             } label: {
@@ -60,6 +67,8 @@ struct TodayProjectRow: View {
     let isPhone: Bool
     var plannedAt: [String: Int] = [:]
     var markedAbove: Set<String> = []
+    var listedUnder: [String: String] = [:]
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var path: String { line.note.relativePath }
 
@@ -137,8 +146,21 @@ struct TodayProjectRow: View {
     /// "2 overdue" — only when the late task is not the one shown right under it with its date.
     private var showsOverdue: Bool {
         guard line.overdueCount > 0 else { return false }
-        let nextIsLate = line.nextTask?.dueDate.map { $0 < DateOnly.today() } ?? false
+        let nextIsLate = line.nextTask?.isOverdue(on: .today()) ?? false
         return !(nextIsLate && line.overdueCount == 1)
+    }
+
+    /// **Where Start the clock stands: a fixed rule, never `ViewThatFits`.** The task's title
+    /// can be renamed in place, and a row that measures itself may swap its two layouts while
+    /// the field is open, which closes the field at once (review of 424). So the rule reads
+    /// only what does not change while he types: beside the task on the iPhone when the saved
+    /// title has at most 14 letters, the task shows no time at its right end and the text is at
+    /// most Apple's standard size; under the task in every other case — always on the Mac and
+    /// the iPad, whose Today column may be 220 points narrow. The button is never cut to "Start".
+    static let besideUpTo = 14
+    private func clockBeside(_ ref: TaskRef) -> Bool {
+        isPhone && ref.task.title.count <= Self.besideUpTo && ref.task.minutes == nil
+            && ref.task.who == nil && typeSize <= .large
     }
 
     /// The next task and its button; while picking, the task with **Pick** in front; else what
@@ -147,29 +169,26 @@ struct TodayProjectRow: View {
     private var next: some View {
         if let ref = nextRef {
             if picking {
+                // Pick only where the task stands nowhere else on the page: a task under
+                // Overdue or Due today is picked there, once; a marked one stands on top.
                 if markedAbove.contains(StartDay.key(ref)) {
-                    Text("Its next task stands under Marked first, above.")
-                        .font(Txt.label)
-                        .foregroundStyle(.soft)
-                        .fixedSize(horizontal: false, vertical: true)
+                    elsewhere(ref, "Marked first, above")
+                } else if let section = listedUnder[ref.id] {
+                    elsewhere(ref, section + ", below")
                 } else {
                     PickingRow(ref: ref, large: isPhone, plannedAt: plannedAt[planBlockTitle(from: ref.task)],
                                showNote: false)
                 }
+            } else if clockBeside(ref) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    task(ref)
+                    clock(ref, under: false)
+                }
             } else {
-                // Side by side when the whole task and the button fit; else the button goes
-                // under the task. It is never cut to "Start" (the 220 to 280 point column of
-                // the Mac and the iPad, and the largest text size).
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        task(ref)
-                        clock(ref, under: false)
-                    }
-                    VStack(alignment: .leading, spacing: 4) {
-                        task(ref)
-                        clock(ref, under: true)
-                            .padding(.leading, 30)
-                    }
+                VStack(alignment: .leading, spacing: 4) {
+                    task(ref)
+                    clock(ref, under: true)
+                        .padding(.leading, 30)
                 }
             }
         } else {
@@ -188,8 +207,28 @@ struct TodayProjectRow: View {
         }
     }
 
+    /// The project's next task: the same row as in a task list, so a late one shows its date
+    /// in the late colour here as under Overdue and reads as the same thing. Its identifiers
+    /// start with "today.project.task", because the task may stand in a list on this page too.
     private func task(_ ref: TaskRef) -> some View {
-        TaskRow(ref: ref, showNote: false, ownClockButton: false) { model.toggle(ref) }
+        TaskRow(ref: ref, showNote: false, ownClockButton: false, idPrefix: "today.project.task") { model.toggle(ref) }
+    }
+
+    /// While picking, for a next task that stands in a list of this page: its name and where
+    /// to pick it. "Next: Call the insurer. Pick it under Overdue, below."
+    private func elsewhere(_ ref: TaskRef, _ place: String) -> some View {
+        let words = "Next: \(WidgetSnapshot.widgetTitle(ref.task.title)). Pick it under \(place)."
+        return HStack(alignment: .firstTextBaseline, spacing: 8) {
+            MarkImage("circle", text: .footnote)
+                .frame(width: 22)
+            Text(words)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .font(Txt.label)
+        .foregroundStyle(.soft)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(words)
+        .accessibilityIdentifier("today.project.pickElsewhere.\(path)")
     }
 
     /// **Start the clock**: the copper timer mark and the words, full colour. While the clock
@@ -226,13 +265,14 @@ struct TodayProjectRow: View {
     }
 
     /// "All 3 finished · No next action", "Its one open task is waiting for someone · No next
-    /// action", "No tasks yet": the words the Projects list uses.
+    /// action", "No next action", or "No tasks yet" for a note with no task line at all
+    /// (`ProjectLine.noNextText`): the words the Projects list uses.
     private var needWords: String {
         switch line.need {
         case .next: return ""
-        case .allFinished(let count): return ProjectLine.finishedText(count: count) + " \u{00B7} No next action"
-        case .waitingOnly(let count): return ProjectLine.waitingText(count: count) + " \u{00B7} No next action"
-        case .noTasks: return "No tasks yet"
+        case .allFinished(let count): return ProjectLine.finishedText(count: count) + " \u{00B7} " + ProjectLine.noNextActionText
+        case .waitingOnly(let count): return ProjectLine.waitingText(count: count) + " \u{00B7} " + ProjectLine.noNextActionText
+        case .noTasks: return line.noNextText
         }
     }
 }

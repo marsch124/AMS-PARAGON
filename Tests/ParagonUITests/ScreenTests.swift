@@ -4868,8 +4868,10 @@ final class ScreenTests: XCTestCase {
     /// Build 282: Today opens with its band, and the band carries the day's one number.
     /// **Projects on Today** (build 424): the section that replaced Next actions. One row per
     /// running project with its count, its deadline behind the pennant, "Stalled 16 days", its
-    /// next task and **Start the clock**; five rows, then **Show all 7**. The test notes get
-    /// six more projects for it (`-paragon-projects-sample`).
+    /// next task and **Start the clock**; five rows, then **Show all 7**. A row is the project's
+    /// summary: its late next task stands under **Overdue** as well, which is complete, and the
+    /// band counts it. While picking every project shows, and a task is picked in one place.
+    /// The test notes get six more projects for it (`-paragon-projects-sample`).
     func testTodayListsRunningProjectsWithTheirNextTask() {
         app.terminate()
         app = XCUIApplication()
@@ -4901,8 +4903,12 @@ final class ScreenTests: XCTestCase {
         let deadline = element("today.project.deadline.\(late)")
         XCTAssertTrue(deadline.exists && words(of: deadline).contains("Deadline 4 days over"),
                       "The late project's date is not in the one wording. It says: \(words(of: deadline))")
-        XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "task.Call the insurer").count, 1,
-                       "The late project's next task is not shown exactly once on Today.")
+        XCTAssertTrue(element("today.project.task.Call the insurer").exists,
+                      "The late project's row does not name its next task. On screen: \(visibleTexts())")
+        // The band counts every overdue task: the project's late next task and the one of no project.
+        let band = element("today.band.overdue")
+        XCTAssertTrue(band.exists && words(of: band).contains("2 overdue"),
+                      "The band does not say 2 overdue. It says: \(words(of: band)). On screen: \(visibleTexts())")
 
         // Start the clock, by its own worded button; the same place then says the clock runs.
         let clock = app.buttons.matching(identifier: "today.project.clock.\(late)").firstMatch
@@ -4938,7 +4944,7 @@ final class ScreenTests: XCTestCase {
         XCTAssertFalse(element("today.project.clock.\(finished)").exists,
                        "A project with no next task offers Start the clock.")
 
-        // Five of seven, then Show all 7; the late task is not under Overdue a second time.
+        // Five of seven, then Show all 7.
         XCTAssertFalse(element("today.project.name.\(hidden)").exists, "A sixth project shows before Show all was pressed.")
         let all = app.buttons.matching(identifier: "today.projects.showAll").firstMatch
         XCTAssertTrue(reveal(all).exists, "Seven running projects and no Show all button. On screen: \(visibleTexts())")
@@ -4952,27 +4958,42 @@ final class ScreenTests: XCTestCase {
                       "A project with no tasks does not say No tasks yet. It says: \(words(of: empty))")
         XCTAssertTrue(becomes(within: 5) { self.words(of: all).contains("Show the first 5") },
                       "After Show all the button does not offer the first five again. It says: \(words(of: all))")
+        all.pressCentre()
 
-        // Once only: Overdue holds the late task of no project, and not the late project's next
-        // task a second time.
+        // Overdue is complete: the late task of no project AND the late project's next task,
+        // each once in the list.
         let other = reveal("task.Pay the chimney sweep")
         XCTAssertTrue(other.exists, "Overdue does not list the late task that belongs to no project. On screen: \(visibleTexts())")
-        let twins = app.descendants(matching: .any).matching(identifier: "task.Call the insurer").allElementsBoundByIndex
-        XCTAssertTrue(twins.count <= 1 && twins.allSatisfy { $0.frame.minY < other.frame.minY },
-                      "The late project's next task is listed under Overdue as well. On screen: \(visibleTexts())")
+        let listed = reveal("task.Call the insurer")
+        XCTAssertTrue(listed.exists,
+                      "The late project's next task is missing under Overdue. On screen: \(visibleTexts())")
+        XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "task.Call the insurer").count, 1,
+                       "The late project's next task stands in the task lists more than once.")
 
-        // Start the day: each project's next task can still be picked, where Next actions stood.
+        // Start the day: every project shows (no Show all), a next task that no list holds is
+        // picked in its row, and one that stands under Overdue is picked there only.
         let start = element("today.startDay")
         XCTAssertTrue(start.waitForExistence(timeout: 10), "Today has no Start button. On screen: \(visibleTexts())")
         start.pressCentre()
         XCTAssertTrue(element("startDay.screen").waitForExistence(timeout: 20),
                       "Start did not turn Today into picking. On screen: \(visibleTexts())")
+        let elsewhere = reveal("today.project.pickElsewhere.\(late)")
+        XCTAssertTrue(elsewhere.exists && words(of: elsewhere).contains("Overdue"),
+                      "While picking, the late project's row does not say its next task is picked under Overdue. It says: \(words(of: elsewhere)). On screen: \(visibleTexts())")
         let pick = reveal(app.buttons.matching(identifier: "startDay.pick.Sand the old paint").firstMatch)
         XCTAssertTrue(pick.exists,
                       "While picking, the stalled project's next task cannot be picked. On screen: \(visibleTexts())")
         XCTAssertFalse(app.buttons.matching(identifier: "today.project.clock.\(stalled)").firstMatch.exists,
                        "While picking, a project's row still offers Start the clock.")
         look("424-today-picking")
+        XCTAssertTrue(reveal("today.project.name.\(hidden)").exists,
+                      "While picking, the seventh project is not listed. On screen: \(visibleTexts())")
+        XCTAssertFalse(app.buttons.matching(identifier: "today.projects.showAll").firstMatch.exists,
+                       "While picking, Projects still offers to show only the first five.")
+        XCTAssertTrue(reveal(app.buttons.matching(identifier: "startDay.pick.Call the insurer").firstMatch).exists,
+                      "While picking, the late task cannot be picked under Overdue. On screen: \(visibleTexts())")
+        XCTAssertEqual(app.buttons.matching(identifier: "startDay.pick.Call the insurer").count, 1,
+                       "While picking, the late task has two Pick buttons.")
         // Not pressed: a task with no time first asks how long it takes (the picker's own test).
         let done = element("picking.done")
         XCTAssertTrue(done.waitForExistence(timeout: 10), "Picking has no Done button.")

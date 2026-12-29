@@ -126,18 +126,23 @@ struct TodayView: View {
         // Build 424: one row per running project, the ones that need him first (`TodayProjects`,
         // Core), read from the Projects list the model already keeps.
         let projects = TodayProjects.ordered(ProjectOverview.lines(of: model.projectGroups, includeEnded: false))
-        let shownProjects = TodayProjects.shown(projects, showingAll: showingAllProjects)
-        // Each task in one list only, the same rule as the number at Today (`TodayTasks`): a
-        // task shown under its project is not shown again in Overdue or Due today.
-        let all = TodayTasks(index: index, today: today, projects: shownProjects)
-        let allOverdue = all.overdue
-        let allDueToday = all.dueToday
-        let allImportant = all.important
-        let allProjectNext = all.projectNext
-        let allFromTodayNote = all.fromTodayNote
         // **Build 335: Start turns this list into the picking list.** Nothing below moves; the
         // rows get a Pick in front, and what was marked First last evening comes first, once.
         let picking = model.isPickingToday
+        // While picking EVERY project shows (no "Show the first 5"): a pick must never drop out
+        // of sight, and a task marked First may belong to project 6 or later.
+        let shownProjects = picking ? projects : TodayProjects.shown(projects, showingAll: showingAllProjects)
+        // The task lists are complete, as before build 424: every task whose day has come
+        // stands under Overdue or Due today, whatever project it belongs to (`TodayTasks`). A
+        // project's row is the project's summary and may name a task that a list holds.
+        let all = TodayTasks(index: index, today: today)
+        let allOverdue = all.overdue
+        let allDueToday = all.dueToday
+        let allImportant = all.important
+        let allFromTodayNote = all.fromTodayNote
+        // Picked in a project's row: only a next task that no list holds, of ANY project.
+        let allProjectNext = all.nextTasksOnlyInRows(of: projects)
+        let listedUnder = all.sectionByID
         let picks = PickingLists(picking: picking,
                                  marks: model.firstPicks,
                                  today: today,
@@ -316,7 +321,8 @@ struct TodayView: View {
                                              showingAll: $showingAllProjects,
                                              picking: picking, isPhone: isPhone,
                                              plannedAt: plannedAt,
-                                             markedAbove: Set(picks.marked.map(StartDay.key)))
+                                             markedAbove: Set(picks.marked.map(StartDay.key)),
+                                             listedUnder: listedUnder)
                         }
                     } header: {
                         foldHeader(TodayProjects.title, count: projects.count, tint: ParaKind.project.tint)
@@ -828,7 +834,8 @@ private struct HeaderActionButton: View {
 private struct PickingLists {
     let marked: [TaskRef]
     let fromTodayNote: [TaskRef]
-    /// Build 424: the next task of each project row (until 423: Next actions).
+    /// Build 424: the next tasks of the project rows that no list below holds (until 423:
+    /// Next actions). Of every running project, so a mark First is found in project 6 too.
     let projectNext: [TaskRef]
     let overdue: [TaskRef]
     let dueToday: [TaskRef]

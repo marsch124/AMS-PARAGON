@@ -194,7 +194,7 @@ struct AreaProjectRow: View {
     @ObservedObject var model: AppModel
     let line: ProjectLine
 
-    private var isRunning: Bool { line.status == .active }
+    private var isRunning: Bool { line.isRunning }
 
     var body: some View {
         Button {
@@ -257,7 +257,7 @@ struct AreaProjectRow: View {
                     .font(Txt.label)
                     .foregroundStyle(ParaKind.project.tint.ink)
                 if isRunning {
-                    ProjectPill(fact: ProjectFact(id: "noNext", text: "No next action",
+                    ProjectPill(fact: ProjectFact(id: "noNext", text: ProjectLine.noNextActionText,
                                                   markName: "circle.dashed", dashed: true))
                 }
             }
@@ -268,12 +268,13 @@ struct AreaProjectRow: View {
                     .font(Txt.label)
                     .foregroundStyle(ParaKind.project.tint.ink)
                 if isRunning {
-                    ProjectPill(fact: ProjectFact(id: "noNext", text: "No next action",
+                    ProjectPill(fact: ProjectFact(id: "noNext", text: ProjectLine.noNextActionText,
                                                   markName: "circle.dashed", dashed: true))
                 }
             }
         case .noTasks:
-            ProjectPill(fact: ProjectFact(id: "noTasks", text: "No tasks yet",
+            // Build 424: "No tasks yet" only for a note with no task line at all.
+            ProjectPill(fact: ProjectFact(id: "noTasks", text: line.noNextText,
                                           markName: "circle.dashed", dashed: true))
         }
     }
@@ -289,7 +290,9 @@ struct AreaProjectRow: View {
         }
         if isRunning, line.overdueCount > 0 {
             facts.append(ProjectFact(id: "overdue", text: ProjectLine.overdueText(line.overdueCount),
-                                     markName: "exclamationmark.circle", tint: Theme.late.ink))
+                                     // Build 424: the triangle, the one mark of "N overdue"
+                                     // (it was a ringed exclamation mark here).
+                                     markName: "exclamationmark.triangle", tint: Theme.late.ink))
         }
         if let days = line.stalledDays {
             // Build 424: no task finished for 14 days (`Stalled`).
@@ -311,10 +314,10 @@ struct AreaProjectRow: View {
         switch line.need {
         case .next: words += "Next: " + (line.nextTitle ?? "")
         case .allFinished(let count):
-            words += ProjectLine.finishedText(count: count) + (isRunning ? ". No next action" : "")
+            words += ProjectLine.finishedText(count: count) + (isRunning ? ". " + ProjectLine.noNextActionText : "")
         case .waitingOnly(let count):
-            words += ProjectLine.waitingText(count: count) + (isRunning ? ". No next action" : "")
-        case .noTasks: words += "No tasks yet"
+            words += ProjectLine.waitingText(count: count) + (isRunning ? ". " + ProjectLine.noNextActionText : "")
+        case .noTasks: words += line.noNextText
         }
         if line.status == .onHold { words += ". " + NoteStatus.onHold.label }
         if isRunning, line.overdueCount > 0 { words += ". " + ProjectLine.overdueText(line.overdueCount) }

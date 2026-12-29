@@ -137,7 +137,8 @@ public extension NoteIndex {
 
     func health(of note: Note, today: DateOnly, config: VaultConfig, calendar: Calendar = DateOnly.calendar) -> ProjectHealth {
         let open = note.openTasks
-        let overdue = open.filter { $0.isOverdue(on: today) }
+        // Build 424: `ProjectLate`, the one rule the Projects rows and Today use too.
+        let overdue = ProjectLate.overdueTasks(in: open, on: today)
         // Build 424: "N open" is the ONE count (`TaskCount`), on this row as everywhere.
         let openCount = note.taskCount.open
         // Build 424: a project is "stalled" by his rule; an area is still "not changed".
@@ -157,7 +158,7 @@ public extension NoteIndex {
         } else {
             if hasNoNextAction(note, open: open) { flags.append(.noNextAction) }
             if !overdue.isEmpty { flags.append(.overdueTasks) }
-            if let due = note.dueDate, due < today { flags.append(.pastDue) }
+            if ProjectLate.deadlinePassed(note, on: today) { flags.append(.pastDue) }
             // A project is the only thing that has to serve a goal: an area is a standing
             // responsibility and is allowed to serve nothing. Allowed but flagged, so the
             // weekly review asks the question rather than the app refusing the note.

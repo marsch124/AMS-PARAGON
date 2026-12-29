@@ -759,7 +759,7 @@ struct ReviewSummary: View {
         if !report.overdueTasks.isEmpty {
             out.append(Worry(text: report.overdueTasks.count == 1 ? "1 task overdue"
                                                                    : "\(report.overdueTasks.count) tasks overdue",
-                             symbol: "clock.badge.exclamationmark"))
+                             symbol: "exclamationmark.triangle"))
         }
         let projects = report.projectsNeedingAttention.count
         if projects > 0 {
@@ -888,14 +888,20 @@ struct HealthRow: View {
                     MarkLabel("\(health.openTaskCount) open", "circle", text: .footnote)
                 }
                 if health.overdueTaskCount > 0 {
-                    MarkLabel("\(health.overdueTaskCount) overdue", "clock.badge.exclamationmark", text: .footnote)
+                    // Build 424: the triangle, the one mark of "N overdue" (it was a clock
+                    // with an exclamation mark here), and the one wording.
+                    MarkLabel(ProjectLine.overdueText(health.overdueTaskCount), "exclamationmark.triangle", text: .footnote)
                         .rowTint(Theme.late.ink)
                 }
                 // "In 7 days", not "this week": it counts back from today, and the step 7 week
                 // is Monday to Sunday (review of 263).
                 MarkLabel("\(health.completedLast7Days) done in 7 days", "checkmark", text: .footnote)
                 if let due = health.note.dueDate {
-                    MarkLabel(due.description, "calendar", text: .footnote)
+                    // Build 424: the one wording and mark of a project's date ("Deadline in
+                    // 11 days" behind the pennant), late colour once it has passed. It was the
+                    // bare date behind a calendar, grey even when over.
+                    MarkLabel(ProjectLine.deadlineText(due, today: .today()), "deadline", text: .footnote)
+                        .rowTint(health.flags.contains(.pastDue) ? Theme.late.ink : Theme.soft)
                 }
             }
             .font(Txt.label)
