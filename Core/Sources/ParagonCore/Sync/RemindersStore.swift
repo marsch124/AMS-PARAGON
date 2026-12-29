@@ -180,12 +180,15 @@ public final class InMemoryRemindersStore: RemindersStore {
     /// Build 423: a Reminders that folds an alarm at 09:00 on a day without a time into the
     /// due time (what the note must never take over as a time of day).
     public var foldsNineIntoDueTime = false
+    /// The zone that fold counts 09:00 in. A test that counts in a fixed zone sets it, so the
+    /// test says the same on a machine in another zone (GitHub runs in UTC; 29 Dec 2026).
+    public var zone: TimeZone = .current
 
     private func asKept(_ record: ReminderRecord) -> ReminderRecord {
         var kept = record
         if dropsAlarms { kept.alarms = [] }
         if foldsNineIntoDueTime, kept.dueTime == nil, let day = kept.dueDate,
-           let nine = Alarms.moment(on: day, at: nil), kept.alarms.contains(where: { Alarms.same($0, nine) }) {
+           let nine = Alarms.moment(on: day, at: nil, zone: zone), kept.alarms.contains(where: { Alarms.same($0, nine) }) {
             kept.dueTime = Alarms.nine
         }
         return kept

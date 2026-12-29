@@ -14,6 +14,7 @@ final class Alarms423Tests: XCTestCase {
     override func setUpWithError() throws {
         vault = try makeTemporaryVault()
         store = InMemoryRemindersStore(lists: ["Reminders"])
+        store.zone = zone
         clock = try XCTUnwrap(moment("2027-01-10", "12:00"))
         engine = device("mac")
     }

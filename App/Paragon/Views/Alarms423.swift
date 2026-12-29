@@ -123,6 +123,10 @@ struct ProjectAlarmFact: View {
                 MarkLabel(AlarmWords.deadline(dates, due: due), "bell", text: .footnote)
                     .font(Txt.label)
                     .foregroundStyle(.secondary)
+                    // One element with its words as the label: on GitHub's simulator the line read
+                    // as empty (run 52553389120), and a screen reader gets one sentence.
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(AlarmWords.deadline(dates, due: due))
                     .accessibilityIdentifier("project.alarm")
                     .help("Apple Reminders rings then, in the list \u{201C}\(Alarms.deadlineList)\u{201D}.")
             } else if let words = model.deadlineAlarmWords(for: note) {
