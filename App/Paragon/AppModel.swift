@@ -1090,7 +1090,9 @@ final class AppModel: ObservableObject {
               massChangeQuestion == nil, clockWaiting == nil, !isSyncing,
               notesWaitingForCloud.isEmpty, vault?.isArriving != true, vault?.configIsStandIn != true else { return }
         // The test notes never ask, unless a picture run or a screen test wants the card.
+        #if DEBUG
         if TestVault.isWanted, !ProcessInfo.processInfo.arguments.contains("-paragon-ask-alarms") { return }
+        #endif
         alarmQuestionShown = true
     }
 
@@ -1107,7 +1109,9 @@ final class AppModel: ObservableObject {
         }
         autoSyncMinutes = Alarms.standardMinutes
         // The test notes never reach Apple Reminders.
+        #if DEBUG
         guard !TestVault.isWanted else { return }
+        #endif
         // The first sync asks for Reminders once, and says so when it may not use them.
         Task { await syncNow() }
     }
