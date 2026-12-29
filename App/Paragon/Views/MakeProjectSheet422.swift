@@ -111,7 +111,7 @@ struct MakeProjectSheet: View {
             .onChange(of: deadlinePick) { _, pick in
                 guard pick == .day else { return }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                    withAnimation { proxy.scrollTo(Self.calendarID, anchor: .bottom) }
+                    withAnimation(Motion.scroll) { proxy.scrollTo(Self.calendarID, anchor: .bottom) }
                 }
             }
         }
