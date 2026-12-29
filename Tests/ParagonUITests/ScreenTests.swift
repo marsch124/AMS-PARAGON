@@ -2353,12 +2353,50 @@ final class ScreenTests: XCTestCase {
         let heading = element("note.links")
         XCTAssertTrue(heading.waitForExistence(timeout: 20),
                       "The note has no Linked notes heading, although the test project links to Packing list. On screen: \(visibleTexts())")
+        // Build 421 put Material above this box: on the runner's 450-point window the heading
+        // then lies below the part of the page that shows, and the press landed on the text.
+        showAboveTheText(heading)
         heading.pressCentre()
 
         XCTAssertTrue(element("note.links.open").waitForExistence(timeout: 20),
                       "Linked notes was pressed and its contents never appeared. On screen: \(visibleTexts())")
 
         expectNoOverflow(after: "Linked notes was opened")
+    }
+
+    /// Scrolls the part of a note's page above its text until the element can really be seen
+    /// (28 Dec 2026, the Mac run of build 421). On a short window that part scrolls by itself
+    /// (`deskBody`), and what lies below its edge still reports a frame inside the window, under
+    /// the "Details" line and the text. So "inside the window" is not enough here: the element
+    /// has to end above that line.
+    private func showAboveTheText(_ target: XCUIElement) {
+        XCTAssertTrue(target.waitForExistence(timeout: 20),
+                      "\(target) is not on the note's page. On screen: \(visibleTexts())")
+        let details = element("note.frontmatter")
+        let foot = details.exists && !details.frame.isEmpty ? details : element("note.editor")
+        var lastY: CGFloat?
+        var still = 0
+        var turned = false
+        for _ in 0..<20 {
+            let window = mainWindow
+            let frame = target.frame
+            let edge = foot.frame
+            let top = window.frame.minY + 60
+            guard !frame.isEmpty, !edge.isEmpty, edge.minY > top + 40 else { break }
+            if frame.minY >= top && frame.maxY <= edge.minY { return }
+            if let lastY, abs(lastY - frame.midY) < 1 { still += 1 } else { still = 0 }
+            // Two steps moved nothing: the other way, as in `bringIntoSight`.
+            if still >= 2 { turned.toggle(); still = 0 }
+            lastY = frame.midY
+            let middle = (top + edge.minY) / 2
+            var step = min(max(abs(frame.midY - middle), 30), 120) * (frame.midY > middle ? -1 : 1)
+            if turned { step = -step }
+            window.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0))
+                .withOffset(CGVector(dx: edge.minX + min(edge.width / 2, 120) - window.frame.minX,
+                                     dy: middle - window.frame.minY))
+                .scroll(byDeltaX: 0, deltaY: step)
+        }
+        XCTFail("\(target) could not be scrolled into the part above the text. Text starts at \(foot.frame.minY). \(whereabouts(target))")
     }
 
     /// Asks the app itself whether its window has overflowed: **Help › Copy Diagnostics**, then
@@ -3357,29 +3395,43 @@ final class ScreenTests: XCTestCase {
             "amspara-pick://capture?text=Ferry%20timetable&url=https%3A%2F%2Fexample.com%2Fferry&pick=project&note=1"
         app.launch()
 
-        XCTAssertTrue(element("pick.page").waitForExistence(timeout: 40), "The project chooser did not open. On screen: \(visibleTexts())")
+        // Found by the words it shows, not by `pick.page`: the Mac gives no element to a name put
+        // on a sheet's whole NavigationStack (run of b5ca92a: `pick.words` was there, it was not).
+        XCTAssertTrue(element("pick.words").waitForExistence(timeout: 40), "The project chooser did not open. On screen: \(visibleTexts())")
         XCTAssertTrue(spokenText(of: element("pick.words")).contains("Ferry timetable"), "The chooser does not say what is added. On screen: \(visibleTexts())")
         XCTAssertTrue(element("pick.inbox").exists, "No Inbox row on the chooser.")
+        #if os(macOS)
+        // The sheet's own row of buttons is AppKit's, which may keep only the title.
+        XCTAssertTrue(element("pick.cancel").exists || app.sheets.buttons["Cancel"].exists, "No Cancel on the chooser.")
+        #else
         XCTAssertTrue(element("pick.cancel").exists, "No Cancel on the chooser.")
+        #endif
         let chooser = XCTAttachment(screenshot: app.screenshot())
         chooser.name = "421-chooser"
         chooser.lifetime = .keepAlways
         add(chooser)
-        let pick = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "pick.project.", "Kungsleden")).firstMatch
+        let pick = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@ AND (label CONTAINS %@ OR title CONTAINS %@)", "pick.project.", "Kungsleden", "Kungsleden")).firstMatch
         XCTAssertTrue(pick.waitForExistence(timeout: 10), "The trip is not offered. On screen: \(visibleTexts())")
-        pick.press()
-        XCTAssertTrue(element("pick.page").waitForNonExistence(timeout: 10), "The chooser stayed open after the pick.")
+        pressInSight(pick)
+        XCTAssertTrue(element("pick.words").waitForNonExistence(timeout: 10), "The chooser stayed open after the pick.")
 
         go(to: .projects)
         let row = element("note.Projects/Plan the Kungsleden trip.md")
         XCTAssertTrue(row.waitForExistence(timeout: 20), "The Projects list does not show the trip. On screen: \(visibleTexts())")
         row.press()
+        #if os(macOS)
+        showAboveTheText(element("material.panel"))
+        showAboveTheText(element("material.add.link"))
+        // Each line is a button here; the Mac may give a button's name to the words in it too.
+        let lines = app.buttons.matching(identifier: "material.line")
+        #else
         let panel = reveal("material.panel", tries: 14)
         XCTAssertTrue(panel.exists, "No Material panel on the project page. On screen: \(visibleTexts())")
         _ = reveal("material.add.link", tries: 14)
         let lines = app.descendants(matching: .any).matching(identifier: "material.line")
+        #endif
         XCTAssertEqual(lines.count, 4, "Material should list the three sample things and the one handed over. On screen: \(visibleTexts())")
-        let handed = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == %@ AND label CONTAINS %@", "material.line", "Ferry timetable")).firstMatch
+        let handed = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == %@ AND (label CONTAINS %@ OR title CONTAINS %@)", "material.line", "Ferry timetable", "Ferry timetable")).firstMatch
         XCTAssertTrue(handed.exists, "The handed-over page is not in Material. On screen: \(visibleTexts())")
         XCTAssertTrue(element("material.add.link").exists, "No Add link capsule.")
         XCTAssertTrue(element("material.add.file").exists, "No Add file capsule.")
@@ -3464,10 +3516,14 @@ final class ScreenTests: XCTestCase {
         // Where my time went, step 8. On Monday and Tuesday the step opens on last week; the
         // sample's time is today, so › moves it to this week when it can.
         go(to: .review)
+        #if os(macOS)
+        openReviewStepByItsChip("8")
+        #else
         openReviewPart("8")
-        _ = reveal("review.lookBack", tries: 14)
+        #endif
+        XCTAssertTrue(reveal("review.lookBack", tries: 14).exists, "Step 8 did not open. On screen: \(visibleTexts())")
         let later = app.buttons.matching(identifier: "review.lookBack.later").firstMatch
-        if later.exists && later.isEnabled { later.press() }
+        if later.exists && later.isEnabled { pressInSight(later) }
         let box = reveal("review.timeWent", tries: 14)
         XCTAssertTrue(box.exists, "Step 8 shows no Where my time went. On screen: \(visibleTexts())")
         let goalRow = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR title CONTAINS %@", "of 5 h", "of 5 h")).firstMatch
@@ -3522,6 +3578,24 @@ final class ScreenTests: XCTestCase {
         }
         #endif
     }
+
+    #if os(macOS)
+    /// Opens a numbered step with its chip in the strip at the top of the review. With the focus
+    /// clock running, its bar covers the foot of the list where step 8's heading comes to rest,
+    /// and four presses on the scrolled heading all left it folded (28 Dec 2026, run of b5ca92a).
+    /// The strip never scrolls, and a chip only ever opens its step, so it may be pressed again.
+    private func openReviewStepByItsChip(_ part: String) {
+        let chip = element("review.step.\(part)")
+        XCTAssertTrue(chip.waitForExistence(timeout: 20),
+                      "The strip has no chip for step \(part). On screen: \(visibleTexts())")
+        let heading = app.buttons.matching(identifier: "review.part.\(part)").firstMatch
+        for _ in 0..<3 {
+            chip.press()
+            if becomes(within: 8, { heading.exists && (heading.value as? String) == "open" }) { return }
+        }
+        XCTFail("Chip \(part) was pressed and step \(part) stayed folded. \(whereabouts(heading))")
+    }
+    #endif
 
     /// `reveal` the other way round on the phone: swipes down, which moves the list back
     /// towards its top, until the element is on screen. The Mac's `reveal` already scrolls both
