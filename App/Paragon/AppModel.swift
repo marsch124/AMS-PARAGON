@@ -2033,6 +2033,13 @@ final class AppModel: ObservableObject {
     /// Reloads when files changed on disk (iCloud, the iPhone, another editor), checking every
     /// few seconds. A dirty editor keeps its text; its save then meets the conflict check.
     func checkForExternalChanges() {
+        // Build 425: a new day began while PARAGON stayed open.
+        let today = DateOnly.today()
+        if today != dayLooked {
+            let was = dayLooked
+            dayLooked = today
+            dayTurned(from: was, to: today)
+        }
         if DateOnly.today() != projectGroupsDay { refreshProjectGroups() }
         if DateOnly.today() != sidebarCounts.day { refreshSidebarCounts() }
         // The widgets' midnight rule (build 271): nothing in the notes changes at midnight, but
@@ -2074,6 +2081,15 @@ final class AppModel: ObservableObject {
         lookForParkedVersionsNowAndThen()
         takeInSmallFilesThatArrived()
         lookForOutsideChanges()
+    }
+
+    /// Build 425: the day the ten-second look last saw, so what belongs to a day is set right
+    /// when the next one begins on a PARAGON that was left open.
+    private var dayLooked = DateOnly.today()
+
+    private func dayTurned(from was: DateOnly, to today: DateOnly) {
+        // "Caught today" counted yesterday's captures until the app was started again.
+        loadCaughtToday()
     }
 
     /// One look at a time, numbered like the background re-read: one that has not come back
