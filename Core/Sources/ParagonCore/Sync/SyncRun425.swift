@@ -133,3 +133,17 @@ public enum PutBackStamp {
         moment(in: note).map { $0 > lastSynced } ?? false
     }
 }
+
+/// Build 425 (FUZZ-5, FUZZ-6): reading "was it ticked?" out of a remembered reminder state.
+public enum TickCarry {
+    private static let shape = try? NSRegularExpression(
+        pattern: #"^.*\|([01])\|(?:\d{4}-\d{2}-\d{2}(?:T[^|]*)?)?\|-?\d+(?:\|@.*)?(?:\|who:.*)?$"#, options: [.dotMatchesLineSeparators])
+
+    /// True: the remembered state was open. False: ticked. Nil: not known (never synced, or
+    /// a shape this build does not read), and then nothing is concluded from it.
+    public static func wasOpen(_ fingerprint: String) -> Bool? {
+        let ns = fingerprint as NSString
+        guard let match = shape?.firstMatch(in: fingerprint, range: NSRange(location: 0, length: ns.length)) else { return nil }
+        return ns.substring(with: match.range(at: 1)) == "0"
+    }
+}

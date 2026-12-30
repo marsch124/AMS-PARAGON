@@ -65,14 +65,47 @@ public final class SyncEngine {
 
     /// SYNC-3: a change to one task line that is made only while the line still reads as the
     /// sync read it. The first time (on the run's own copy) it always does.
-    private func whileAsRead(_ read: TaskItem, at path: String, _ mutate: @escaping (inout Note) -> Bool) -> (inout Note) -> Bool {
+    /// `tick`: the sync's change ticks the task (done in Reminders at that moment). A tick is
+    /// never lost: on a line he changed meanwhile it is set on the line as it reads now, and
+    /// nothing else of the sync's change is.
+    private func whileAsRead(_ read: TaskItem, at path: String, tick: Date? = nil, _ mutate: @escaping (inout Note) -> Bool) -> (inout Note) -> Bool {
         { [unowned self] note in
             guard SyncLineGuard.isAsRead(read, in: note) else {
                 if let id = read.id { self.changedMeanwhile[path, default: []].insert(id) }
-                return false
+                guard let tick, let id = read.id, let fresh = note.tasks.first(where: { $0.id == id }), !fresh.isDone,
+                      fresh.status != .cancelled else { return false }
+                var ticked = fresh
+                ticked.markDone(at: tick)
+                ticked = TaskParser.normalized(ticked)
+                guard note.replace(task: ticked) else { return false }
+                if let next = fresh.nextOccurrence(completedOn: DateOnly(tick)) {
+                    let line = note.tasks.first { $0.id == id }?.lineIndex ?? ticked.lineIndex
+                    if let made = note.insert(task: next, afterLine: line).id { self.insertedNow.insert(made) }
+                }
+                return true
             }
             return mutate(&note)
         }
+    }
+
+    /// Build 425 (FUZZ-5, FUZZ-6): the tasks some OTHER device has already seen ticked in
+    /// Reminders, read once per run from their sync memories; and whether one of those
+    /// memories could not be read (then nothing is known, and no tick is carried over).
+    private var ticksSeenElsewhere: (ids: Set<String>, unsure: Bool)?
+    private func tickSeenElsewhere(_ taskID: String?) -> Bool {
+        if ticksSeenElsewhere == nil {
+            var ids = Set<String>(), unsure = false
+            for file in vault.otherSyncStateFiles(currentDeviceID: deviceID) {
+                guard let other = try? vault.loadSyncState(deviceID: file.deviceName) else {
+                    if (file.modifiedAt ?? .distantPast) > now().addingTimeInterval(-30 * 86_400) { unsure = true }
+                    continue
+                }
+                for (id, link) in other.links where TickCarry.wasOpen(link.lastReminderFingerprint) == false { ids.insert(id) }
+            }
+            ticksSeenElsewhere = (ids, unsure)
+        }
+        guard let seen = ticksSeenElsewhere, !seen.unsure, let taskID else { return true }
+        return seen.ids.contains(taskID)
     }
 
     /// Build 331: true when an earlier sync already found this task's line gone, at least
@@ -1332,14 +1365,29 @@ public final class SyncEngine {
         // After a restore the note is what counts: an old tick or an old title in Reminders is
         // not taken over. What he changed in Reminders since the restore is his, as ever.
         let restoredNoteWins = restoredAt.map { (reminder.lastModified ?? .distantPast) <= $0 } ?? false
-        if firstLink, !remindersIsNewer, !restoredNoteWins, reminder.isCompleted, !task.isDone {
+        // Build 425 (FUZZ-5, FUZZ-6): a tick made in Reminders since this device last looked is
+        // carried over on its own before words and dates are compared: it is ticked there,
+        // open here, this device remembers it open there, and no other device has seen the
+        // tick (else the open line is his own doing: he took the tick off again). Before, a
+        // date or words changed in PARAGON meanwhile made "the note wins" take the tick off.
+        var onlyTheTickCame = false
+        let carriesTick = !firstLink && !restoredNoteWins && reminder.isCompleted && !task.isDone
+            && Self.fingerprint(task, parentPrefix: parentPrefix) != link.lastTaskFingerprint
+            && TickCarry.wasOpen(link.lastReminderFingerprint) == true
+            && !tickSeenElsewhere(task.id)
+        if carriesTick {
+            var unticked = reminder
+            unticked.isCompleted = false
+            onlyTheTickCame = Self.fingerprint(unticked) == link.lastReminderFingerprint
+        }
+        if (firstLink && !remindersIsNewer && !restoredNoteWins && reminder.isCompleted && !task.isDone) || carriesTick {
             // A tick on either side is kept, whichever words win below.
             let open = task
             task.markDone(at: reminder.completedAt ?? now())
             task = TaskParser.normalized(task)
             let ticked = task
             let next = open.nextOccurrence(completedOn: DateOnly(reminder.completedAt ?? now()))
-            updateNote(path, whileAsRead(open, at: path) { [unowned self] note in
+            updateNote(path, whileAsRead(open, at: path, tick: reminder.completedAt ?? now()) { [unowned self] note in
                 guard note.replace(task: ticked) else { return false }
                 if let next {
                     let line = note.tasks.first { $0.id != nil && $0.id == ticked.id }?.lineIndex ?? ticked.lineIndex
@@ -1352,7 +1400,8 @@ public final class SyncEngine {
         let taskFP = Self.fingerprint(task, parentPrefix: parentPrefix)
         let reminderFP = Self.fingerprint(reminder)
         let taskChanged = taskFP != link.lastTaskFingerprint
-        let reminderChanged = reminderFP != link.lastReminderFingerprint
+        // Nothing but the tick came from Reminders, and it is in the note now: no conflict.
+        let reminderChanged = reminderFP != link.lastReminderFingerprint && !onlyTheTickCame
         let listChanged = reminder.listName != listName
         var newLink = link
         newLink.notePath = path
@@ -1416,7 +1465,7 @@ public final class SyncEngine {
             let replacement = t
             let completedNow = replacement.isDone && !task.isDone
             let completedOn = DateOnly(reminder.completedAt ?? now())
-            updateNote(path, whileAsRead(task, at: path) { [unowned self] note in
+            updateNote(path, whileAsRead(task, at: path, tick: completedNow ? (reminder.completedAt ?? now()) : nil) { [unowned self] note in
                 guard note.replace(task: replacement) else { return false }
                 if completedNow, let next = replacement.nextOccurrence(completedOn: completedOn) {
                     let line = note.tasks.first { $0.id != nil && $0.id == replacement.id }?.lineIndex ?? replacement.lineIndex
