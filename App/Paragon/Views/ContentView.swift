@@ -314,9 +314,9 @@ struct ContentView: View {
             switch phase {
             case .active:
                 model.afterUpdate {
-                    model.checkForExternalChanges()
-                    // Build 425: a few seconds later after a time in the background.
-                    model.drainOutboxAtFront()
+                    // Build 425: the look for changes, then the waiting list — a few seconds
+                    // later after a time in the background.
+                    model.drainOutboxAtFront(lookFirst: true)
                     // Build 317: tasks ticked on a widget, and the focus timer's Live Activity.
                     model.applyWidgetTicks()
                     model.syncFocusActivity()
@@ -375,9 +375,16 @@ struct ContentView: View {
         // now lands in the Inbox the moment PARAGON comes to the front.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             model.afterUpdate {
-                model.drainOutbox()
+                model.drainOutboxAtFront()
                 model.lookAtCalendarAccess()
             }
+        }
+        // Build 425: how long another app was in front, and a Mac that woke, decide the pause.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
+            model.noteWentAway()
+        }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)) { _ in
+            model.afterUpdate { model.drainOutboxAtFront(awayFor: .infinity) }
         }
         // Build 285: on the Mac the Map lives in its own window. Choosing it in the sidebar
         // opens (or fronts) that window and leaves this one where it was.

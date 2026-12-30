@@ -2124,7 +2124,9 @@ extension VoiceRecorder {
         do {
             _ = try work()
             return true
-        } catch is VoiceTasksNotListed {
+        } catch let notListed as VoiceTasksNotListed {
+            // Build 425: tasks that only wait for a newer copy from iCloud go by the waiting list.
+            if AppModel.shared.keepLateVoiceTasks(notListed) { return true }
             AppModel.shared.flash("The tasks of a voice note could not be put into the Inbox. They are in the note, under Tasks or Actions.", seconds: 8)
             return true
         } catch {

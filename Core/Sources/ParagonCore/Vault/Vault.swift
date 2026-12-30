@@ -85,6 +85,7 @@ public final class Vault {
     }
     /// Build 425: the notes a newer copy is coming for, and since when (`NewerCopyWait`).
     var newerCopyWaits = NewerCopyWaits()
+    var newerCopyMemoryURL: URL?
     /// For the tests: what iCloud says of a note. Nil in the app.
     var presenceForNewerCopy: ((String) -> CloudFiles.Presence)?
     private let fm = FileManager.default

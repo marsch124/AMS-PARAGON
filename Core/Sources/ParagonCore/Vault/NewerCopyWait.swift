@@ -13,61 +13,110 @@ import Foundation
 ///   so it stays in the waiting list and the next look files it.
 /// - It never waits for ever: offline the newer copy cannot come, so after `longest` the line is
 ///   written into the copy that is here, as before this build.
+/// - **Only time with PARAGON at work counts** (second review): the looks come every ten
+///   seconds, and a gap longer than `longestStep` (the app was in the background) counts as
+///   that much. What was waited is kept on the device, so many short visits add up and a line
+///   cannot wait without end.
 public enum NewerCopyWait {
-    /// The longest a line waits for the newer copy.
+    /// The longest a line waits for the newer copy, counted while PARAGON is at work.
     public static let longest: TimeInterval = 120
-    /// On the iPhone and iPad, how long the waiting list is left alone after PARAGON comes back
-    /// from the background, so iCloud can say what changed meanwhile.
+    /// The most one step between two looks counts for.
+    public static let longestStep: TimeInterval = 15
+    /// How long the waiting list is left alone after PARAGON starts, wakes or comes back from
+    /// the background, so iCloud can say what changed meanwhile.
     public static let pauseAtFront: TimeInterval = 3
     /// Away for less than this, iCloud is not behind and nothing is put off.
     public static let awayLongEnough: TimeInterval = 30
-    /// A wait that began longer ago than this is forgotten: offline, a line waits `longest` at
-    /// most once in this time.
-    public static let forgottenAfter: TimeInterval = 600
 
-    /// Whether a write PARAGON makes by itself waits. `firstSeen`: when a newer copy of this
-    /// note was first found to be on its way; nil the first time. A clock that was set back
-    /// never makes it wait longer.
-    public static func waits(presence: CloudFiles.Presence, firstSeen: Date?, now: Date) -> Bool {
-        guard presence == .stale else { return false }
-        guard let firstSeen else { return true }
-        let waited = now.timeIntervalSince(firstSeen)
-        return waited >= 0 && waited < longest
+    /// Whether a write PARAGON makes by itself waits, with `waited` counted so far.
+    public static func waits(presence: CloudFiles.Presence, waited: TimeInterval) -> Bool {
+        presence == .stale && waited < longest
     }
 
-    /// How long the waiting list is left alone when the app comes to the front. `awayFor`: nil
-    /// when the app was not away at all (a start, the Mac).
+    /// What the time since the last look counts for. A clock set back counts as nothing.
+    public static func step(since last: Date?, now: Date) -> TimeInterval {
+        guard let last else { return 0 }
+        return min(max(0, now.timeIntervalSince(last)), longestStep)
+    }
+
+    /// How long the waiting list is left alone. `awayFor`: nil when the app was not away at
+    /// all; `.infinity` for a start and for a Mac that woke.
     public static func pause(awayFor: TimeInterval?, inCloud: Bool) -> TimeInterval {
         guard inCloud, let awayFor, awayFor >= awayLongEnough else { return 0 }
         return pauseAtFront
     }
 }
 
-/// What a `Vault` remembers of the notes a newer copy is coming for.
-struct NewerCopyWaits {
-    /// When the newer copy was first found to be on its way, by note path.
-    var firstSeen: [String: Date] = [:]
+/// What is remembered of the notes a newer copy is coming for. Kept on the device
+/// (`Vault.newerCopyMemory`), never in the notes folder.
+struct NewerCopyWaits: Codable, Equatable {
+    /// How long lines have waited for this note's newer copy, by note path.
+    var waited: [String: TimeInterval] = [:]
+    /// When that was last counted.
+    var lastLook: [String: Date] = [:]
     /// The notes a line is waiting for.
     var lineWaits: Set<String> = []
+
+    mutating func forget(_ path: String) {
+        waited[path] = nil
+        lastLook[path] = nil
+        lineWaits.remove(path)
+    }
+
+    /// Counts the time since the last look; returns what was waited in all.
+    mutating func count(_ path: String, now: Date) -> TimeInterval {
+        let total = (waited[path] ?? 0) + NewerCopyWait.step(since: lastLook[path], now: now)
+        waited[path] = total
+        lastLook[path] = now
+        return total
+    }
 }
 
 public extension Vault {
+    /// Where the waits are kept on this device, so they outlast the app. Set by the app; with
+    /// nil they are kept only while the app runs.
+    var newerCopyMemory: URL? {
+        get { newerCopyMemoryURL }
+        set {
+            guard newValue != newerCopyMemoryURL else { return }
+            newerCopyMemoryURL = newValue
+            if let newValue, let data = try? Data(contentsOf: newValue),
+               let kept = try? JSONDecoder().decode(NewerCopyWaits.self, from: data) {
+                newerCopyWaits = kept
+            }
+        }
+    }
+
+    private func keepNewerCopyWaits(changedFrom before: NewerCopyWaits) {
+        guard newerCopyWaits != before, let file = newerCopyMemoryURL else { return }
+        if newerCopyWaits == NewerCopyWaits() {
+            try? FileManager.default.removeItem(at: file)
+        } else {
+            try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? JSONEncoder().encode(newerCopyWaits).write(to: file, options: .atomic)
+        }
+    }
+
     /// Stops a write PARAGON makes by itself while a newer copy of the note is coming
     /// (`NewerCopyWait`). Throws `notDownloadedYet`, which every caller already takes as "keep
     /// the line and try again".
     func stopWhileNewerCopyComes(_ relativePath: String, now: Date = Date()) throws {
+        let before = newerCopyWaits
+        defer { keepNewerCopyWaits(changedFrom: before) }
         let fileURL = url(for: relativePath)
         let presence = presenceForNewerCopy?(relativePath) ?? CloudFiles.presence(of: fileURL)
         guard presence == .stale else {
-            newerCopyWaits.firstSeen[relativePath] = nil
+            newerCopyWaits.forget(relativePath)
             return
         }
         CloudFiles.startDownload(fileURL)
-        var first = newerCopyWaits.firstSeen[relativePath]
-        // A wait that ended long ago says nothing about this newer copy: it is another one.
-        if let seen = first, now < seen || now.timeIntervalSince(seen) > NewerCopyWait.forgottenAfter { first = nil }
-        if first == nil { newerCopyWaits.firstSeen[relativePath] = now }
-        guard NewerCopyWait.waits(presence: presence, firstSeen: first, now: now) else { return }
+        let waited = newerCopyWaits.count(relativePath, now: now)
+        guard NewerCopyWait.waits(presence: presence, waited: waited) else {
+            // Waited long enough: written into the copy that is here. What was waited stays, so
+            // the next line does not wait again for the same newer copy.
+            newerCopyWaits.lineWaits.remove(relativePath)
+            return
+        }
         newerCopyWaits.lineWaits.insert(relativePath)
         throw VaultError.notDownloadedYet(relativePath)
     }
@@ -75,10 +124,17 @@ public extension Vault {
     /// True once, when a note a line waited for is current again or the wait is over: time to
     /// look at the waiting list. Asked with the ten-second look; reads file facts only.
     func takeEndedNewerCopyWaits(now: Date = Date()) -> Bool {
+        let before = newerCopyWaits
+        defer { keepNewerCopyWaits(changedFrom: before) }
         var ended = false
-        for path in newerCopyWaits.lineWaits {
+        for path in Array(newerCopyWaits.waited.keys) {
             let presence = presenceForNewerCopy?(path) ?? CloudFiles.presence(of: url(for: path))
-            if !NewerCopyWait.waits(presence: presence, firstSeen: newerCopyWaits.firstSeen[path], now: now) {
+            let lineWaited = newerCopyWaits.lineWaits.contains(path)
+            if presence != .stale {
+                // The newer copy is here: the next one gets a wait of its own.
+                newerCopyWaits.forget(path)
+                if lineWaited { ended = true }
+            } else if lineWaited, !NewerCopyWait.waits(presence: presence, waited: newerCopyWaits.count(path, now: now)) {
                 newerCopyWaits.lineWaits.remove(path)
                 ended = true
             }

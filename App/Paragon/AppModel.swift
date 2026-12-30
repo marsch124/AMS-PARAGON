@@ -1615,9 +1615,10 @@ final class AppModel: ObservableObject {
         // soon as there is a vault. Before, the only looks came when the window appeared and on
         // `.active` — both BEFORE PARAGON's own folder had opened (it opens off the main thread),
         // so on the Mac they waited until the window was hidden and shown again.
-        // Build 425: the ticks made on a widget wait for the same moment.
+        // Build 425: a start, so the lines waiting outside give iCloud a moment first. The ticks
+        // made on a widget wait for the same moment.
         afterUpdate { [weak self] in
-            self?.drainOutbox()
+            self?.drainOutboxAtFront(awayFor: .infinity)
             self?.applyWidgetTicks()
         }
         fetchCloudFiles(force: true)
@@ -2107,7 +2108,7 @@ final class AppModel: ObservableObject {
         applyWidgetTicks()
         // Build 425: a line that waited for a newer copy of its note is filed once that copy is
         // here, or the wait is over (`NewerCopyWait`).
-        if vault?.takeEndedNewerCopyWaits() == true { drainOutbox() }
+        if !frontPausePending, vault?.takeEndedNewerCopyWaits() == true { drainOutbox() }
         // Words a closed editor could not save: tried again here, every ten seconds.
         saveUnsavedWords()
         retryOpenEditors()
@@ -2350,7 +2351,7 @@ final class AppModel: ObservableObject {
             refreshAlarms()
             followArrival(of: vault)
             afterUpdate { [weak self] in  // build 340 and 425, see `openVault`
-                self?.drainOutbox()
+                self?.drainOutboxAtFront(awayFor: .infinity)
                 self?.applyWidgetTicks()
             }
             scheduleAutoSync()
@@ -6476,6 +6477,8 @@ final class AppModel: ObservableObject {
         noteAbilities()
         noteShareProjects()
         guard let vault else { return 0 }
+        // Build 425: left alone for a few seconds after a start or a return (`drainOutboxAtFront`).
+        guard !frontPausePending else { return 0 }
         // Build 422: a Make project the app was closed in the middle of is finished or forgotten.
         finishMakeProjects()
         // Build 423: the same for an Undo of Make project that was closed in the middle.
@@ -6937,8 +6940,23 @@ final class AppModel: ObservableObject {
 
     // MARK: Backups
 
+    private static var backupsLook = 0
+
     func refreshBackups() {
-        backups = vault?.backups() ?? []
+        // Build 425 (VAULT-8): read off the main thread; the newest look wins.
+        Self.backupsLook += 1
+        let look = Self.backupsLook
+        if let vault {
+            let root: URL = vault.rootURL
+            let config: VaultConfig = vault.config
+            Task { [weak self] in
+                let found: [VaultBackup] = await AppModel.away { (try? Vault(rootURL: root, config: config))?.backups() ?? [] }
+                guard let self, Self.backupsLook == look, self.vault?.rootURL == root else { return }
+                self.backups = found
+            }
+        } else {
+            backups = []
+        }
         // Build 325: inside backups another device made are fetched from iCloud, at most once
         // an hour, off the main thread, so a restore from them can start on this device.
         if let folder = vault?.backupsURL, Date().timeIntervalSince(lastBackupFetch) > 3600 {

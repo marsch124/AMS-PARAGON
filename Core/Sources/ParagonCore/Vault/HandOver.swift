@@ -187,6 +187,8 @@ public extension Vault {
     func hand(_ item: CaptureItem, intoProjectAt path: String, idToWrite: String? = nil,
               filesRoot: URL? = nil) throws -> HandOverResult {
         guard isNotePath(path), CloudFiles.exists(url(for: path)) else { throw VaultError.notDownloadedYet(path) }
+        // Build 425: never into an older copy while iCloud brings a newer one (`NewerCopyWait`).
+        try stopWhileNewerCopyComes(path)
         var note = try loadNote(relativePath: path)
         let mark = item.taskMark
         if let mark, note.holdsTask(marked: mark) { return .alreadyThere(note) }

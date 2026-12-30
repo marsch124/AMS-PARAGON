@@ -291,31 +291,58 @@ extension AppModel {
 // MARK: Coming to the front (build 425)
 
 extension AppModel {
-    /// When PARAGON last went to the background on this device.
+    /// When PARAGON last went to the background (on the Mac: stopped being the app in front).
     private static var wentAwayAt: Date?
+    /// Until when the waiting list is left alone (`NewerCopyWait.pauseAtFront`).
+    private static var frontPauseUntil: Date?
 
     func noteWentAway() { Self.wentAwayAt = Date() }
 
-    /// The look at the waiting list when PARAGON comes to the front. After a time in the
-    /// background iCloud is behind, so the look comes a few seconds later (`NewerCopyWait`):
+    /// True for the few seconds after a start, a wake or a return from the background in which
+    /// the waiting list is left alone. `drainOutbox` and the ten-second look ask it.
+    var frontPausePending: Bool { Self.frontPauseUntil.map { Date() < $0 } ?? false }
+
+    /// The look at the waiting list when PARAGON starts, wakes or comes to the front. After a
+    /// time away iCloud is behind, so the look comes a few seconds later (`NewerCopyWait`):
     /// iCloud is asked for the Inbox at once, the screen is not held up, and a line written
     /// then goes into the newer Inbox instead of making a second version of the old one.
-    func drainOutboxAtFront() {
-        let away = Self.wentAwayAt.map { Date().timeIntervalSince($0) }
+    /// `awayFor`: `.infinity` for a start and a wake; nil = since `noteWentAway()`.
+    /// `lookFirst`: the look for changes on disk comes first (the return to the app).
+    func drainOutboxAtFront(awayFor: TimeInterval? = nil, lookFirst: Bool = false) {
+        let away = awayFor ?? Self.wentAwayAt.map { Date().timeIntervalSince($0) }
         Self.wentAwayAt = nil
-        guard let vault else { _ = drainOutbox(); return }
-        let inbox = vault.url(for: vault.config.inboxFile)
-        let inCloud = (try? inbox.resourceValues(forKeys: [.isUbiquitousItemKey]))?.isUbiquitousItem == true
-        let pause = NewerCopyWait.pause(awayFor: away, inCloud: inCloud)
-        guard pause > 0 else { _ = drainOutbox(); return }
-        CloudFiles.startDownload(inbox)
-        let root = vault.rootURL
+        var pause: TimeInterval = 0
+        if let vault {
+            // Kept on the device, so many short visits add up (`NewerCopyWait`).
+            vault.newerCopyMemory = renameSlips.map { $0.fileURL.deletingLastPathComponent()
+                .appendingPathComponent($0.fileURL.lastPathComponent.replacingOccurrences(of: "rename-", with: "newer-copy-")) }
+            let inbox = vault.url(for: vault.config.inboxFile)
+            let inCloud = (try? inbox.resourceValues(forKeys: [.isUbiquitousItemKey]))?.isUbiquitousItem == true
+            pause = NewerCopyWait.pause(awayFor: away, inCloud: inCloud)
+            if pause > 0 { CloudFiles.startDownload(inbox) }
+        }
+        // Set before the look: a wait that seems over at this moment must not file the line now.
+        if pause > 0 { Self.frontPauseUntil = Date().addingTimeInterval(pause) }
+        if lookFirst { checkForExternalChanges() }
+        guard pause > 0, let root = vault?.rootURL else { _ = drainOutbox(); return }
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(pause))
+            Self.frontPauseUntil = nil
             guard let self, self.vault?.rootURL == root else { return }
             self.checkForExternalChanges()
             _ = self.drainOutbox()
         }
+    }
+
+    /// The tasks of a late voice summary that only wait for a newer copy of their note go into
+    /// the waiting list, as `fileVoiceThought` does. False when there is nothing of the kind.
+    func keepLateVoiceTasks(_ notListed: VoiceTasksNotListed) -> Bool {
+        guard let vault, let path = notListed.target, !notListed.waiting.isEmpty else { return false }
+        let target: CaptureTarget = path == vault.config.inboxFile ? .inbox : .note(path: path)
+        var lost = false
+        for task in notListed.waiting where capture(text: task, target: target, asTask: true) == .lost { lost = true }
+        if !lost { VoiceLog.note("The tasks of a late summary wait for a newer copy of their note.") }
+        return !lost
     }
 }
 
@@ -335,15 +362,21 @@ extension AppModel {
     func finishRenames() {
         guard let vault, !vault.isArriving, !isSyncing, notesWaitingForCloud.isEmpty, notesBeingUpdated.isEmpty,
               let slips = renameSlips, !slips.all().isEmpty else { return }
+        // What an editor still holds is written first: the links are rewritten in the files.
+        flushPendingEdits()
         let done = vault.finishRenames(slips, notes: notes)
         guard !done.isEmpty else { return }
         for one in done {
-            log("rename finished after a stop: \(one.rewritten) note(s) now say \u{201C}\(one.slip.newTitle)\u{201D}; \(one.failed.count) could not be written")
+            if one.letGo {
+                log("rename after a stop not finished: no note is called \u{201C}\(one.slip.newTitle)\u{201D} now; links to \u{201C}\(one.slip.oldTitle)\u{201D} were left as they are")
+            } else {
+                log("rename finished after a stop: \(one.rewritten) note(s) now say \u{201C}\(one.title)\u{201D}; \(one.failed.count) could not be written")
+            }
         }
         reload()
         if let one = done.first(where: { !$0.failed.isEmpty }) {
             let count = one.failed.count
-            errorMessage = "\(count == 1 ? "One note" : "\(count) notes") could not be written, so \(count == 1 ? "it still says" : "they still say") \u{201C}\(one.slip.oldTitle)\u{201D} instead of \u{201C}\(one.slip.newTitle)\u{201D}. Search for the old name to put them right."
+            errorMessage = "\(count == 1 ? "One note" : "\(count) notes") could not be written, so \(count == 1 ? "it still says" : "they still say") \u{201C}\(one.slip.oldTitle)\u{201D} instead of \u{201C}\(one.title)\u{201D}. Search for the old name to put them right."
         }
     }
 }
