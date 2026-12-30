@@ -312,10 +312,20 @@ public struct TaskItem: Equatable, Sendable {
     /// the line to do so — without the repeat. A line that already carries an id is not
     /// rewritten by that step, so the id is written together with the repeat.
     /// `taken` are the ids already in use, so the new one is no copy of another.
-    public func withIDForNewRepeat(avoiding taken: @autoclosure () -> Set<String> = []) -> TaskItem {
+    ///
+    /// Build 425: `place` is the note the line is written into. With it the id is worked out
+    /// from the note, the words and the date (`steadyID`), so two devices that write the same
+    /// next line (both saw the same tick in Reminders) write the very same line. Without it
+    /// the id is a random one, as before. Either is an ordinary `^t` id to builds 419–424.
+    public func withIDForNewRepeat(avoiding taken: @autoclosure () -> Set<String> = [], in place: String? = nil) -> TaskItem {
         guard id == nil, let rule = repeatRule, rule.isNewInBuild316 else { return self }
         let used = taken()
         var copy = self
+        if let place {
+            let day = (dueDate ?? deadline)?.description ?? ""
+            copy.id = TaskItem.steadyID(for: "\(place)\n\(title)\n\(day)\nrepeat", avoiding: used)
+            return copy
+        }
         var fresh = TaskItem.makeID()
         while used.contains(fresh) { fresh = TaskItem.makeID() }
         copy.id = fresh

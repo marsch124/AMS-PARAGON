@@ -240,10 +240,14 @@ public enum SyncOutcome: Equatable, Sendable {
 /// Thrown by `SyncEngine.run` when the mass-change brake stops it.
 public enum SyncEngineError: Error, LocalizedError, Equatable {
     case needsConfirmation(MassChangeSummary)
+    /// Build 425: the run stopped before its next write (`SyncRunLimit`). What it had
+    /// finished is kept; nothing was written from an old reading.
+    case stopped(SyncRunLimit.Reason)
 
     public var errorDescription: String? {
         switch self {
         case .needsConfirmation(let summary): return "The sync stopped to ask first. " + summary.message
+        case .stopped: return "The sync was stopped half-way and starts again by itself. Nothing was lost."
         }
     }
 }
@@ -285,6 +289,8 @@ public struct SyncReport: Equatable, Sendable {
     public var listsToJoin: [MassChangeSummary.ListJoin] = []
     /// Build 423: alarms PARAGON set or put back in this run (tasks and deadlines).
     public var alarmsSet = 0
+    /// Build 425: PARAGON's own alarms taken off the tasks of an archived project.
+    public var alarmsTakenOff = 0
     /// How many things in this report he should look at, for the sync line.
     public var toLookAt: Int { notesLeftOut.count + (writesFailed > 0 ? 1 : 0) }
     public var idsAssigned = 0
