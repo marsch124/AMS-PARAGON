@@ -198,9 +198,6 @@ public struct RemovedTask: Equatable, Sendable {
     public var before: String?
     /// The line just after the gap, nil when the task was the last line.
     public var after: String?
-    /// Build 425: where each of `lines` stood, counted from `index`, when they were not one run
-    /// (another line stood between the task and its steps). Nil when they were one run.
-    public var places: [Int]?
 
     public init(notePath: String, id: String?, title: String, lines: [String], index: Int,
                 before: String?, after: String?) {
@@ -257,9 +254,7 @@ public extension Note {
                                  index: start,
                                  before: start > 0 ? before[start - 1] : nil,
                                  after: after.map { before[$0] })
-        var whole = record
-        if indexes.last != start + indexes.count - 1 { whole.places = indexes.map { $0 - start } }
-        return TaskRemoval(note: updated, record: whole)
+        return TaskRemoval(note: updated, record: record)
     }
 
     /// Puts a deleted task back. **It only ever adds lines**, so an edit made meanwhile — or a
@@ -280,14 +275,6 @@ public extension Note {
         var current = lines
 
         if Self.neighboursStillThere(removed, in: current) {
-            // Build 425: lines that were not one run go back each to its own place, so what
-            // stood between the task and its steps stands there again.
-            if let places = removed.places, places.count == removed.lines.count, places == places.sorted(),
-               let last = places.last, removed.index + last <= current.count + removed.lines.count - 1 {
-                for (line, place) in zip(removed.lines, places) { current.insert(line, at: removed.index + place) }
-                lines = current
-                return .sameSpot
-            }
             current.insert(contentsOf: removed.lines, at: removed.index)
             lines = current
             return .sameSpot
