@@ -2086,6 +2086,9 @@ final class AppModel: ObservableObject {
         guard vault != nil, !isSyncing else { return }
         // Build 317: tasks ticked on a widget while PARAGON is open (the Mac's desktop).
         applyWidgetTicks()
+        // Build 425: a line that waited for a newer copy of its note is filed once that copy is
+        // here, or the wait is over (`NewerCopyWait`).
+        if vault?.takeEndedNewerCopyWaits() == true { drainOutbox() }
         // Words a closed editor could not save: tried again here, every ten seconds.
         saveUnsavedWords()
         retryOpenEditors()
@@ -3385,7 +3388,7 @@ final class AppModel: ObservableObject {
         do {
             // Build 421: the project's hidden id goes into the file with the rename (a copy
             // that claims another project's id gets one of its own: `idToWrite`).
-            let result = try vault.rename(note.withProjectIDWritten(taking: index.idToWrite(for: note)), to: clean, updating: notes)
+            let result = try vault.rename(note.withProjectIDWritten(taking: index.idToWrite(for: note)), to: clean, updating: notes, slips: renameSlips)
             noteMoves.record(from: note.relativePath, to: result.renamed.relativePath)
             if #available(iOS 26.0, macOS 26.0, *) { VoiceRecorder.lateSummaryMoved(from: note.relativePath, to: result.renamed.relativePath) }
             reload()
@@ -6346,6 +6349,8 @@ final class AppModel: ObservableObject {
         finishMakeProjects()
         // Build 423: the same for an Undo of Make project that was closed in the middle.
         finishMakeProjectUndos()
+        // Build 425: a rename the app was closed in the middle of gets its last links.
+        finishRenames()
         // Build 368: the same moments — the vault has opened, the app came to the front — are when
         // Finance Steward's messages are read and the project list is written again.
         defer { syncSteward() }

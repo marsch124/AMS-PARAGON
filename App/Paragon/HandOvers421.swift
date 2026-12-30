@@ -275,3 +275,63 @@ extension AppModel {
         return index.note(matching: host)
     }
 }
+
+// MARK: Coming to the front (build 425)
+
+extension AppModel {
+    /// When PARAGON last went to the background on this device.
+    private static var wentAwayAt: Date?
+
+    func noteWentAway() { Self.wentAwayAt = Date() }
+
+    /// The look at the waiting list when PARAGON comes to the front. After a time in the
+    /// background iCloud is behind, so the look comes a few seconds later (`NewerCopyWait`):
+    /// iCloud is asked for the Inbox at once, the screen is not held up, and a line written
+    /// then goes into the newer Inbox instead of making a second version of the old one.
+    func drainOutboxAtFront() {
+        let away = Self.wentAwayAt.map { Date().timeIntervalSince($0) }
+        Self.wentAwayAt = nil
+        guard let vault else { _ = drainOutbox(); return }
+        let inbox = vault.url(for: vault.config.inboxFile)
+        let inCloud = (try? inbox.resourceValues(forKeys: [.isUbiquitousItemKey]))?.isUbiquitousItem == true
+        let pause = NewerCopyWait.pause(awayFor: away, inCloud: inCloud)
+        guard pause > 0 else { _ = drainOutbox(); return }
+        CloudFiles.startDownload(inbox)
+        let root = vault.rootURL
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(pause))
+            guard let self, self.vault?.rootURL == root else { return }
+            self.checkForExternalChanges()
+            _ = self.drainOutbox()
+        }
+    }
+}
+
+// MARK: A rename that was cut off (build 425)
+
+extension AppModel {
+    /// The slips of renames under way (`RenameSlips`), on this device only, one file per notes
+    /// folder, beside the slips of Make project.
+    var renameSlips: RenameSlips? {
+        guard let file = makeProjectSlips?.fileURL else { return nil }
+        let name = file.lastPathComponent.replacingOccurrences(of: "make-project-", with: "rename-")
+        return RenameSlips(fileURL: file.deletingLastPathComponent().appendingPathComponent(name))
+    }
+
+    /// Finishes a rename PARAGON was closed in the middle of: the notes that still name the old
+    /// title are rewritten. Not while notes are still coming, or during a sync.
+    func finishRenames() {
+        guard let vault, !vault.isArriving, !isSyncing, notesWaitingForCloud.isEmpty, notesBeingUpdated.isEmpty,
+              let slips = renameSlips, !slips.all().isEmpty else { return }
+        let done = vault.finishRenames(slips, notes: notes)
+        guard !done.isEmpty else { return }
+        for one in done {
+            log("rename finished after a stop: \(one.rewritten) note(s) now say \u{201C}\(one.slip.newTitle)\u{201D}; \(one.failed.count) could not be written")
+        }
+        reload()
+        if let one = done.first(where: { !$0.failed.isEmpty }) {
+            let count = one.failed.count
+            errorMessage = "\(count == 1 ? "One note" : "\(count) notes") could not be written, so \(count == 1 ? "it still says" : "they still say") \u{201C}\(one.slip.oldTitle)\u{201D} instead of \u{201C}\(one.slip.newTitle)\u{201D}. Search for the old name to put them right."
+        }
+    }
+}

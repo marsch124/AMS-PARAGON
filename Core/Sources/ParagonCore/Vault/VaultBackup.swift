@@ -245,13 +245,18 @@ public extension Vault {
             let name = url.lastPathComponent
             let parts = name.split(separator: "~", maxSplits: 1).map(String.init)
             guard let date = VaultBackup.date(fromFolderPart: parts[0]) else { return nil }
-            let count = (fm.enumerator(at: url, includingPropertiesForKeys: nil)?
+            // Build 425 (VAULT-2, VAULT-8): counted from the copy's own list, and checked
+            // against it (`CopyCheck`). A copy without its list is counted the old way.
+            let facts = CopyCheck.facts(of: url)
+            let count = facts?.notes ?? (fm.enumerator(at: url, includingPropertiesForKeys: nil)?
                 .compactMap { $0 as? URL }
                 .filter { $0.pathExtension.lowercased() == "md" }
                 .count) ?? 0
+            // Whichever says more: a note the copy left out is named in both by older builds.
+            let skipped = Self.missingNotes(in: url)
             return VaultBackup(folderName: name, date: date, noteCount: count,
                                reason: parts.count > 1 ? parts[1] : "manual", subfolder: subfolder,
-                               missingNotes: Self.missingNotes(in: url))
+                               missingNotes: facts.flatMap { found in skipped.map { max($0, found.notesNotThere) } })
         }
         .sorted { $0.date > $1.date }
     }
@@ -552,7 +557,7 @@ public extension Vault {
         }
         if let last,
            let lastSignature = try? String(contentsOf: last.url.appendingPathComponent("signature.txt"), encoding: .utf8),
-           lastSignature == signature {
+           CopyCheck.saysUnchanged(last: lastSignature, now: signature, lastMade: last.backup.date, at: now) {
             return nil
         }
         // The last copy's folder, to take unchanged pictures from (outside copies only).
@@ -611,7 +616,10 @@ public extension Vault {
             try? fm.removeItem(at: target)
             throw VaultError.backupFailed(skipped.count)
         }
-        try signature.write(to: target.appendingPathComponent("signature.txt"), atomically: true, encoding: .utf8)
+        // Build 425 (VAULT-5): a file that could not be copied (the disk was full) is marked in
+        // the copy's own list, so the next copy does not take the notes for unchanged.
+        try CopyCheck.marking(skipped: skipped, in: signature)
+            .write(to: target.appendingPathComponent("signature.txt"), atomically: true, encoding: .utf8)
         if let owner, let data = try? JSONEncoder().encode(owner) {
             // Which vault this outside copy is of (round 8): a place can hold the copies of
             // more than one vault, and only this vault's are offered for a restore.
@@ -790,6 +798,12 @@ public extension Vault {
                 // Half a restore is worse than a reported one: keep going and name the rest.
                 failed.append(relative)
             }
+        }
+        // Build 425 (VAULT-2): what the copy's own list names and the copy does not hold — a
+        // copy of another device that has only partly arrived — counts as not put back.
+        for path in CopyCheck.namedAndNotThere(in: source)
+        where !failed.contains(path) && !VaultMove.isMoveOwn(path) && !staysInTheCopy(path, deviceID: deviceID) {
+            failed.append(path)
         }
         reloadConfig()
         return RestoreResult(written: written, failed: failed, notes: notes)

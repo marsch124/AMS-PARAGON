@@ -640,6 +640,9 @@ public extension Vault {
             } else {
                 target = try (place == .today ? dailyNote(for: today) : inboxNote())
             }
+            // Build 425: not into an older copy while iCloud brings a newer one. The line and
+            // the tasks then go by the waiting list (`listed: false`), which files them later.
+            try stopWhileNewerCopyComes(target.relativePath)
             for item in thought.finalTaskItems() {
                 target.append(task: item)
             }
