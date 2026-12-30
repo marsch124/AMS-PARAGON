@@ -391,7 +391,7 @@ final class Fix425HandoverTests: XCTestCase {
     func testALineFromAnotherTimeDoesNotCountAsFiled() throws {
         let fm = FileManager.default
         let root = vault.rootURL.appendingPathComponent(".staged", isDirectory: true)
-        var share = CaptureItem(text: "Roof", url: "https://example.com/roof", asTask: false)
+        var share = CaptureItem(text: "Roof", url: URL(string: "https://example.com/roof"), asTask: false)
         share.files = ["\(share.id.uuidString)/0/roof.png"]
         let folder = root.appendingPathComponent(share.id.uuidString, isDirectory: true)
         try fm.createDirectory(at: folder.appendingPathComponent("0"), withIntermediateDirectories: true)
