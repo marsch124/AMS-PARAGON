@@ -468,6 +468,26 @@ final class Fix425HandoverTests: XCTestCase {
         XCTAssertEqual(try vault.tickByKey(done, in: try index(), at: item.createdAt, now: item.createdAt + hour), .ticked)
     }
 
+    // MARK: The review of the fix round
+
+    // Review 2: the question about the reminders of a removed note that is back.
+    func testTheReminderQuestionGoesWhenTheNoteIsBack() throws {
+        try write("---\ntitle: Trip\ntype: project\n---\n# Trip\n\n- [ ] Pack ^t1a2b3c\n", "Projects/Trip.md")
+        try write("---\ntitle: Boat\ntype: project\n---\n# Boat\n\n- [ ] Paint ^t1a2b3d\n", "Projects/Boat.md")
+        let trip = try vault.loadNote(relativePath: "Projects/Trip.md"), boat = try vault.loadNote(relativePath: "Projects/Boat.md")
+        try vault.trash(trip)
+        XCTAssertNil(PutBack.place(of: trip, among: try vault.allNotes()))
+        // Another note took the name: it is still not the removed one, and Put back says where.
+        try write("---\ntitle: Trip\ntype: project\n---\n# Trip\n\n- [ ] Other ^t1a2b3e\n", "Projects/Trip.md")
+        XCTAssertNil(PutBack.place(of: trip, among: try vault.allNotes()))
+        let back = try vault.restore(try XCTUnwrap(vault.deletedNotes().first))
+        XCTAssertEqual(PutBack.place(of: trip, among: try vault.allNotes())?.relativePath, back.relativePath)
+        var line = SyncWait.Questions<Note>()
+        line.ask(trip); line.ask(boat)
+        line.drop { PutBack.place(of: $0, among: [back]) != nil }
+        XCTAssertEqual(line.current?.relativePath, boat.relativePath)
+    }
+
     // MARK: Make project and the template
 
     func testSampleTasksAndAnsweredQuestionsStayOut() throws {

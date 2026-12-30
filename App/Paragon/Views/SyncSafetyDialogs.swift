@@ -30,7 +30,8 @@ extension AppModel {
             _ = await self.waitWhileSyncing()
             do {
                 let open = try await engine.openLinkedReminders(of: note)
-                guard self.vault === vault else { return }
+                // Build 425: put back while Reminders answered: its reminders are in use.
+                guard self.vault === vault, PutBack.place(of: note, among: self.notes) == nil else { return }
                 if open.isEmpty {
                     try await engine.releaseReminders(of: note, .keep)
                 } else {
@@ -49,12 +50,21 @@ extension AppModel {
             guard let self else { return }
             _ = await self.waitWhileSyncing()
             guard self.vault === vault else { return }
+            // Build 425: the note was put back while the question stood there.
+            if PutBack.place(of: question.note, among: self.notes) != nil {
+                self.flash("\u{201C}\(question.note.displayTitle)\u{201D} is back in your notes, so its reminders stay.")
+                return
+            }
             do {
                 let removed = try await engine.releaseReminders(of: question.note, choice)
                 self.log("deleted note \(question.note.relativePath): \(removed) reminders removed")
                 if removed > 0 { self.flash("\(removed) reminder\(removed == 1 ? "" : "s") removed") }
             } catch {
                 self.errorMessage = "The reminders could not be changed. Open Settings \u{203A} Privacy & Security \u{203A} Reminders and check that PARAGON may use them, then sync again. (\(error.localizedDescription))"
+            }
+            // Put back while its reminders were being removed: it gets new ones.
+            if self.vault === vault, let back = PutBack.place(of: question.note, among: self.notes) {
+                self.remindAgain(afterPuttingBack: back.relativePath)
             }
         }
     }

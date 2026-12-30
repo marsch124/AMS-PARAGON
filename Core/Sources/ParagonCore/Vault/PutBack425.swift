@@ -11,6 +11,17 @@ public enum PutBack {
     /// It stays: by it the same idea is known when it is handed over or ticked again.
     public static func isFromAKey(_ id: String) -> Bool { id.count == 13 }
 
+    /// The live note in which a removed note's tasks stand again: it was put back (perhaps
+    /// under another name), or what was removed was only a second copy. Its reminders are in
+    /// use then. Known by the hidden marks; a conflict copy does not count.
+    public static func place(of removed: Note, among live: [Note]) -> Note? {
+        let marks = Set(removed.tasks.compactMap(\.id))
+        guard !marks.isEmpty else { return nil }
+        return live.first { note in
+            !note.isConflictCopy && note.body.contains("^t") && note.tasks.contains { $0.id.map(marks.contains) ?? false }
+        }
+    }
+
     /// The open tasks that need a look at Reminders. `only`: just these ids (Undo).
     public static func toLookUp(in note: Note, only: Set<String>? = nil) -> [String] {
         note.openTasks.compactMap(\.id).filter { only?.contains($0) ?? true }

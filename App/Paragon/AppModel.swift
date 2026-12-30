@@ -3554,6 +3554,7 @@ final class AppModel: ObservableObject {
             reload()
             flash("\u{201C}\(restored.displayTitle)\u{201D} is back")
             show(restored)
+            dropReminderQuestions(answeredBy: restored)
             remindAgain(afterPuttingBack: restored.relativePath)
             return true
         } catch {
@@ -7624,6 +7625,19 @@ final class AppModel: ObservableObject {
         guard reminderQuestion != nil else { return }
         reminderQuestion = nil
         reminderQuestions.answered()
+        nextReminderQuestion()
+    }
+
+    /// Build 425: a note that is back needs its reminders; nothing is asked about them.
+    func dropReminderQuestions(answeredBy back: Note) {
+        let isAbout: (ReminderQuestion) -> Bool = { PutBack.place(of: $0.note, among: [back]) != nil }
+        reminderQuestions.drop(where: isAbout)
+        guard let shown = reminderQuestion, isAbout(shown) else { return }
+        reminderQuestion = nil
+        nextReminderQuestion()
+    }
+
+    private func nextReminderQuestion() {
         guard reminderQuestions.current != nil else { return }
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .milliseconds(600))
