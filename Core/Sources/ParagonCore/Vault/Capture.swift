@@ -389,6 +389,7 @@ public struct CaptureOutbox: Sendable {
         var filed = 0
         var kept: [CaptureItem] = []
         for batch in batches {
+            Self.waitForWriters(of: batch)
             guard var onDisk = try? Data(contentsOf: batch) else { continue }
             let first = Self.lines(in: onDisk)
             var waiting = first.read.sorted { $0.item.createdAt < $1.item.createdAt }
@@ -544,15 +545,45 @@ public struct CaptureOutbox: Sendable {
     private func append(raw line: Data, to url: URL? = nil) throws {
         let url = url ?? fileURL
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        // Build 425: PARAGON may take the file (rename it) between the opening and the writing;
+        // the line then went into a file nobody read again. So the file is held for the
+        // writing, and when it is not the one at this place any more, the new one is opened.
+        var fd: Int32 = -1
+        for _ in 0..<20 {
+            fd = open(url.path, O_WRONLY | O_APPEND | O_CREAT, 0o644)
+            guard fd >= 0 else { throw CocoaError(.fileWriteUnknown) }
+            Self.hold(fd, LOCK_SH)
+            var mine = stat(), there = stat()
+            if fstat(fd, &mine) == 0, stat(url.path, &there) == 0, mine.st_ino == there.st_ino { break }
+            close(fd)
+            fd = -1
+        }
+        guard fd >= 0 else { throw CocoaError(.fileWriteUnknown) }
+        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        defer { try? handle.close() }   // lets go of it too
         var bytes = Data()
         if Self.endsInsideALine(url) { bytes.append(0x0A) }
         bytes.append(line)
         bytes.append(0x0A)
-        let fd = open(url.path, O_WRONLY | O_APPEND | O_CREAT, 0o644)
-        guard fd >= 0 else { throw CocoaError(.fileWriteUnknown) }
-        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
-        defer { try? handle.close() }
         try handle.write(contentsOf: bytes)
+    }
+
+    /// Never waits long: a moment at most, then it goes on as it did before build 425.
+    @discardableResult
+    private static func hold(_ fd: Int32, _ kind: Int32) -> Bool {
+        for _ in 0..<100 {
+            if flock(fd, kind | LOCK_NB) == 0 { return true }
+            usleep(500)
+        }
+        return false
+    }
+
+    /// After a file was taken: a writer that is in the middle of its line finishes it first.
+    private static func waitForWriters(of taken: URL) {
+        let fd = open(taken.path, O_RDONLY)
+        guard fd >= 0 else { return }
+        hold(fd, LOCK_EX)
+        close(fd)
     }
 
     /// True when the file has bytes and the last one is not a line break.
