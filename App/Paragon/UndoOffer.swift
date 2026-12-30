@@ -187,6 +187,7 @@ extension AppModel {
         }
         if !result.isComplete { log("could not put dates back: \(result.failed)") }
         log("undo: \(restoredCount) of \(total) dates put back")
+        if restoredCount > 0 { datesChangedHere() }   // build 425: Reminders learns of it shortly
         flash(UndoWording.datesPutBack(total: total, restored: restoredCount, skipped: skipped))
     }
 
@@ -220,6 +221,7 @@ extension AppModel {
         }
         reload()
         if result.isComplete, outcome != .alreadyThere { noLongerRemovedHere(id: removed.id) }
+        if result.isComplete, outcome != .alreadyThere { datesChangedHere() }   // build 425
         if !result.isComplete {
             log("could not put \"\(removed.title)\" back: \(result.failed)")
             flash(UndoWording.notWritten(title: removed.title))

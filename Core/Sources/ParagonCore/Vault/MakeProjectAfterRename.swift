@@ -11,14 +11,18 @@ public enum MakeProjectAfterRename {
         case stopRenameFailed
         /// Another message is up: the page opens when it has been closed.
         case waitForMessage
+        /// The message was up for so long that he has moved on: once it is closed, one line
+        /// says where Make project is (never under the message).
+        case hint
     }
 
     /// - wanted: the new title typed on the recording page, nil when none was.
     /// - titleAtOldPlace: the title of the note still found where the recording was filed;
     ///   nil when no note is there any more (a rename that worked moved it).
     /// - messageUp: a message is on screen.
-    public static func step(wanted: String?, titleAtOldPlace: String?, messageUp: Bool) -> Step {
-        guard messageUp else { return .open }
+    /// - waitedOut: the wait for the rename and the message has passed a minute and a half.
+    public static func step(wanted: String?, titleAtOldPlace: String?, messageUp: Bool, waitedOut: Bool = false) -> Step {
+        guard messageUp else { return waitedOut ? .hint : .open }
         if let wanted, let titleAtOldPlace, same(wanted, titleAtOldPlace) == false { return .stopRenameFailed }
         return .waitForMessage
     }

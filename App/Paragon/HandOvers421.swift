@@ -49,6 +49,7 @@ extension AppModel {
         switch index.place(for: item, arriving: arriving, firstMiss: handOverFirstMiss[item.id]) {
         case .asItSays:
             let note = try vault.capture(item, today: DateOnly(item.createdAt), filesRoot: filesRoot)
+            datesMayHaveChanged(written: note)   // build 425: a captured date reaches Reminders shortly
             if let mark, makesTask { handOverMarksFiled.insert(mark) }
             return HandOverFiling(note: note, wasThere: wasThere(note))
         case .project(let path, let title):
@@ -58,7 +59,9 @@ extension AppModel {
             handOverFirstMiss[item.id] = nil
             if let mark, makesTask { handOverMarksFiled.insert(mark) }
             switch result {
-            case .added(let note): return HandOverFiling(note: note, addedTo: title)
+            case .added(let note):
+                datesMayHaveChanged(written: note)   // build 425
+                return HandOverFiling(note: note, addedTo: title)
             case .alreadyThere(let note): return HandOverFiling(note: note, addedTo: title, wasThere: true)
             }
         case .wait:
@@ -71,6 +74,7 @@ extension AppModel {
             var plain = item
             plain.targetID = nil
             let note = try vault.capture(plain, today: DateOnly(item.createdAt), filesRoot: filesRoot)
+            datesMayHaveChanged(written: note)   // build 425
             handOverFirstMiss[item.id] = nil
             log("capture: filed in the Inbox instead of its project (\(detour))")
             return HandOverFiling(note: note, wasThere: wasThere(note), detour: detour)

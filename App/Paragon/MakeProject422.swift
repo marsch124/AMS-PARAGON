@@ -107,17 +107,17 @@ extension AppModel {
         // Build 425: only the rename's own failure ends this (a title that is taken: its
         // message is up, no page over it). Any other message: the page opens once it is closed.
         switch MakeProjectAfterRename.step(wanted: title, titleAtOldPlace: note(at: path)?.displayTitle,
-                                           messageUp: errorMessage != nil) {
+                                           messageUp: errorMessage != nil, waitedOut: tries >= 450) {
         case .open:
             break
         case .stopRenameFailed:
             return
+        case .hint:
+            // He closed the message after a long while: one line, never under the message.
+            flash("Make project is on the note's line in the Inbox.", seconds: 8, showing: .section(.inbox))
+            return
         case .waitForMessage:
-            guard tries < 450 else {
-                flash("Make project is on the note's line in the Inbox.", seconds: 8, showing: .section(.inbox))
-                return
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+            DispatchQueue.main.asyncAfter(deadline: .now() + (tries >= 450 ? 1 : 0.2)) { [weak self] in
                 self?.startMakeProject(fromVoicePath: path, renamedTo: title, tries: tries + 1)
             }
             return
@@ -292,6 +292,7 @@ extension AppModel {
             return "The project could not be written, so nothing was made: \(error.localizedDescription)"
         }
         log("make project: \u{201C}\(project.displayTitle)\u{201D} written (\(key))")
+        datesMayHaveChanged(written: project)   // build 425: its deadline and dated tasks
         var left: (before: Note, after: Note)?
         let settled = vault.settle(slip, project: project, took: { left = ($0, $1) })
         if settled != .later { slips.remove(key: key) }
