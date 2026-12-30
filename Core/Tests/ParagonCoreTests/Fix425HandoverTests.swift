@@ -318,6 +318,72 @@ final class Fix425HandoverTests: XCTestCase {
         XCTAssertEqual(ShareProjects.projects(in: try index(), before: old, waiting: 0), [])
     }
 
+    // Found by the storage lane: a share is filed exactly once, wherever PARAGON was stopped.
+    func testAShareIsFiledOnceAfterAStopAtEachStep() throws {
+        let fm = FileManager.default
+        // What is left on disk when it stops: 0 the plan of one name, 1 one file copied,
+        // 2 both copied, 3 the lines planned, 4 the note saved, 5 the folder moved aside.
+        for stop in 0...5 {
+            let vault = try makeTemporaryVault()
+            defer { removeVault(vault) }
+            let root = vault.rootURL.appendingPathComponent(".staged", isDirectory: true)
+            let item = CaptureItem(text: "Roof", asTask: false, files: [])
+            var share = item
+            share.files = ["\(item.id.uuidString)/0/roof.png", "\(item.id.uuidString)/1/roof.png"]
+            let folder = root.appendingPathComponent(item.id.uuidString, isDirectory: true)
+            for i in 0...1 {
+                let one = folder.appendingPathComponent("\(i)", isDirectory: true)
+                try fm.createDirectory(at: one, withIntermediateDirectories: true)
+                try Data("picture \(i)".utf8).write(to: one.appendingPathComponent("roof.png"))
+            }
+            let pictures = vault.rootURL.appendingPathComponent(SharedFiles.folder(for: "a.png"), isDirectory: true)
+            try fm.createDirectory(at: pictures, withIntermediateDirectories: true)
+            var slip = FiledSlip()
+            slip.names = stop >= 2 ? ["0/roof.png": "roof.png", "1/roof.png": "roof 2.png"] : ["0/roof.png": "roof.png"]
+            if stop >= 1 { try Data("picture 0".utf8).write(to: pictures.appendingPathComponent("roof.png")) }
+            if stop >= 2 { try Data("picture 1".utf8).write(to: pictures.appendingPathComponent("roof 2.png")) }
+            var inbox = try vault.inboxNote()
+            if stop >= 3 {
+                slip.note = inbox.relativePath
+                slip.lines = share.fileLines(placed: ["roof.png", "roof 2.png"], notePath: inbox.relativePath)
+            }
+            if stop >= 4 {
+                for line in slip.lines { inbox.appendLine(line, under: "Notes") }
+                try vault.save(inbox)
+            }
+            try slip.write(folder.appendingPathComponent(FiledSlip.fileName))
+            if stop == 5 { try fm.moveItem(at: folder, to: root.appendingPathComponent("filed-" + item.id.uuidString)) }
+
+            // The next look, and one more.
+            let note = try vault.capture(share, filesRoot: root)
+            let again = try vault.capture(share, filesRoot: root)
+            XCTAssertEqual(again.text, note.text, "stop \(stop)")
+            XCTAssertEqual(note.lines.filter { $0.contains("roof") }.count, 2, "stop \(stop): \(note.body)")
+            XCTAssertEqual(try fm.contentsOfDirectory(atPath: pictures.path).filter { $0.hasPrefix("roof") }.sorted(), ["roof 2.png", "roof.png"], "stop \(stop)")
+            XCTAssertFalse(fm.fileExists(atPath: folder.path))
+        }
+    }
+
+    /// The note handed back is the saved one: the next save of it is not refused.
+    func testTheNoteOfAShareCanBeSavedAgain() throws {
+        let root = vault.rootURL.appendingPathComponent(".staged", isDirectory: true)
+        let id = UUID()
+        let one = root.appendingPathComponent("\(id.uuidString)/0", isDirectory: true)
+        try FileManager.default.createDirectory(at: one, withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: one.appendingPathComponent("roof.png"))
+        // A file of his with that name stays as it is.
+        let pictures = vault.rootURL.appendingPathComponent(SharedFiles.folder(for: "a.png"), isDirectory: true)
+        try FileManager.default.createDirectory(at: pictures, withIntermediateDirectories: true)
+        try Data("his".utf8).write(to: pictures.appendingPathComponent("roof.png"))
+        // The Inbox was last written a while ago, so its date really changes.
+        let url = vault.url(for: try vault.inboxNote().relativePath)
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -3600)], ofItemAtPath: url.path)
+        var note = try vault.capture(CaptureItem(id: id, text: "Roof", files: ["\(id.uuidString)/0/roof.png"]), filesRoot: root)
+        XCTAssertEqual(try String(contentsOf: pictures.appendingPathComponent("roof.png"), encoding: .utf8), "his")
+        note.appendLine("- more", under: "Notes")
+        XCTAssertNoThrow(try vault.save(note))
+    }
+
     // MARK: A tick on a project's map
 
     private let tickLine = #"{"kind":"seedboardDone","words":"Order timber","board":"Shed","place":"project","targetID":"p-0123456789ab","key":"taaaaaaaaaaaa","when":"2027-01-15T08:00:00Z"}"#

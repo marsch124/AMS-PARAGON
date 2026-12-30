@@ -269,6 +269,22 @@ extension Vault {
                   fm.fileExists(atPath: source.path) else { return nil }
             return source
         }
+        // Build 425: what was planned stands in a slip in the waiting folder, before each step.
+        // Stopped anywhere, the next look goes on from it: a file that was copied is used and
+        // not copied again, and lines that are in the note already are not written again.
+        let folderOfItem = filesRoot.map { $0.appendingPathComponent(item.id.uuidString, isDirectory: true) }
+        let slipURL = (item.files ?? []).isEmpty ? nil : folderOfItem?.appendingPathComponent(FiledSlip.fileName)
+        var slip = slipURL.flatMap { FiledSlip.read($0) } ?? FiledSlip()
+        if !slip.lines.isEmpty {
+            func holds(_ note: Note) -> Bool { slip.lines.contains { note.lines.contains($0) } }
+            // In this note, or in the one it went to then (its project may be found only now).
+            let there: Note? = holds(note) ? note
+                : slip.note == note.relativePath ? nil : (try? loadNote(relativePath: slip.note)).flatMap { holds($0) ? $0 : nil }
+            if let there {
+                SharedFiles.clearFiled(folderOfItem)
+                return there
+            }
+        }
         do {
             for source in sources {
                 let folder = SharedFiles.folder(for: source.lastPathComponent)
@@ -276,12 +292,25 @@ extension Vault {
                 try fm.createDirectory(at: folderURL, withIntermediateDirectories: true)
                 var taken = SharedFiles.takenNames(in: (try? fm.contentsOfDirectory(atPath: folderURL.path)) ?? [])
                 var copied = false
+                if let name = slip.names[source.path.slipKey(under: folderOfItem)] {
+                    let target = folderURL.appendingPathComponent(name)
+                    if fm.contentsEqual(atPath: source.path, andPath: target.path) {
+                        placedNames.append(name)
+                        placedURLs.append(target)
+                        copied = true
+                    }
+                }
                 var lastError: Error = CocoaError(.fileWriteFileExists)
                 // `copyItem` refuses a name that is taken, so a file that appeared since the
                 // listing (iCloud, the other device) is never written over: the next name is tried.
                 for _ in 0..<5 where !copied {
                     let name = SharedFiles.freeName(for: SharedFiles.safeName(source.lastPathComponent, at: item.createdAt), taken: taken)
                     let target = folderURL.appendingPathComponent(name)
+                    // Only a name that is free now: a file of that name is not ours.
+                    if !fm.fileExists(atPath: target.path), let slipURL {
+                        slip.names[source.path.slipKey(under: folderOfItem)] = name
+                        try slip.write(slipURL)
+                    }
                     do {
                         try fm.copyItem(at: source, to: target)
                         placedNames.append(name)
@@ -298,15 +327,57 @@ extension Vault {
             let lines = item.fileLines(placed: placedNames, notePath: note.relativePath)
             guard !lines.isEmpty else { return note }
             for line in lines { note.appendLine(line, under: heading, fromLevel: heading == Material.heading ? 2 : 1) }
-            try save(note)
+            if let slipURL {
+                slip.note = note.relativePath
+                slip.lines = lines
+                try slip.write(slipURL)
+            }
+            // As it is saved, with the file's new date: the copy from before was refused at
+            // its next save.
+            note = try save(note)
         } catch {
+            if let slipURL { try? fm.removeItem(at: slipURL) }
             for url in placedURLs { try? fm.removeItem(at: url) }
             throw error
         }
-        if let filesRoot {
-            try? fm.removeItem(at: filesRoot.appendingPathComponent(item.id.uuidString, isDirectory: true))
-        }
+        SharedFiles.clearFiled(folderOfItem)
         return note
+    }
+}
+
+/// Build 425: how far the filing of one share has come (`fileShared`), in its waiting folder.
+struct FiledSlip: Codable, Equatable {
+    static let fileName = "filed-425.json"
+    /// The note the lines go into, and the lines.
+    var note = ""
+    var lines: [String] = []
+    /// Each waiting file and the name it gets in the notes folder.
+    var names: [String: String] = [:]
+
+    static func read(_ url: URL) -> FiledSlip? {
+        (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(FiledSlip.self, from: $0) }
+    }
+    func write(_ url: URL) throws { try JSONEncoder().encode(self).write(to: url, options: .atomic) }
+}
+
+private extension String {
+    /// A waiting file's place inside its share's folder.
+    func slipKey(under folder: URL?) -> String {
+        guard let folder, hasPrefix(folder.path + "/") else { return self }
+        return String(dropFirst(folder.path.count + 1))
+    }
+}
+
+extension SharedFiles {
+    /// Takes a filed share's waiting folder away. Renamed first, in one step: a folder half
+    /// removed would look like a share that still waits. A rest is cleared by `sweep`.
+    static func clearFiled(_ folder: URL?) {
+        guard let folder else { return }
+        let fm = FileManager.default
+        let aside = folder.deletingLastPathComponent().appendingPathComponent("filed-" + folder.lastPathComponent, isDirectory: true)
+        try? fm.removeItem(at: aside)
+        guard (try? fm.moveItem(at: folder, to: aside)) != nil else { return }
+        try? fm.removeItem(at: aside)
     }
 }
 
