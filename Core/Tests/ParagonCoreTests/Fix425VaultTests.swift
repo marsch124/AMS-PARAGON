@@ -69,4 +69,89 @@ final class Fix425VaultTests: XCTestCase {
         XCTAssertTrue(CloudFiles.exists(vault.url(for: filed.path)))
         XCTAssertEqual(try vault.loadNote(relativePath: "Inbox.md").text, before)
     }
+
+    // MARK: VAULT-2 — a copy that has only partly arrived
+
+    func testACopyThatHasOnlyPartlyArrivedIsNotWholeAndItsRestoreSaysSo() throws {
+        var notes: [Note] = []
+        for name in ["Roof", "Garden", "Shed", "Boat"] {
+            var note = try vault.createNote(kind: .project, title: name)
+            note.text += "\n- [ ] as it was in the copy\n"
+            notes.append(try vault.save(note))
+        }
+        let made = try XCTUnwrap(try vault.makeBackup(reason: "daily"))
+        XCTAssertTrue(try XCTUnwrap(vault.backups().first).isWhole)
+        XCTAssertEqual(vault.backups().first?.noteCount, made.noteCount, "counted from the list as it was counted by walking")
+        // The same copy as another device made it, arriving here under its own name.
+        let backup = VaultBackup(folderName: "2026-12-29 0900~daily", date: Date(timeIntervalSince1970: 1_798_534_800), noteCount: 0, reason: "daily")
+        let folder = vault.backupsURL.appendingPathComponent(backup.folderName)
+        try FileManager.default.copyItem(at: vault.backupsURL.appendingPathComponent(made.folderName), to: folder)
+        // What this device sees while the copy is still arriving: two notes not listed yet.
+        try FileManager.default.removeItem(at: folder.appendingPathComponent(notes[2].relativePath))
+        try FileManager.default.removeItem(at: folder.appendingPathComponent(notes[3].relativePath))
+        for note in notes {
+            var changed = try vault.loadNote(relativePath: note.relativePath)
+            changed.text = changed.text.replacingOccurrences(of: "as it was in the copy", with: "changed since")
+            _ = try vault.save(changed)
+        }
+        // A second vault object: this device has not made the copy and holds nothing about it.
+        let listed = try XCTUnwrap(vault.backups().first { $0.folderName == backup.folderName })
+        XCTAssertEqual(listed.missingNotes, 2)
+        XCTAssertEqual(listed.missingWords, "2 notes missing")
+        let result = try vault.restore(listed)
+        XCTAssertFalse(result.isComplete)
+        XCTAssertEqual(Set(result.failed), [notes[2].relativePath, notes[3].relativePath])
+        XCTAssertFalse(RestoreResult.lineSaysAllWentWell(result.line(stamp: "2026-12-30 09:00")))
+    }
+
+    func testACopyWhoseListHasNotArrivedMayHaveNotesMissing() throws {
+        _ = try vault.createNote(kind: .project, title: "Roof")
+        let backup = try XCTUnwrap(try vault.makeBackup(reason: "daily"))
+        let folder = vault.backupsURL.appendingPathComponent(backup.folderName)
+        try FileManager.default.removeItem(at: folder.appendingPathComponent("signature.txt"))
+        let listed = try XCTUnwrap(vault.backups().first { $0.folderName == backup.folderName })
+        XCTAssertNil(listed.missingNotes)
+        XCTAssertEqual(listed.missingWords, "some notes may be missing")
+        XCTAssertFalse(try vault.restore(listed).isComplete)
+    }
+
+    func testTheListNamesItsFilesAlsoWithAnAtInTheName() {
+        let list = "Projects/Roof.md@1800000000.5@120\nProjects/Mail @ home.md@1800000001.0@80\nAreas/Gone.md@0.0@0@away\nAreas/Full.md@1800000002.0@10@skipped"
+        XCTAssertEqual(CopyCheck.pathsNamed(in: list), ["Projects/Roof.md", "Projects/Mail @ home.md"])
+        XCTAssertEqual(CopyCheck.pathsNamed(in: "x"), [])
+    }
+
+    // MARK: VAULT-5 — a file that could not be copied is marked, so the next copy is made
+
+    func testAFileThatCouldNotBeCopiedIsMarkedInTheCopysList() {
+        let list = "Areas/Home.md@1800000000.0@10\nProjects/Roof.md@1800000000.5@120\nAreas/Gone.md@0.0@0@away"
+        let marked = CopyCheck.marking(skipped: ["Projects/Roof.md", "Areas/Gone.md"], in: list)
+        XCTAssertEqual(marked, "Areas/Home.md@1800000000.0@10\nProjects/Roof.md@1800000000.5@120@skipped\nAreas/Gone.md@0.0@0@away")
+        XCTAssertNotEqual(marked, list, "the next copy must not take the notes for unchanged")
+        XCTAssertEqual(CopyCheck.marking(skipped: [], in: list), list)
+    }
+
+    // MARK: VAULT-8 — a whole copy is not walked again
+
+    func testAWholeCopyIsCountedOnceAndAHalfOneEveryTime() throws {
+        _ = try vault.createNote(kind: .project, title: "Roof")
+        let garden = try vault.createNote(kind: .project, title: "Garden")
+        let backup = try XCTUnwrap(try vault.makeBackup(reason: "daily"))
+        let folder = vault.backupsURL.appendingPathComponent(backup.folderName)
+        let first = try XCTUnwrap(CopyCheck.facts(of: folder))
+        XCTAssertEqual(first.notesNotThere, 0)
+        // Taken out behind its back (never done by PARAGON): a whole copy is not asked again.
+        try FileManager.default.removeItem(at: folder.appendingPathComponent(garden.relativePath))
+        XCTAssertEqual(CopyCheck.facts(of: folder), first)
+        // A copy that is not whole is looked at each time, so it becomes whole when the rest arrives.
+        _ = try vault.createNote(kind: .project, title: "Shed")
+        let second = try XCTUnwrap(try vault.makeBackup(reason: "manual", now: Date().addingTimeInterval(120)))
+        let other = vault.backupsURL.appendingPathComponent("2026-12-29 0900~daily")
+        try FileManager.default.copyItem(at: vault.backupsURL.appendingPathComponent(second.folderName), to: other)
+        let parked = vault.rootURL.appendingPathComponent("parked.md")
+        try FileManager.default.moveItem(at: other.appendingPathComponent(garden.relativePath), to: parked)
+        XCTAssertEqual(CopyCheck.facts(of: other)?.notesNotThere, 1)
+        try FileManager.default.moveItem(at: parked, to: other.appendingPathComponent(garden.relativePath))
+        XCTAssertEqual(CopyCheck.facts(of: other)?.notesNotThere, 0)
+    }
 }
