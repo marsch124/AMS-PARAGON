@@ -50,6 +50,7 @@ public enum TaskBox {
         let ending = String(raw.dropFirst(content.count))
         guard var task = TaskParser.parse(line: content) else { return nil }
         var replacement: String
+        var afterSteps: String?
         let ticksDone = !task.isDone
         if task.isDone {
             let ticked = task
@@ -67,16 +68,38 @@ public enum TaskBox {
                     return Tick(text: ns.replacingCharacters(in: both, with: replacement + end), parentsDone: [])
                 }
             }
+            // Build 425: the line for next time stands after the task's steps.
+            var all = text.components(separatedBy: "\n")
+            let index = ns.substring(to: line.location).components(separatedBy: "\n").count - 1
+            let after = Note(relativePath: "", kind: .resource, body: text.replacingOccurrences(of: "\r\n", with: "\n")).lastLineOfBlock(ofTaskAt: index) + 1
+            if after > index + 1, after < all.count, index < all.count, all[index].hasPrefix(content),
+               ticked.madeNextTime(all[after].trimmingCharacters(in: .newlines), calendar: calendar) {
+                all[index] = replacement + all[index].dropFirst(content.count)
+                all.remove(at: after)
+                return Tick(text: all.joined(separator: "\n"), parentsDone: [])
+            }
         } else {
             task.markDone(at: date)
             replacement = task.serialized
             if let next = task.nextOccurrence(completedOn: DateOnly(date, calendar: calendar), calendar: calendar) {
                 // Build 316: the next copy of a repeat build 315 cannot read carries its id.
                 let taken = Set(TaskParser.parse(text: text).compactMap(\.id))
-                replacement += "\n" + next.withIDForNewRepeat(avoiding: taken).serialized
+                let nextLine = next.withIDForNewRepeat(avoiding: taken).serialized
+                // Build 425: after the task's steps and the text under it, not between them.
+                var all = text.components(separatedBy: "\n")
+                let index = ns.substring(to: line.location).components(separatedBy: "\n").count - 1
+                let last = Note(relativePath: "", kind: .resource, body: text.replacingOccurrences(of: "\r\n", with: "\n")).lastLineOfBlock(ofTaskAt: index)
+                if last > index, last < all.count, all[index].hasPrefix(content) {
+                    let end = String(all[index].dropFirst(content.count))   // "\r" in a Windows text
+                    all[index] = replacement + end
+                    all.insert(nextLine + end, at: last + 1)
+                    afterSteps = all.joined(separator: "\n")
+                } else {
+                    replacement += "\n" + nextLine
+                }
             }
         }
-        let result = ns.replacingCharacters(in: line, with: replacement + ending)
+        let result = afterSteps ?? ns.replacingCharacters(in: line, with: replacement + ending)
         guard ticksDone else { return Tick(text: result, parentsDone: []) }
         // Round 352: the line's number in the text, to find the ticked step among the tasks.
         let lineIndex = ns.substring(to: line.location).components(separatedBy: "\n").count - 1

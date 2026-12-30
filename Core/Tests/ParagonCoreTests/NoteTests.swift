@@ -121,8 +121,9 @@ final class SubtaskNoteTests: XCTestCase {
         XCTAssertEqual(next?.dueDate, DateOnly("2026-09-14"))
         let lines = note.lines
         XCTAssertTrue(lines[2].hasPrefix("- [x] Water plants >2026-09-07 @repeat(weekly) @done("), lines[2])
-        XCTAssertEqual(lines[3], "- [ ] Water plants >2026-09-14 @repeat(weekly)")
-        XCTAssertEqual(lines[4], "    - [ ] Kitchen")
+        // Build 425: the next time stands after the task's steps, not between it and them.
+        XCTAssertEqual(lines[3], "    - [ ] Kitchen")
+        XCTAssertEqual(lines[4], "- [ ] Water plants >2026-09-14 @repeat(weekly)")
     }
 
     func testTaskBlockMovesWithItsSubtasks() {

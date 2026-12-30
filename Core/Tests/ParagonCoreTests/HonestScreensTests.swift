@@ -122,10 +122,10 @@ final class HonestScreensTests: XCTestCase {
 
         // A sync gave the next line an id: still untouched. He changed it: it stays.
         var synced = ticked
-        synced.lines[1] += " ^t0a1b2c"
+        synced.lines[2] += " ^t0a1b2c"   // build 425: it stands after the step
         XCTAssertEqual(synced.reopen(task: synced.tasks[0]), true)
         var touched = ticked
-        touched.lines[1] += " @person(Anna)"
+        touched.lines[2] += " @person(Anna)"
         XCTAssertEqual(touched.reopen(task: touched.tasks[0]), false)
         XCTAssertEqual(touched.tasks.filter { $0.title == "Water the plants" }.count, 2)
     }
