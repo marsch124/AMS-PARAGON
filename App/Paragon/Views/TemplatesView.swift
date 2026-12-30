@@ -457,6 +457,8 @@ struct SnippetSheet: View {
         }
         .padding(20)
         .frame(minWidth: 360)
+        // With words in it, only Cancel closes this.
+        .interactiveDismissDisabled(answers.values.contains { !$0.isEmpty })
     }
 
     private func binding(for question: String) -> Binding<String> {
@@ -518,5 +520,6 @@ struct NewTemplateSheet: View {
         }
         .padding(20)
         .frame(minWidth: 420)
+        .interactiveDismissDisabled(!name.isEmpty)
     }
 }

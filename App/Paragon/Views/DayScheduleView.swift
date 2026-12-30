@@ -509,7 +509,8 @@ struct TimeBlockSheet: View {
         }
         .padding(16)
         .frame(minWidth: 380, minHeight: 380)
-        .interactiveDismissDisabled(saving)
+        // With words in it, only Cancel closes this.
+        .interactiveDismissDisabled(saving || title != (block?.title ?? "") || notes != (block?.notes ?? "ams-para:timeblock"))
         .onAppear(perform: load)
     }
 

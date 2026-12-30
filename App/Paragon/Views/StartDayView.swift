@@ -211,7 +211,8 @@ struct PickingAddField: View {
         let title = CaptureReading(line: line).title
         let before = Set(model.actionsForPlanning(on: day).map(\.id))
         // Build 414: words that could be put nowhere stay in the field.
-        if model.capture(text: line, target: .inbox) == .lost {
+        let caught = model.capture(text: line, target: .inbox)
+        if caught == .lost {
             note = "NOT saved. Your words are still here."
             return
         }
@@ -221,6 +222,8 @@ struct PickingAddField: View {
             .first(where: { !before.contains($0.id) && $0.task.title == title }) {
             model.todayPicks.insert(StartDay.key(ref))
             note = nil
+        } else if caught == .kept {
+            note = "Kept. The Inbox is not here yet, so it is not in today's list. It is filed when the Inbox is here."
         } else {
             // A date he typed for another day: the line is safe in the Inbox, it just does not
             // belong on today's list — say so rather than let it vanish (build 100).
@@ -409,7 +412,9 @@ struct PickingFoot: View {
     /// silently fewer than he asked for (build 100's rule). Then picking is over.
     private func finish() {
         guard !refs.isEmpty else { return }
-        let placed = model.planActions(refs, on: day)
+        // Build 425: a plan that could not be written is not "nothing fitted": the message says
+        // why, and the picks stay.
+        guard let placed = model.planActions(refs, on: day) else { return }
         let text = messageWithCloudNote(placed: placed, asked: refs.count)
         // The caution about notes still coming from iCloud is three sentences: give it time.
         if model.notesWaitingForCloud.isEmpty {

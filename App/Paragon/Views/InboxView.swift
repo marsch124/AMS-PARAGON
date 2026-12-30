@@ -438,7 +438,7 @@ struct InboxTriageView: View {
 
     /// Runs a single-key action on the selected line, unless you are typing in the capture box.
     private func act(_ work: @escaping (TaskRef) -> Bool) -> KeyPress.Result {
-        guard !captureFocused, let ref = selected else { return .ignored }
+        guard !captureFocused, !model.inboxRenaming, let ref = selected else { return .ignored }
         let ids = items.map(\.triageID)
         let after = ids.firstIndex(of: ref.triageID).map { $0 + 1 } ?? 0
         InboxItems.movePick(to: after < ids.count ? ids[after] : ids.last, model: model) { work(ref) }

@@ -285,6 +285,7 @@ struct QuickCaptureView: View {
                 .sheetChrome(title: "Quick capture", tint: SidebarSection.inbox.tint,
                              actionTitle: "Save", canAct: canSave, actionIdentifier: "capture.save",
                              cancel: { if let onCancel { onCancel() } else { dismiss() } }, act: save)
+                .interactiveDismissDisabled(canSave)
         }
     }
 

@@ -101,6 +101,8 @@ struct CloseDayView: View {
         .frame(maxWidth: fillOnPhone, maxHeight: fillOnPhone, alignment: .topLeading)
         .sheetChrome(title: "Close the day", tint: tint, actionTitle: "Done",
                      cancel: { close() }, act: { finish() })
+        // A swipe down is easily made by accident; with words not saved, only Cancel closes this.
+        .interactiveDismissDisabled(lookingBack != shownLookingBack)
         #if os(macOS)
         // 1.0: the cursor starts in the first field, so the first key pressed types (the sheet
         // used to open with the focus ring on Cancel). Escape still cancels.

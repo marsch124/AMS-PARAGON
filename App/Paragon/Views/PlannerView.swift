@@ -135,6 +135,9 @@ struct PlannerDayView: View {
     @State private var draftStart = 9 * 60
     @State private var draftMinutes = 60
     @State private var draftInCalendar = false
+    /// Build 425: Save was pressed and the note has not answered yet; why it said no.
+    @State private var savingDraft = false
+    @State private var draftProblem: String?
     @State private var sheet: PlannerSheet?
 
     /// Six in the morning to eleven at night covers a day without making the column a mile long.
@@ -709,6 +712,8 @@ struct PlannerDayView: View {
         draftStart = start
         draftMinutes = minutes
         draftInCalendar = false
+        savingDraft = false
+        draftProblem = nil
         sheet = .block
     }
 
@@ -718,6 +723,8 @@ struct PlannerDayView: View {
         draftStart = block.start
         draftMinutes = block.minutes
         draftInCalendar = model.isInAppleCalendar(block, on: day)
+        savingDraft = false
+        draftProblem = nil
         sheet = .block
     }
 
@@ -773,11 +780,17 @@ struct PlannerDayView: View {
                 .font(Txt.label)
                 .foregroundStyle(.soft)
                 .fixedSize(horizontal: false, vertical: true)
+            if let draftProblem {
+                Text(draftProblem)
+                    .font(Txt.label)
+                    .foregroundStyle(Theme.attention.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("planner.block.problem")
+            }
             HStack {
                 if let editing {
                     Button("Remove", role: .destructive) {
-                        model.removePlanBlock(editing, on: day)
-                        sheet = nil
+                        if model.removePlanBlock(editing, on: day) { sheet = nil } else { sayInSheet("Not removed. ") }
                     }
                 }
                 Spacer()
@@ -787,11 +800,13 @@ struct PlannerDayView: View {
                 Button("Save", action: saveDraft)
                     .buttonStyle(.filled(Theme.planBlockTint))
                     .keyboardShortcut(.defaultAction)
-                    .disabled(draftTitle.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .disabled(draftTitle.trimmingCharacters(in: .whitespaces).isEmpty || savingDraft)
             }
         }
         .padding(18)
         .frame(minWidth: 360)
+        // A swipe down is easily made by accident; with something changed only Cancel closes this.
+        .interactiveDismissDisabled(draftChanged)
     }
 
     private var calendarBlocksSheet: some View {
@@ -847,17 +862,36 @@ struct PlannerDayView: View {
             : (minutes % 60 == 0 ? "\(minutes / 60) h" : "\(minutes / 60) h \(minutes % 60) min")
     }
 
+    private var draftChanged: Bool {
+        guard let editing else { return !draftTitle.trimmingCharacters(in: .whitespaces).isEmpty }
+        return draftTitle != editing.title || draftStart != editing.start || draftMinutes != editing.minutes
+    }
+
+    /// The app's own message would stand behind the sheet.
+    private func sayInSheet(_ what: String) {
+        draftProblem = what + (model.errorMessage ?? "Try again.")
+        model.errorMessage = nil
+    }
+
     private func saveDraft() {
         let title = draftTitle.trimmingCharacters(in: .whitespaces)
-        guard !title.isEmpty else { return }
+        guard !title.isEmpty, !savingDraft else { return }
+        savingDraft = true
+        draftProblem = nil
         let made = PlanBlock(start: draftStart, end: draftStart + draftMinutes, title: title,
                              index: editing?.index ?? 0)
         // The note and the event are settled in one call, in order: moving a block changes the
         // key the event is found by, so the two cannot be done side by side.
         let previous = editing
         let wanted = draftInCalendar
-        Task { await model.savePlanBlock(made, on: day, replacing: previous, inAppleCalendar: wanted) }
-        sheet = nil
+        let on = day
+        // Build 425: closed only when the note has the block.
+        Task {
+            await model.savePlanBlock(made, on: on, replacing: previous, inAppleCalendar: wanted) { written in
+                savingDraft = false
+                if written { sheet = nil } else { sayInSheet("Not saved. ") }
+            }
+        }
     }
 }
 
