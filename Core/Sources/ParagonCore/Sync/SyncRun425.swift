@@ -165,7 +165,8 @@ public extension ArchivedAlarms {
     /// still to come, and not also in a note that is synced (then that note decides).
     static func tasks(in notes: [Note], synced: Set<String>, now: Date, zone: TimeZone) -> [String: TaskItem] {
         var result: [String: TaskItem] = [:]
-        for note in notes where note.isArchived && !note.isConflictCopy {
+        // Not a shared project: the other person may not have archived it.
+        for note in notes where note.isArchived && !note.isConflictCopy && !note.isShared {
             for task in note.tasks where !task.isDone && task.status != .cancelled {
                 guard let id = task.id, !synced.contains(id), result[id] == nil,
                       let moment = Alarms.wanted(for: task, zone: zone), moment > now else { continue }
@@ -180,5 +181,24 @@ public extension ArchivedAlarms {
         guard !tasks.isEmpty else { return false }
         guard let lastLooked, tasks.isSubset(of: seen) else { return true }
         return now.timeIntervalSince(lastLooked) >= looksAgainAfter || now < lastLooked
+    }
+}
+
+public extension ArchivedAlarms {
+    /// A reminder that is (also) the other person's: in a shared list, or from their folder.
+    /// Its alarm is never taken off because a project was archived here.
+    static func isTheOthers(_ reminder: ReminderRecord, sharedLists: Set<String>) -> Bool {
+        sharedLists.contains(reminder.listName) || SharedTasks.from(inNotes: reminder.notes) != nil
+    }
+}
+
+public extension DeadlineListHome {
+    /// Whether a list is the (renamed) list of deadline alarms: more than half of its open
+    /// reminders carry the deadline line, or, with none open, all it holds do.
+    static func isTheList(_ reminders: [ReminderRecord]) -> Bool {
+        let open = reminders.filter { !$0.isCompleted }
+        let looked = open.isEmpty ? reminders : open
+        let marked = looked.filter { Alarms.deadlineKey(inNotes: $0.notes) != nil }.count
+        return marked > 0 && marked * 2 > looked.count
     }
 }

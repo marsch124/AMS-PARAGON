@@ -91,20 +91,32 @@ public final class SyncEngine {
     /// Build 425 (FUZZ-5, FUZZ-6): the tasks some OTHER device has already seen ticked in
     /// Reminders, read once per run from their sync memories; and whether one of those
     /// memories could not be read (then nothing is known, and no tick is carried over).
-    private var ticksSeenElsewhere: (ids: Set<String>, unsure: Bool)?
-    private func tickSeenElsewhere(_ taskID: String?) -> Bool {
+    private var ticksSeenElsewhere: (ids: Set<String>, openAt: [String: Date], unsure: Bool)?
+    /// `tickedAt`: when the reminder was ticked. Another device that synced the task as OPEN
+    /// after that moment has dealt with the tick (he took it off again there, and Reminders
+    /// here has not caught up): then nothing is carried either.
+    private func tickSeenElsewhere(_ taskID: String?, tickedAt: Date?) -> Bool {
         if ticksSeenElsewhere == nil {
-            var ids = Set<String>(), unsure = false
-            for file in vault.otherSyncStateFiles(currentDeviceID: deviceID) {
+            var ids = Set<String>(), openAt: [String: Date] = [:], unsure = false
+            // A memory not written for 30 days is a device no longer in use: it says nothing.
+            for file in vault.otherSyncStateFiles(currentDeviceID: deviceID)
+            where (file.modifiedAt ?? .distantPast) > now().addingTimeInterval(-30 * 86_400) {
                 guard let other = try? vault.loadSyncState(deviceID: file.deviceName) else {
-                    if (file.modifiedAt ?? .distantPast) > now().addingTimeInterval(-30 * 86_400) { unsure = true }
+                    unsure = true
                     continue
                 }
-                for (id, link) in other.links where TickCarry.wasOpen(link.lastReminderFingerprint) == false { ids.insert(id) }
+                for (id, link) in other.links {
+                    switch TickCarry.wasOpen(link.lastReminderFingerprint) {
+                    case false?: ids.insert(id)
+                    case true?: openAt[id] = max(openAt[id] ?? .distantPast, link.lastSyncedAt)
+                    case nil: break
+                    }
+                }
             }
-            ticksSeenElsewhere = (ids, unsure)
+            ticksSeenElsewhere = (ids, openAt, unsure)
         }
         guard let seen = ticksSeenElsewhere, !seen.unsure, let taskID else { return true }
+        if let open = seen.openAt[taskID], open > (tickedAt ?? .distantPast) { return true }
         return seen.ids.contains(taskID)
     }
 
@@ -293,7 +305,8 @@ public final class SyncEngine {
         let writtenAt = Dictionary(allNotes.map { ($0.relativePath, $0.modifiedAt) }, uniquingKeysWith: { a, _ in a })
         var allTaskIDs = Set(allNotes.flatMap { $0.tasks.compactMap(\.id) })
         /// Build 425 (SYNC-2): the tasks that are in an archived note now.
-        let archivedTaskIDs = Set(allNotes.filter(\.isArchived).flatMap { $0.tasks.compactMap(\.id) })
+        // Not of a shared project: the other person may not have archived it.
+        let archivedTaskIDs = Set(allNotes.filter { $0.isArchived && !$0.isShared }.flatMap { $0.tasks.compactMap(\.id) })
         var notesByPath: [String: Note] = [:]
         var dirtyPaths = Set<String>()
         /// Every change made to a note during the run, so it can be applied again to a fresher
@@ -981,6 +994,7 @@ public final class SyncEngine {
                         // device saw it); his own alarms and the reminder stay. A project
                         // that is put back gets the alarm again through the mark (step 4).
                         if !reminder.isCompleted, archivedTaskIDs.contains(taskID),
+                           !ArchivedAlarms.isTheOthers(reminder, sharedLists: sharedLists),
                            let quieter = ArchivedAlarms.without(own: link.ownAlarm, in: reminder) {
                             do {
                                 try await write.update(quieter)
@@ -1115,6 +1129,8 @@ public final class SyncEngine {
             // 5. Reminders without a link: import into the note that owns the list.
             for found in remindersByID.values.sorted(by: { $0.identifier < $1.identifier }) where !handledReminderIDs.contains(found.identifier) {
                 let reminder = inThisTimeZone(found)
+                // An alarm before a deadline is never taken in as a task, whatever list it is in.
+                guard Alarms.deadlineKey(inNotes: found.notes) == nil else { continue }
                 guard var path = pathForList[reminder.listName] else { continue }
                 if let ours = knownListIDs[reminder.listName], existingListIDs.contains(ours),
                    !reminder.listID.isEmpty, reminder.listID != ours {
@@ -1247,7 +1263,7 @@ public final class SyncEngine {
                       let found = try? await store.findReminders(quiet.keys.sorted().map { ReminderLookup(taskID: $0, identifier: "") }) {
                 var taken = 0, settled = true
                 for (taskID, reminder) in found.sorted(by: { $0.key < $1.key }) where !reminder.isCompleted {
-                    guard let task = quiet[taskID],
+                    guard let task = quiet[taskID], !ArchivedAlarms.isTheOthers(reminder, sharedLists: sharedLists),
                           let quieter = ArchivedAlarms.without(own: Alarms.own(in: reminder.alarms, for: task, zone: timeZone), in: reminder) else { continue }
                     guard taken < ArchivedAlarms.mostPerRun else { settled = false; break }
                     do {
@@ -1264,7 +1280,7 @@ public final class SyncEngine {
             }
 
             // 5c. Build 423: the alarms 7 days and 1 day before each project's deadline.
-            try await settleDeadlineAlarms(notes: allNotes, holdsList: holdsLists && otherDevicesSynced, state: &state, report: &report)
+            try await settleDeadlineAlarms(notes: allNotes, noteLists: Set(listForPath.values), holdsList: holdsLists && otherDevicesSynced, state: &state, report: &report)
         } catch {
             // Keep what was achieved so far; the next run continues from here instead of redoing it.
             if case SyncEngineError.stopped = error { persistNotesOrForget(writing: false) } else { persistNotesOrForget() }
@@ -1404,7 +1420,7 @@ public final class SyncEngine {
         let carriesTick = !firstLink && !restoredNoteWins && reminder.isCompleted && !task.isDone
             && Self.fingerprint(task, parentPrefix: parentPrefix) != link.lastTaskFingerprint
             && TickCarry.wasOpen(link.lastReminderFingerprint) == true
-            && !tickSeenElsewhere(task.id)
+            && !tickSeenElsewhere(task.id, tickedAt: reminder.completedAt)
         if carriesTick {
             var unticked = reminder
             unticked.isCompleted = false
@@ -1590,7 +1606,7 @@ public final class SyncEngine {
     ///   in Apple Reminders is not made again until the deadline moves.
     /// - A reminder for a project this device does not know (its notes have not arrived, a
     ///   new phone) is left exactly as it is.
-    private func settleDeadlineAlarms(notes: [Note], holdsList: Bool, state: inout SyncState, report: inout SyncReport) async throws {
+    private func settleDeadlineAlarms(notes: [Note], noteLists: Set<String> = [], holdsList: Bool, state: inout SyncState, report: inout SyncReport) async throws {
         func refused(_ what: String, _ error: Error) throws {
             if error is CancellationError { throw error }
             if case SyncEngineError.stopped = error { throw error }
@@ -1611,14 +1627,18 @@ public final class SyncEngine {
         var deadlineListName = DeadlineListHome.name(in: lists, known: state.deadlineAlarms.values.compactMap(\.listID))
         // Review 7: a device that remembers nothing (a new phone) knows a renamed list by
         // what is in it. Only looked for when a list would otherwise be made.
-        if deadlineListName == nil, !wanted.isEmpty {
-            for list in lists.sorted(by: { ($0.name, $0.id) < ($1.name, $1.id) }) {
-                guard let held = try? await store.reminders(inList: list.name),
-                      held.contains(where: { Alarms.deadlineKey(inNotes: $0.notes) != nil }) else { continue }
+        // At most once an hour, never a list a note uses, and only a list whose open
+        // reminders are mostly deadline alarms (one alarm dragged into another list is not it).
+        if deadlineListName == nil, !wanted.isEmpty,
+           state.deadlineListLookedAt.map({ now().timeIntervalSince($0) >= ArchivedAlarms.looksAgainAfter || now() < $0 }) ?? true {
+            state.deadlineListLookedAt = now()
+            for list in lists.sorted(by: { ($0.name, $0.id) < ($1.name, $1.id) }) where !noteLists.contains(list.name) {
+                guard let held = try? await store.reminders(inList: list.name), DeadlineListHome.isTheList(held) else { continue }
                 deadlineListName = list.name
                 break
             }
         }
+        if deadlineListName != nil { state.deadlineListLookedAt = nil }
         let listIsThere = deadlineListName != nil
         if let deadlineListName, deadlineListName != Alarms.deadlineList {
             report.warnings.append("The Reminders list \"\(Alarms.deadlineList)\" is called \"\(deadlineListName)\" now; the alarms before a deadline stay in it.")

@@ -81,6 +81,8 @@ public struct SyncState: Codable, Equatable, Sendable {
     /// looked at (to take PARAGON's own alarm off), and when. Older builds leave it out.
     public var archivedQuietSeen: Set<String> = []
     public var archivedQuietAt: Date?
+    /// Build 425: when this device last looked through all lists for a renamed deadline list.
+    public var deadlineListLookedAt: Date?
 
     public init() {}
 
@@ -104,6 +106,7 @@ public struct SyncState: Codable, Equatable, Sendable {
         deadlineGoneSince = try c.decodeIfPresent([String: Date].self, forKey: .deadlineGoneSince) ?? [:]
         archivedQuietSeen = try c.decodeIfPresent(Set<String>.self, forKey: .archivedQuietSeen) ?? []
         archivedQuietAt = try c.decodeIfPresent(Date.self, forKey: .archivedQuietAt)
+        deadlineListLookedAt = try c.decodeIfPresent(Date.self, forKey: .deadlineListLookedAt)
     }
 
     public static let encoder: JSONEncoder = {

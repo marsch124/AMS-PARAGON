@@ -574,4 +574,62 @@ final class Fix425SyncTests: XCTestCase {
         let one = "Projects/Caf\u{E9}.md", two = "Projects/Cafe\u{301}.md"
         XCTAssertEqual(task.withIDForNewRepeat(avoiding: [], in: one).id, task.withIDForNewRepeat(avoiding: [], in: two).id)
     }
+
+    // Second look 1: the other person's reminders keep their alarms.
+    func testAnArchiveNeverQuietensTheOtherPersonsReminders() throws {
+        let nine = try XCTUnwrap(moment("2027-01-12", "09:00"))
+        let theirs = ReminderRecord(listName: "Trip", title: "Book hotel", notes: "ams-para-from: Ann", alarms: [nine])
+        XCTAssertTrue(ArchivedAlarms.isTheOthers(theirs, sharedLists: []))
+        XCTAssertTrue(ArchivedAlarms.isTheOthers(ReminderRecord(listName: "Trip", title: "Book hotel"), sharedLists: ["Trip"]))
+        XCTAssertFalse(ArchivedAlarms.isTheOthers(ReminderRecord(listName: "Trip", title: "Book hotel"), sharedLists: ["Home"]))
+        var shared = Note(relativePath: "Archive/Projects/Trip.md", kind: .archive, body: "- [ ] Book hotel >2027-01-12 ^t111111\n")
+        XCTAssertEqual(ArchivedAlarms.tasks(in: [shared], synced: [], now: clock, zone: zone).count, 1)
+        shared.frontmatter.set("shared-with", "Ann")
+        XCTAssertTrue(shared.isShared)
+        XCTAssertTrue(ArchivedAlarms.tasks(in: [shared], synced: [], now: clock, zone: zone).isEmpty)
+    }
+
+    // Second look 2: he took the tick off on the phone, the phone synced; Reminders on the
+    // Mac still shows the tick.
+    func testATickTakenOffOnAnotherDeviceIsNotCarriedWhileRemindersLags() async throws {
+        try note("Trip", "- [ ] Call the bank >2027-01-11\n")
+        try await engine.run()
+        let phone = device("phone", vault)
+        try await phone.run()
+        let ticked = clock
+        // The phone's memory: open, synced an hour after the tick. Its change of words is in
+        // the note; Reminders here still holds the tick.
+        var trip = try vault.loadNote(relativePath: "Projects/Trip.md")
+        var task = try XCTUnwrap(trip.tasks.first)
+        task.title = "Call the bank about the card"
+        XCTAssertTrue(trip.replace(task: task))
+        try vault.save(trip, force: true)
+        var memory = try vault.loadSyncState(deviceID: "phone")
+        let id = try XCTUnwrap(task.id)
+        memory.links[id]?.lastSyncedAt = clock.addingTimeInterval(3600)
+        try vault.save(syncState: memory, deviceID: "phone")
+        store.simulateUserEdit(identifier: try XCTUnwrap(store.records.values.first).identifier) { $0.isCompleted = true; $0.completedAt = ticked }
+        try await engine.run()
+        XCTAssertFalse(try XCTUnwrap(vault.loadNote(relativePath: "Projects/Trip.md").tasks.first).isDone, "the tick came back")
+    }
+
+    // Second look 3 and 4.
+    func testOnlyAListOfDeadlineAlarmsIsTakenForTheRenamedList() {
+        let alarm = ReminderRecord(listName: "X", title: "Shed: deadline tomorrow", notes: Alarms.notes(nil, withDeadlineKey: Alarms.deadlineKey("p-0123456789ab", 1)))
+        let plain = ReminderRecord(listName: "X", title: "Buy milk")
+        XCTAssertTrue(DeadlineListHome.isTheList([alarm, alarm]))
+        XCTAssertTrue(DeadlineListHome.isTheList([alarm, alarm, plain]))
+        XCTAssertFalse(DeadlineListHome.isTheList([alarm, plain, plain]), "one alarm dragged into an ordinary list")
+        XCTAssertFalse(DeadlineListHome.isTheList([plain]))
+        XCTAssertFalse(DeadlineListHome.isTheList([]))
+    }
+
+    func testADeadlineAlarmDraggedIntoANotesListIsNotTakenInAsATask() async throws {
+        try note("Shed", "- [ ] Buy wood\n", due: "2027-02-20")
+        for _ in 1...2 { try await engine.run() }
+        let alarm = try XCTUnwrap(store.records.values.first { Alarms.deadlineKey(inNotes: $0.notes) != nil })
+        store.simulateUserEdit(identifier: alarm.identifier) { $0.listName = "Shed" }
+        for _ in 1...2 { try await engine.run() }
+        XCTAssertEqual(try vault.loadNote(relativePath: "Projects/Shed.md").tasks.map(\.title), ["Buy wood"])
+    }
 }
