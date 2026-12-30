@@ -10,9 +10,11 @@ The version is shown as 1.0 (425) in Settings › About, at the foot of the Mac 
 - **A date, time or deadline you change reaches Apple Reminders within seconds**, on the iPhone also when you leave PARAGON right after the change. Before: at the next timed sync, up to a whole interval later, so an alarm could come late or not at all.
 - PARAGON syncs with Reminders half a minute after it opens. Before: only after the first timed interval.
 - **A task you change while a sync is running keeps your words.** Before, the sync could write the older words back.
-- **Archiving a project stops PARAGON's alarms for its open tasks.** Before, they went on ringing. Alarms you set yourself in Reminders stay. Take the project out of the archive and the alarms are back.
+- **Archiving a project stops PARAGON's alarms for its open tasks.** Before, they went on ringing. Alarms you set yourself in Reminders stay. Take the project out of the archive and the alarms are back. A project you share is left alone, because the other person may still need its alarms.
+- **A tick you make in Apple Reminders stays**, also when the task's day or words were changed in PARAGON before the next sync, or when your other device syncs first. Before, the tick was taken off again.
 - A deadline you took away stops ringing also when the device that set its alarm is gone.
-- Renaming the list "PARAGON Deadlines" in Reminders no longer doubles the deadline alarms.
+- Renaming the list "PARAGON Deadlines" in Reminders no longer doubles the deadline alarms, also on a new phone.
+- A deadline alarm you put off to a later day in Reminders is left alone.
 - A repeating task ticked on two devices no longer makes two different next lines, and its next reminder comes one sync sooner.
 - A sync that the iPhone put to sleep half-way starts afresh. Before, it carried on with what it had read earlier.
 - A sync problem is shown once, not at every timed sync. A sync that takes longer than five minutes says so.
@@ -23,7 +25,7 @@ The version is shown as 1.0 (425) in Settings › About, at the foot of the Mac 
 - The question "Remove its reminders too?" goes away when you have already put the project back.
 
 ### Fixed: the Inbox and other notes in iCloud
-- **A line sent to PARAGON waits a moment while iCloud is still bringing a newer Inbox**: a share, a line from another app, an idea ticked in Seedboard, the line of a voice note. Before, it was written into the old Inbox, and that could leave a second one named "(conflict …)". It waits two minutes at most.
+- **A line sent to PARAGON waits a moment while iCloud is still bringing a newer Inbox**: a share, a line from another app, an idea ticked in Seedboard, the line of a voice note. Before, it was written into the old Inbox, and that could leave a second one named "(conflict …)". It waits two minutes at most. PARAGON also gives iCloud a few seconds after a start, and when the Mac wakes.
 - A rename that was cut off because PARAGON was closed is finished at the next start, so no note keeps a link to the old name.
 - A share with pictures or PDFs is filed once, also when PARAGON is closed in the middle.
 - Sharing several links at once makes a line for each. One that could not be read is named.
@@ -32,7 +34,7 @@ The version is shown as 1.0 (425) in Settings › About, at the foot of the Mac 
 
 ### Fixed: backups
 - A backup that is incomplete says how many notes are missing, and a restore says which could not be put back. Before, it looked whole.
-- A backup that was cut off, because the storage was full, is made again. Before, it waited until a note changed.
+- A backup that was cut off, because the storage was full, is made again. Before, it waited until a note changed. The copy made before a restore is always a complete new one in that case.
 - The daily backup is made on every new day, also on a Mac that stays open overnight.
 
 ### Fixed: writing
@@ -69,11 +71,17 @@ The version is shown as 1.0 (425) in Settings › About, at the foot of the Mac 
 - **A reminder, a widget or a link that starts PARAGON opens the right page.** Before, the press could be lost while the notes were opening.
 - A task ticked on a widget counts for the day you pressed it, not the day PARAGON opened, and it is ticked once only.
 - Ticked tasks leave the widgets also while notes are still coming from iCloud, and every widget's number follows at once.
+- Where the clocks go forward at midnight (Cairo, the Azores), tomorrow no longer counts as today.
 - Links work to notes with a % in the title, and to notes called Mail, Capture, Record or Timeblock.
 
 ### Fixed: Make project
 - It leaves out your template's sample tasks, and a question you have answered is not repeated.
 - After a recording, with another message on the screen, the Make project page opens once you close the message. Before, nothing happened.
+
+### New lines you may see
+- "Saved. It goes into its note in a moment.": iCloud is bringing a newer Inbox; the line follows.
+- "A task from Steward is in the Inbox: its project is not on this device."
+- Under Details in Edit, a note you put back carries a line `put-back`. It tells your other devices to keep its tasks. Leave it.
 
 ### Ready for later
 - An idea ticked on a project's map in Seedboard will tick its task here. This works from the next Seedboard on.

@@ -1,0 +1,16 @@
+Build 425 (30 Dec 2026) — Reliability. Nothing looks different.
+iPhone and iPad:
+1. Add a task with a time 10 minutes from now and leave PARAGON at once. Apple Reminders has it within a minute, and it rings.
+2. Move a task to tomorrow and leave PARAGON. Its alarm in Apple Reminders has moved too.
+3. Tick a task in Apple Reminders, then change its day in PARAGON. The tick stays.
+4. Remove a small test project with its reminders, then Put back. Its reminders are there again after a minute.
+5. Close PARAGON fully, then tap a line on a widget. The right note opens.
+6. Tick a task on a widget. It leaves the widget at once.
+7. Type in Close the day, then swipe the page down. PARAGON keeps your words.
+8. Share two links at once from another app. Each gets its own line in the Inbox.
+9. Record a thought, lock the iPhone and take a real phone call. The words are kept, and the card says it if the recording ended early.
+Mac:
+1. While typing in a page, press Command-N. The new page opens when you close the one you are in.
+2. Archive a test project that has a task with a time. Its alarm is gone in Apple Reminders; the reminder is still there.
+3. Settings › Backups: the list opens, and a copy that is not complete says how many notes are missing.
+4. Leave PARAGON open overnight. In the morning Time Blocks stands on the new day and there is a new backup.
