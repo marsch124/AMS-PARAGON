@@ -691,12 +691,7 @@ public enum TaskParser {
         rest = extract(movedRegex, from: rest) { moved = Int($0) ?? moved }
         rest = extract(snoozeRegex, from: rest) { snooze = DateOnly($0) ?? snooze }
         let restNS = rest as NSString
-        // Build 425: with two dates on the line, the LAST one is the task's day, and the other
-        // stays among the words. A rewrite puts the day after the words, so the first one
-        // (builds up to 424) changed places with the other at every rewrite, and the task's
-        // day with it. A date that is no day (`>2026-13-01`) stays a word too.
-        if let due = dueRegex.matches(in: rest, range: NSRange(location: 0, length: restNS.length))
-            .last(where: { DateOnly(restNS.substring(with: $0.range(at: 1))) != nil }) {
+        if let due = dueRegex.firstMatch(in: rest, range: NSRange(location: 0, length: restNS.length)) {
             dueDate = DateOnly(restNS.substring(with: due.range(at: 1)))
             if due.range(at: 2).location != NSNotFound {
                 dueTime = TimeOfDay(restNS.substring(with: due.range(at: 2)))
