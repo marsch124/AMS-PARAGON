@@ -2833,8 +2833,9 @@ final class AppModel: ObservableObject {
     /// written while notes still come from iCloud. The list that is there loses those lines, or
     /// the widget would draw them open again. Its day and its time stay as they were.
     func takeOffWidgets(_ ticks: [WidgetTick]) {
+        // Drawn again in any case: a tick that could not be made must not stay drawn as ticked.
         guard !ticks.isEmpty, let container = Self.widgetContainerURL,
-              let old = WidgetSnapshot.read(fromContainer: container) else { return }
+              let old = WidgetSnapshot.read(fromContainer: container) else { return Self.reloadWidgets() }
         let new = old.settled(ticks)
         guard new != old else { return Self.reloadWidgets() }
         do {
