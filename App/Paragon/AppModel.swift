@@ -2090,6 +2090,9 @@ final class AppModel: ObservableObject {
     private func dayTurned(from was: DateOnly, to today: DateOnly) {
         // "Caught today" counted yesterday's captures until the app was started again.
         loadCaughtToday()
+        // Time Blocks stood on "today": it goes on to the new one. A day he chose stays.
+        let planned = DayTurn.plannerDay(shown: plannerDay, was: was, today: today)
+        if planned != plannerDay { plannerDay = planned }
     }
 
     /// One look at a time, numbered like the background re-read: one that has not come back
