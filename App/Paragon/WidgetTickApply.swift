@@ -16,6 +16,9 @@ extension AppModel {
     /// iCloud goes back into the file and waits. A tick that could not be made is said, once
     /// (audit finding 17); one whose task is done already is not.
     func applyWidgetTicks() {
+        // Build 425: not in the few seconds after a start or a return; the pause calls this at
+        // its end (`drainOutboxAtFront`). The ticks stay in their file.
+        guard !frontPausePending else { return }
         // No notes at all: the notes folder could not be read (there is always an Inbox). Every
         // tick would be judged "task gone", so they are left in their file for the next look.
         guard let vault, !notes.isEmpty, let container = Self.widgetContainerURL else { return }
@@ -111,13 +114,17 @@ extension AppModel {
                         // "Please make your change again" is not said for a change that was made again.
                         if !hadProblem { errorMessage = nil }
                     } else {
+                        if !hadProblem { errorMessage = nil }
                         notMade.append(WidgetSnapshot.widgetTitle(tick.title))
                         log("widget tick dropped, the note could not be saved: \(tick.notePath)")
                     }
                 case .wait:
                     // The re-read found a newer copy on its way from iCloud.
+                    if !hadProblem { errorMessage = nil }
                     wait(tick)
                 case .gone:
+                    // He changed nothing in the app himself: only the line about the tick is said.
+                    if !hadProblem { errorMessage = nil }
                     gone(tick, in: second.note)
                 }
             case .wait:

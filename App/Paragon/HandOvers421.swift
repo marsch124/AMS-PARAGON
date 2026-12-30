@@ -336,6 +336,12 @@ extension AppModel {
             pause = NewerCopyWait.pause(awayFor: away, inCloud: inCloud)
             if pause > 0 { CloudFiles.startDownload(inbox) }
         }
+        // A second return while a pause runs (a system sheet, a quick look at another app): the
+        // pause that runs does the look at its end. It must not be ended here without one.
+        if pause == 0, frontPausePending {
+            if lookFirst { checkForExternalChanges() }
+            return
+        }
         // Set before the look: a wait that seems over at this moment must not file the line now.
         if pause > 0 { Self.frontPauseUntil = Date().addingTimeInterval(pause) }
         // Numbered: an older pause that ends must not end a newer one.
@@ -344,12 +350,22 @@ extension AppModel {
         if lookFirst { checkForExternalChanges() }
         guard pause > 0, let root = vault?.rootURL else { _ = drainOutbox(); return }
         Task { @MainActor [weak self] in
+            let until = Date().addingTimeInterval(pause)
             try? await Task.sleep(for: .seconds(pause))
             guard Self.frontPauseNumber == number else { return }
             Self.frontPauseUntil = nil
             guard let self, self.vault?.rootURL == root else { return }
+            // Slept through (iOS held the app, the Mac slept): iCloud had no time in between, so
+            // the few seconds start again now.
+            if Date() > until.addingTimeInterval(10) {
+                self.drainOutboxAtFront(awayFor: .infinity, lookFirst: true)
+                return
+            }
             self.checkForExternalChanges()
             _ = self.drainOutbox()
+            // Both waited for the same few seconds.
+            self.applyWidgetTicks()
+            self.syncAgainIfIOSStoppedOne()
         }
     }
 

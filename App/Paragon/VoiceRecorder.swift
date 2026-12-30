@@ -2210,6 +2210,7 @@ extension VoiceRecorder {
                                                   intoProject: late.project)
                 }) else { continue }
                 Self.waiting.removeAll { $0.path == late.path && $0.transcript == late.transcript }
+                if !tasks.isEmpty { model.datesChangedHere() }   // build 425
                 model.reload()
                 continue
             }
@@ -2236,6 +2237,7 @@ extension VoiceRecorder {
                                               intoDay: late.day.flatMap { DateOnly($0) })
             }) else { continue }
             Self.waiting.removeAll { $0.path == late.path && $0.transcript == late.transcript }
+            if !tasks.isEmpty { model.datesChangedHere() }   // build 425
             model.reload()
         }
     }
@@ -2253,6 +2255,8 @@ extension AppModel {
             let filed = try vault.fileVoiceThoughtNote(thought, today: today, into: place, project: project)
             // Build 425: before the lists are read again (that takes a moment).
             if filed.listed { saved(filed.path) }
+            // "Remind me at three": Reminders learns of it shortly, not at the next timed sync.
+            if !thought.finalTaskItems().isEmpty { datesChangedHere() }
             reload()
             if !filed.listed {
                 // The Inbox could not take it now (still coming from iCloud): the line and the

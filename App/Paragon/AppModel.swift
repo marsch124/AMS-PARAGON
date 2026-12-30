@@ -3347,8 +3347,17 @@ final class AppModel: ObservableObject {
         changeSync = nil
         guard case .run(let at) = quietSyncAfterChangePlan(syncRunning: isSyncing) else { return }
         changeSync = Task { [weak self] in
+            let planned = max(at, Date())
             try? await Task.sleep(for: .seconds(max(0, at.timeIntervalSinceNow)))
             guard !Task.isCancelled, let self, self.changeSyncDue != nil else { return }
+            // Slept through (iOS held the app, the Mac slept): not in the very moment of the
+            // return, when the notes on this device are the old ones. A few seconds later.
+            if Date() > planned.addingTimeInterval(10) {
+                self.changeSyncNotBefore = Date().addingTimeInterval(NewerCopyWait.pauseAtFront + 2)
+                self.changeSync = nil
+                self.planQuietSyncAfterChange()
+                return
+            }
             // Let go of before the sync: its end plans afresh and must not cancel itself.
             self.changeSync = nil
             await self.runQuietSyncAfterChange()
@@ -3382,6 +3391,10 @@ final class AppModel: ObservableObject {
         if QuietSyncAfterChange.plansRemovalAgain(after: end, dueAtStart: removalDueAtStart, dueNow: removalSyncDue) {
             planQuietSyncAfterRemoval()
         }
+        #if os(iOS)
+        // Back in front already when the stopped sync noticed it: started again from here.
+        if end == .toldToStop, UIApplication.shared.applicationState == .active { syncAgainIfIOSStoppedOne() }
+        #endif
     }
 
     /// A restore, a folder move or a rehearsal held the sync and is over (also when it was
@@ -3398,6 +3411,8 @@ final class AppModel: ObservableObject {
         #if DEBUG
         if TestVault.isWanted { return }
         #endif
+        // In the seconds after a return the pause calls this at its end (`drainOutboxAtFront`).
+        guard !frontPausePending else { return }
         guard vault != nil, QuietSyncAfterChange.startsOnReturn(
             oneWasStopped: syncWasStoppedByIOS, syncRunning: isSyncing,
             hasAccess: EKEventStore.authorizationStatus(for: .reminder) == .fullAccess) else { return }
@@ -3458,13 +3473,19 @@ final class AppModel: ObservableObject {
 
     /// A change waits and the gates are open; when it is due does not count on leaving.
     private var changeWaitsForSync: Bool {
+        // Not for the sync after opening alone: nothing was changed.
+        guard !changeSyncIsForOpeningOnly else { return false }
         if case .run = quietSyncAfterChangePlan(syncRunning: false) { return true }
         return false
     }
 
     private func endLeavingSync(timeUp: Bool, round: Int) {
         guard round == leavingRound, leavingSyncAwake != .invalid else { return }
-        if timeUp { log("iOS gave no more time: a running sync stops before its next write; what waits goes on when PARAGON is back") }
+        if timeUp {
+            log("iOS gave no more time: a running sync stops before its next write; what waits goes on when PARAGON is back")
+            // Known at once: the sync itself may only notice after PARAGON is back in front.
+            if isSyncing { syncWasStoppedByIOS = true }
+        }
         UIApplication.shared.endBackgroundTask(leavingSyncAwake)
         leavingSyncAwake = .invalid
         // What still waits is planned the usual way (a running sync plans at its own end).
@@ -6674,6 +6695,8 @@ final class AppModel: ObservableObject {
             if !extra.isEmpty { flash(extra, seconds: 6) }
             return 0
         }
+        // Build 425: a dated task ticked on a board must not go on ringing.
+        if ticked > 0 { datesChangedHere() }
         reload()
         guard filed > 0 || kept > 0 else {
             if !extra.isEmpty { flash(extra, seconds: 6) }
