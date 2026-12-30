@@ -240,16 +240,15 @@ extension AppModel {
     /// `amspara://<title>?id=<project id>`: the link to a note; for a project it carries the
     /// hidden id, so it still opens after a rename. An older PARAGON reads only the title.
     func link(to note: Note) -> String {
-        let plain = WidgetSnapshot.link(toNoteTitled: note.displayTitle)
-        guard let id = index.projectID(of: note) else { return plain }
-        return plain + "?id=" + id
+        guard let id = index.projectID(of: note) else { return WidgetSnapshot.link(toNoteTitled: note.displayTitle) }
+        return WidgetSnapshot.link(toNoteTitled: note.displayTitle, projectID: id)
     }
 
     /// The note a link names: the project with the link's id first, else the note with the title.
     func note(forLink url: URL) -> Note? {
         let id = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "id" }?.value
         if let project = index.project(withID: id) { return project }
-        guard let host = url.host?.removingPercentEncoding, !host.isEmpty else { return nil }
+        guard let host = WidgetSnapshot.title(inLink: url) else { return nil }
         return index.note(matching: host)
     }
 }

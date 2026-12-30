@@ -27,7 +27,7 @@ struct MarkdownPreview: View {
         }
         .environment(\.openURL, OpenURLAction { url in
             guard url.scheme == Self.linkScheme else { return .systemAction }
-            let reference = url.host.flatMap { $0.removingPercentEncoding } ?? ""
+            let reference = url.host(percentEncoded: false) ?? ""
             if !reference.isEmpty { model.open(reference: reference) }
             return .handled
         })

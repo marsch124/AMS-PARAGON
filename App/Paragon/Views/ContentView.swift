@@ -305,7 +305,7 @@ struct ContentView: View {
         .onReceive(EveningReminder.shared.$reviewRequests) { count in
             guard EveningReminder.shared.takeOpenRequest(.weeklyReview, upTo: count) else { return }
             model.arrived(by: .reminder)
-            model.afterUpdate {
+            model.onceOpen {
                 guard model.vault != nil else { return }
                 model.openSection(.review)
             }
@@ -319,6 +319,8 @@ struct ContentView: View {
                     // Build 317: tasks ticked on a widget, and the focus timer's Live Activity.
                     model.applyWidgetTicks()
                     model.syncFocusActivity()
+                    // Build 425: Calendar may have been allowed, or not, in the system's settings.
+                    model.lookAtCalendarAccess()
                     // Build 411 (review): the device line is tried again at each return to the app.
                     model.noteThisDevice()
                     // Build 423: the one question about alarms, once on each device.
@@ -365,7 +367,10 @@ struct ContentView: View {
         // switching back to PARAGON never looked at the outbox. A to-do sent from AMS Seedboard
         // now lands in the Inbox the moment PARAGON comes to the front.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            model.afterUpdate { model.drainOutbox() }
+            model.afterUpdate {
+                model.drainOutbox()
+                model.lookAtCalendarAccess()
+            }
         }
         // Build 285: on the Mac the Map lives in its own window. Choosing it in the sidebar
         // opens (or fronts) that window and leaves this one where it was.
@@ -436,7 +441,8 @@ struct ContentView: View {
     /// The one way a reminder's press is answered (build 267), for the morning and the evening
     /// alike, so the two can never answer a press in different ways. In this order:
     ///
-    /// 1. No vault: nothing to open. The press is dropped, never kept for hours.
+    /// 1. No vault: nothing to open. The press is dropped, never kept for hours. Build 425: a
+    ///    vault that is just being opened is waited for, ten seconds at most (`onceOpen`).
     /// 2. Everything else happens **a turn later**, never in the update that brought the press
     ///    (build 246): a sheet changed mid-update is what iOS has crashed on before (build 232).
     /// 3. **The same screen is already open: it stays as it is**, with what was typed in it.
@@ -450,8 +456,7 @@ struct ContentView: View {
     ///    that too. It is a dialog and not a sheet, so `activeSheet` does not say it is there.
     /// 5. Nothing is open: the screen opens.
     private func answerReminder(opening sheet: AppSheet) {
-        guard model.vault != nil else { return }
-        model.afterUpdate {
+        model.onceOpen {
             guard model.vault != nil else { return }
             if model.activeSheet == sheet { return }
             if model.activeSheet != nil || model.focusQuestionPending || model.whatNext != nil {

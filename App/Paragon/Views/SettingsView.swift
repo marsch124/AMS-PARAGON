@@ -1078,9 +1078,9 @@ struct WidgetStatusSection: View {
                 refresh()
             }
             .disabled(!folderFound)
-            if !model.notesWaitingForCloud.isEmpty {
+            if !model.notesTheWidgetsWaitFor.isEmpty {
                 // Build 261: the widget is not written from part of the vault.
-                Text("Not written while \(model.notesWaitingForCloud.count) notes are still coming from iCloud: it would show only part of your notes.")
+                Text("Not written while \(model.notesTheWidgetsWaitFor.count) notes are still coming from iCloud: it would show only part of your notes.")
                     .font(Txt.label)
                     .foregroundStyle(Theme.attention.ink)
                     .fixedSize(horizontal: false, vertical: true)
