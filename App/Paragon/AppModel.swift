@@ -5249,7 +5249,7 @@ final class AppModel: ObservableObject {
         if let event {
             // Build 425: said when it has happened. It was said before the event was looked for.
             Task {
-                let gone = await deleteTimeBlock(event)
+                let gone = await deleteTimeBlock(event, saysNotFound: false)
                 await loadPlanLinks(for: day)
                 switch gone {
                 case true?: flash("Block removed, and from Apple Calendar")
@@ -6709,7 +6709,7 @@ final class AppModel: ObservableObject {
     /// True when the event is gone from Apple Calendar by this, false when it was not found there,
     /// nil when it could not be removed; the error message then says why (build 425).
     @discardableResult
-    func deleteTimeBlock(_ block: TimeBlock) async -> Bool? {
+    func deleteTimeBlock(_ block: TimeBlock, saysNotFound: Bool = true) async -> Bool? {
         guard calendarStore.hasAccess else {
             errorMessage = "PARAGON needs Calendar access to remove this event. Allow it in \(DeviceWords.systemSettings) › Privacy & Security › Calendars."
             return nil
@@ -6720,6 +6720,8 @@ final class AppModel: ObservableObject {
             await loadTimeBlocks()
             eventsByDay[block.day] = nil
             await loadEvents(for: block.day)
+            // `saysNotFound` false: the caller says it in its own message.
+            if !found, saysNotFound { flash("\u{201C}\(block.title)\u{201D} was not found in Apple Calendar. Nothing was removed.") }
             return found
         } catch {
             errorMessage = error.localizedDescription
