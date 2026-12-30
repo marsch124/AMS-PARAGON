@@ -95,7 +95,7 @@ extension AppModel {
         guard let now = try? vault.loadNote(relativePath: path) else { return nil }
         let fresh = now.withFreshMarks(for: gone, avoiding: index.taskMarks())
         if fresh.text != now.text {
-            guard save(fresh) else { return nil }
+            guard save(fresh.saysPutBack()) else { return nil }
             log("put back: \(gone.count) task(s) of \(path) get new reminders")
         }
         return true

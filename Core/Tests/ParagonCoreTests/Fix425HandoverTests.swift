@@ -518,6 +518,55 @@ final class Fix425HandoverTests: XCTestCase {
         XCTAssertEqual(PutBack.current(list, now: now + 8 * 86_400), [])
     }
 
+    // Review 6: a task made from another app's key keeps its mark, so only the line in the
+    // note (`put-back:`) protects it. A device before build 425 does not read that line.
+    func testAKeyedTaskPutBackIsNotCancelledByTheOtherDevice() async throws {
+        let store = InMemoryRemindersStore(lists: ["Reminders"])
+        var clock = Date()
+        func device(_ id: String) -> SyncEngine {
+            let e = SyncEngine(vault: vault, store: store, deviceID: id)
+            e.now = { clock }
+            return e
+        }
+        try write("---\ntitle: Shed\ntype: project\n---\n# Shed\n\n## Tasks\n- [ ] Order timber ^taaaaaaaaaaaa\n", "Projects/Shed.md")
+        let mac = device("mac"), phone = device("phone")
+        for _ in 0..<4 { try await mac.run(); clock += 4000; try await phone.run(); clock += 4000 }
+        XCTAssertEqual(store.records.count, 1)
+        // Removed and put back, twice: the second time counts as well.
+        var stamps: [Date] = []
+        for _ in 1...2 {
+            let whole = try vault.loadNote(relativePath: "Projects/Shed.md")
+            try vault.trash(whole)
+            _ = try await mac.releaseReminders(of: whole, .delete)
+            clock += 3600
+            let back = try vault.restore(try XCTUnwrap(vault.deletedNotes().first), at: clock)
+            stamps.append(try XCTUnwrap(PutBackStamp.moment(in: back)))
+            XCTAssertEqual(back.withFreshMarks(for: ["taaaaaaaaaaaa"]).text, back.text)
+            for _ in 1...3 { clock += 130; try await phone.run() }
+            for _ in 1...3 { clock += 130; try await mac.run() }
+            let task = try XCTUnwrap(try vault.loadNote(relativePath: "Projects/Shed.md").tasks.first)
+            XCTAssertEqual(task.status, .open)
+            XCTAssertEqual(task.id, "taaaaaaaaaaaa")
+            XCTAssertEqual(store.records.values.filter { !$0.isCompleted }.count, 1)
+            clock += 4000
+            try await phone.run()
+        }
+        XCTAssertGreaterThan(stamps[1], stamps[0])
+    }
+
+    func testUndoOfMakeProjectSaysPutBackOnlyForAnIdeaWithAMark() throws {
+        for mark in ["", " ^taaaaaaaaaaaa"] {
+            let line = "- [ ] Build a shed" + mark
+            try write("---\ntitle: Inbox\ntype: inbox\n---\n# Inbox\n\n## Tasks\n\n", "Inbox.md")
+            let undo = MakeProject.UndoSlip(key: "k", projectPath: "Projects/Shed.md", projectID: "p-0123456789ab", title: "Shed", words: "Build a shed",
+                                            inboxPath: "Inbox.md", taken: [.init(index: 8, line: line)], isTask: true, taskID: mark.isEmpty ? nil : "taaaaaaaaaaaa")
+            guard case .back = vault.putIdeaBack(undo) else { return XCTFail("not back") }
+            let inbox = try vault.loadNote(relativePath: "Inbox.md")
+            XCTAssertTrue(inbox.text.contains(line))
+            XCTAssertEqual(PutBackStamp.moment(in: inbox) != nil, !mark.isEmpty)
+        }
+    }
+
     // MARK: Make project and the template
 
     func testSampleTasksAndAnsweredQuestionsStayOut() throws {

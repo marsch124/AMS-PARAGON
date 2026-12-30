@@ -314,7 +314,11 @@ final class MakeProject423Tests: XCTestCase {
         // Undone in the other order than made: each still finds its place.
         XCTAssertEqual(vault.putIdeaBack(bath.undo), .back(.sameSpot))
         XCTAssertEqual(vault.putIdeaBack(shed.undo), .back(.sameSpot))
-        XCTAssertEqual(try inboxBytes(vault), inboxText)
+        // Build 425: the line had a hidden id, so the Inbox also says when it was put back.
+        var now = try inbox(vault)
+        XCTAssertNotNil(PutBackStamp.moment(in: now))
+        now.frontmatter.remove(PutBackStamp.key)
+        XCTAssertEqual(now.text, inboxText)
     }
 
     /// Undo pressed twice (or the same slip read again on a restart): nothing the second

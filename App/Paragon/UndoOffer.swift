@@ -208,10 +208,14 @@ extension AppModel {
             flash(UndoWording.noteBeingUpdated(title: removed.title))
             return false
         }
+        // Build 425: a sync has dealt with the removal already, so its reminder may be gone.
+        // Else the reminder still stands, and nothing needs saying.
+        let reminderMayBeGone = removed.id.map { !removedHere.contains($0) } ?? false
         var outcome: TaskPutBack = .alreadyThere
         let result = vault.saveEach([current]) { fresh in
             var updated = fresh
             outcome = updated.putBack(removed)
+            if reminderMayBeGone { updated = updated.saysPutBack() }
             return outcome == .alreadyThere ? nil : updated
         }
         reload()

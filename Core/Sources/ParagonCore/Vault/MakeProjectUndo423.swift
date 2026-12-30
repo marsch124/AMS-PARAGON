@@ -357,14 +357,15 @@ public extension Vault {
 
     /// Step two of Undo: the idea's lines go back into the Inbox **as it is on disk now**.
     /// `wrote` is handed the Inbox as it was read and as it was written (for the sync's books).
-    func putIdeaBack(_ undo: MakeProject.UndoSlip,
+    /// Build 425: an idea with a hidden mark may have lost its reminder; the Inbox says so.
+    func putIdeaBack(_ undo: MakeProject.UndoSlip, at moment: Date = Date(),
                      wrote: ((_ before: Note, _ after: Note) -> Void)? = nil) -> MakeProject.IdeaBack {
         guard let path = undo.inboxPath, !undo.taken.isEmpty else { return .nothingToPutBack }
         // Twice: a note changed on disk between the read and the write is read again.
         for _ in 0..<2 {
             guard let inbox = try? loadNote(relativePath: path) else { return .later }
             guard let change = MakeProject.puttingBack(undo, into: inbox) else { return .wasBack }
-            if let saved = try? save(change.note) {
+            if let saved = try? save(undo.taskID == nil ? change.note : change.note.saysPutBack(at: moment)) {
                 wrote?(inbox, saved)
                 return .back(change.place)
             }

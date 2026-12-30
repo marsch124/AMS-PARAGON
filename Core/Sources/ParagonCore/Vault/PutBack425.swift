@@ -71,6 +71,15 @@ public enum PutBack {
 }
 
 public extension Note {
+    /// The note saying that it (or a task in it) was put back at this moment: every device that
+    /// reads it knows the missing reminders went with the removal (`PutBackStamp`). A later
+    /// put-back writes a later moment.
+    func saysPutBack(at moment: Date = Date()) -> Note {
+        var note = self
+        note.frontmatter.set(PutBackStamp.key, PutBackStamp.words(for: moment))
+        return note
+    }
+
     /// The note with a new hidden mark on each open task in `ids`; nothing else in it changes.
     /// `taken`: marks that stand in other notes.
     func withFreshMarks(for ids: Set<String>, avoiding taken: Set<String> = []) -> Note {

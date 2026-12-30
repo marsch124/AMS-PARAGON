@@ -107,7 +107,7 @@ public extension MakeProject {
         // No deadline answered is no deadline: a day that stands in the template is not his.
         if answers.deadline == nil, note.frontmatter.string("due") != nil { note.frontmatter.set("due", "") }
         if answers.sharedWith.compactMap(SharedTasks.cleanName).isEmpty { note.frontmatter.remove("shared-with") }
-        for stray in ["deleted", "deleted-from", "former-paths", "archived"] { note.frontmatter.remove(stray) }
+        for stray in ["deleted", "deleted-from", "former-paths", "archived", PutBackStamp.key] { note.frontmatter.remove(stray) }
         setFacts(on: &note, title: title, id: id, key: key, answers: answers)
 
         // Read back: every task the plain form would have is a task here too. A template can
