@@ -276,7 +276,14 @@ extension Vault {
         let slipURL = (item.files ?? []).isEmpty ? nil : folderOfItem?.appendingPathComponent(FiledSlip.fileName)
         var slip = slipURL.flatMap { FiledSlip.read($0) } ?? FiledSlip()
         if !slip.lines.isEmpty {
-            func holds(_ note: Note) -> Bool { slip.lines.contains { note.lines.contains($0) } }
+            // By the lines of the files, whose names are their own. A line of words or a web
+            // link may stand in the note from another time; it counts only when there is no
+            // other line, and then all of them must be there.
+            let fileLines = slip.lines.filter { $0 != "- " + item.lineText }
+            func holds(_ note: Note) -> Bool {
+                fileLines.isEmpty ? slip.lines.allSatisfy { note.lines.contains($0) }
+                                  : fileLines.contains { note.lines.contains($0) }
+            }
             // In this note, or in the one it went to then (its project may be found only now).
             let there: Note? = holds(note) ? note
                 : slip.note == note.relativePath ? nil : (try? loadNote(relativePath: slip.note)).flatMap { holds($0) ? $0 : nil }

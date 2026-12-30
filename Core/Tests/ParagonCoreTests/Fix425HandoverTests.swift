@@ -382,6 +382,28 @@ final class Fix425HandoverTests: XCTestCase {
     }
 
     /// The note handed back is the saved one: the next save of it is not refused.
+    // Review 4: the web link of the share stands in the note already; its picture does not.
+    func testALineFromAnotherTimeDoesNotCountAsFiled() throws {
+        let fm = FileManager.default
+        let root = vault.rootURL.appendingPathComponent(".staged", isDirectory: true)
+        var share = CaptureItem(text: "Roof", url: "https://example.com/roof", asTask: false)
+        share.files = ["\(share.id.uuidString)/0/roof.png"]
+        let folder = root.appendingPathComponent(share.id.uuidString, isDirectory: true)
+        try fm.createDirectory(at: folder.appendingPathComponent("0"), withIntermediateDirectories: true)
+        try Data("picture".utf8).write(to: folder.appendingPathComponent("0/roof.png"))
+        var inbox = try vault.inboxNote()
+        var slip = FiledSlip()
+        slip.note = inbox.relativePath
+        slip.names = ["0/roof.png": "roof.png"]
+        slip.lines = share.fileLines(placed: ["roof.png"], notePath: inbox.relativePath)
+        XCTAssertEqual(slip.lines.count, 2)
+        inbox.appendLine(slip.lines[0], under: "Notes")
+        try vault.save(inbox)
+        try slip.write(folder.appendingPathComponent(FiledSlip.fileName))
+        let note = try vault.capture(share, filesRoot: root)
+        XCTAssertEqual(note.lines.filter { $0.contains("roof.png") }.count, 1, note.body)
+    }
+
     func testTheNoteOfAShareCanBeSavedAgain() throws {
         let root = vault.rootURL.appendingPathComponent(".staged", isDirectory: true)
         let id = UUID()
