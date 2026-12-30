@@ -98,6 +98,8 @@ public extension Vault {
     func finishRenames(_ slips: RenameSlips, notes: [Note], now: Date = Date())
         -> [(slip: RenameSlip, rewritten: Int, failed: [String])] {
         var done: [(slip: RenameSlip, rewritten: Int, failed: [String])] = []
+        // No notes read yet says nothing about a rename: the slips wait for a full list.
+        guard !notes.isEmpty else { return done }
         let titles = notes.filter { !$0.isConflictCopy }.map(\.displayTitle)
         for slip in slips.all() {
             let standing = slip.standing(titles: titles, oldPathIsThere: CloudFiles.exists(url(for: slip.oldPath)), now: now)

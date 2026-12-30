@@ -173,7 +173,9 @@ final class Fix425VaultTests: XCTestCase {
         slips.add(RenameSlip(oldTitle: "Roof", newTitle: "New roof", oldPath: roof.relativePath, at: start))
         _ = try vault.rename(roof, to: "New roof")
         XCTAssertTrue(try vault.loadNote(relativePath: garden.relativePath).text.contains("[[Roof]]"))
-        // The next start.
+        // The next start, before the notes are read: the slip waits.
+        XCTAssertTrue(vault.finishRenames(slips, notes: [], now: start.addingTimeInterval(30)).isEmpty)
+        XCTAssertEqual(slips.all().count, 1)
         let done = vault.finishRenames(slips, notes: try vault.allNotes(), now: start.addingTimeInterval(60))
         XCTAssertEqual(done.count, 1)
         XCTAssertEqual(done.first?.rewritten, 1)
