@@ -6488,6 +6488,8 @@ final class AppModel: ObservableObject {
         // Build 368: the same moments — the vault has opened, the app came to the front — are when
         // Finance Steward's messages are read and the project list is written again.
         defer { syncSteward() }
+        // Build 425: a put-back whose reminders could not be looked at then.
+        lookAtPutBacks()
         var filed = 0
         var kept = 0
         var ticked = 0

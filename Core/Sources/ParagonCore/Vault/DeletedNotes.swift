@@ -186,7 +186,7 @@ public extension Vault {
 
     /// Puts a deleted note back where it was, or beside it when that name is taken again.
     @discardableResult
-    func restore(_ deleted: DeletedNote) throws -> Note {
+    func restore(_ deleted: DeletedNote, at moment: Date = Date()) throws -> Note {
         try stopIfHeld()
         let source = deletedFolderURL.appendingPathComponent(deleted.fileName)
         // Build 414: never waits for iCloud here (this runs on the main thread).
@@ -202,6 +202,8 @@ public extension Vault {
         note.hasByteOrderMark = Vault.startsWithByteOrderMark(data)
         note.frontmatter.remove("deleted")
         note.frontmatter.remove("deleted-from")
+        // Build 425: its reminders may have gone with it; a note without tasks has none.
+        if !note.openTasks.isEmpty { note = note.saysPutBack(at: moment) }
 
         var target = deleted.originalPath
         if target.isEmpty {
