@@ -123,6 +123,19 @@ public enum StewardLink {
         case inbox(CaptureItem)
     }
 
+    /// The messages of one event are taken in the order they were sent: while one stays in its
+    /// box, the later ones of that event stay too. A "link" that waits is never done after the
+    /// "unlink" that followed it. Not for ever: a message older than `projectWait` holds none.
+    public struct Order {
+        private var held: Set<String> = []
+        public init() {}
+        public func mayTake(_ m: EventBridge.Message) -> Bool { !held.contains(m.event) }
+        /// This message could not be done now and stays.
+        public mutating func stays(_ m: EventBridge.Message, now: Date = Date()) {
+            if m.known != nil, now.timeIntervalSince(m.sent) < projectWait { held.insert(m.event) }
+        }
+    }
+
     /// How long a message waits for its project, like a hand-over line.
     public static let projectWait: TimeInterval = 24 * 3600
 

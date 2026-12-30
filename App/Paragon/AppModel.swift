@@ -540,6 +540,8 @@ final class AppModel: ObservableObject {
     /// The lines that wait for their project in this look, and those he was told about.
     var handOverWaitingNow: Set<UUID> = []
     var handOverWaitSaid: Set<UUID> = []
+    /// Build 425: the words of the Seedboard ticks this look gave up; he is told.
+    var ticksGivenUp: [String] = []
     /// The task marks in the notes, read once per look at the waiting list (nil: not read yet).
     var handOverMarksInNotes: Set<String>?
     /// Build 421: the keys of the tasks filed in this run, so a key is not added twice by two
@@ -3757,6 +3759,7 @@ final class AppModel: ObservableObject {
             reload()
             flash("\u{201C}\(restored.displayTitle)\u{201D} is back")
             show(restored)
+            dropReminderQuestions(answeredBy: restored)
             remindAgain(afterPuttingBack: restored.relativePath)
             return true
         } catch {
@@ -6492,6 +6495,7 @@ final class AppModel: ObservableObject {
         var detours: [HandOverDetour] = []
         var wereThere = 0
         handOverWaitingNow = []
+        ticksGivenUp = []
         handOverMarksInNotes = nil
         // The notes are read again after every look, so what an earlier look filed is in
         // `handOverMarksInNotes` by now — or he removed it, and the key may come again.
@@ -6549,15 +6553,17 @@ final class AppModel: ObservableObject {
         let newWaiters = !handOverWaitingNow.isSubset(of: handOverWaitSaid)
         handOverWaitSaid.formUnion(handOverWaitingNow)
         // Said in the same message as whatever else this look did, so neither hides the other.
-        let waitWords = newWaiters ? " " + Self.waitMessage(waiters) : ""
+        let extra = [newWaiters ? Self.waitMessage(waiters) : "", SeedboardTick.givenUp(ticksGivenUp)]
+            .filter { !$0.isEmpty }.joined(separator: " ")
+        let waitWords = extra.isEmpty ? "" : " " + extra
         kept -= min(kept, waiters)
         guard filed + kept + ticked > 0 else {
-            if newWaiters { flash(Self.waitMessage(waiters), seconds: 6) }
+            if !extra.isEmpty { flash(extra, seconds: 6) }
             return 0
         }
         reload()
         guard filed > 0 || kept > 0 else {
-            if newWaiters { flash(Self.waitMessage(waiters), seconds: 6) }
+            if !extra.isEmpty { flash(extra, seconds: 6) }
             return 0
         }
         // Build 421: one thing that went into a project is named, with Show; a detour says why.
@@ -6572,7 +6578,7 @@ final class AppModel: ObservableObject {
             lastCaptureMessage = kept == 0
                 ? "\(filed) captured item\(filed == 1 ? "" : "s") filed"
                 : "\(filed) filed, \(kept) kept for later"
-            if newWaiters { lastCaptureMessage = (lastCaptureMessage ?? "") + "." + waitWords }
+            if !extra.isEmpty { lastCaptureMessage = (lastCaptureMessage ?? "") + "." + waitWords }
         }
         return filed
     }
@@ -7951,6 +7957,19 @@ final class AppModel: ObservableObject {
         guard reminderQuestion != nil else { return }
         reminderQuestion = nil
         reminderQuestions.answered()
+        nextReminderQuestion()
+    }
+
+    /// Build 425: a note that is back needs its reminders; nothing is asked about them.
+    func dropReminderQuestions(answeredBy back: Note) {
+        let isAbout: (ReminderQuestion) -> Bool = { PutBack.place(of: $0.note, among: [back]) != nil }
+        reminderQuestions.drop(where: isAbout)
+        guard let shown = reminderQuestion, isAbout(shown) else { return }
+        reminderQuestion = nil
+        nextReminderQuestion()
+    }
+
+    private func nextReminderQuestion() {
         guard reminderQuestions.current != nil else { return }
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .milliseconds(600))

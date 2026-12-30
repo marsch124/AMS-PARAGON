@@ -10,13 +10,24 @@ import Foundation
 /// one that says `doneByKey` (`Abilities`).
 public extension SeedboardDone {
     static let projectPlace = "project"
-    /// How long a tick waits for its task: the task may be on its way from another device.
-    static let wait: TimeInterval = 24 * 3600
+    /// How long a tick waits for its task, as a hand-over waits for its project: the task may
+    /// be on its way from another device. Then once more after a second look (`firstMiss`).
+    static let wait: TimeInterval = NoteIndex.handOverWait
 
     /// The task's hidden mark, worked out from the key the way a hand-over's is.
     var taskMark: String? { CaptureItem(text: words, key: key).taskMark }
     /// True when this tick names its task by a key.
     var namesItsTask: Bool { place == Self.projectPlace }
+}
+
+public extension SeedboardTick {
+    /// What he is told when ticks are given up: nothing was changed in his notes.
+    static func givenUp(_ words: [String]) -> String {
+        guard let first = words.first else { return "" }
+        return words.count == 1
+            ? "A tick from Seedboard was not used: \u{201C}\(first)\u{201D} is not in your notes."
+            : "\(words.count) ticks from Seedboard were not used: their tasks are not in your notes."
+    }
 }
 
 /// What a tick by key did.
@@ -35,8 +46,9 @@ public extension Vault {
     /// in whichever live note it was moved to. Each note is read from its file at this moment.
     /// Never makes a task, never goes by words. Throws what `loadNote` and `save` throw, so a
     /// note still on its way from iCloud keeps the line waiting.
+    /// `arriving` and `firstMiss`: as for `NoteIndex.place(for:)`.
     func tickByKey(_ done: SeedboardDone, in index: NoteIndex, at date: Date = Date(),
-                   now: Date = Date(), arriving: Bool = false) throws -> SeedboardTick {
+                   now: Date = Date(), arriving: Bool = false, firstMiss: Date? = nil) throws -> SeedboardTick {
         guard done.namesItsTask, let mark = done.taskMark else { return .notThere }
         var places: [String] = []
         if let project = index.project(withID: done.targetID), !project.isArchived { places.append(project.relativePath) }
@@ -57,6 +69,8 @@ public extension Vault {
         if arriving { return .wait }
         let age = now.timeIntervalSince(date)
         // A day ahead of the clock is a wrong clock, not a new line.
-        return age < SeedboardDone.wait && age > -SeedboardDone.wait ? .wait : .notThere
+        if age < SeedboardDone.wait, age > -SeedboardDone.wait { return .wait }
+        guard let firstMiss else { return .wait }
+        return now.timeIntervalSince(firstMiss) < NoteIndex.handOverSecondLook ? .wait : .notThere
     }
 }

@@ -19,6 +19,8 @@ public enum SyncWait {
         public mutating func ask(_ question: Question) { line.append(question) }
         /// The one shown has been answered; the next takes its turn.
         public mutating func answered() { if !line.isEmpty { line.removeFirst() } }
+        /// Build 425: questions that have no ground any more leave the line, also the one shown.
+        public mutating func drop(where noGround: (Question) -> Bool) { line.removeAll(where: noGround) }
     }
 
     public enum Step: Equatable, Sendable {

@@ -104,14 +104,17 @@ extension AppModel {
         let waiting = store.messages(.toParagon)
         guard !waiting.isEmpty else { return }
         flushPendingEdits()
-        for message in waiting {
+        var order = StewardLink.Order()
+        for message in waiting where order.mayTake(message) {
             // Build 425: a project that is not here yet is waited for, a day; then the task's
             // words go into the Inbox.
             switch StewardLink.turn(of: message, notes: notes) {
             case .now: break
-            case .wait: continue
+            case .wait:
+                order.stays(message)
+                continue
             case .inbox(let item):
-                guard let vault, (try? vault.capture(item)) != nil else { continue }
+                guard let vault, (try? vault.capture(item)) != nil else { order.stays(message); continue }
                 store.done(message, in: .toParagon)
                 log("Steward: a task's project is not here; filed in the Inbox")
                 reload()
@@ -126,12 +129,14 @@ extension AppModel {
             case .edit(let changed):
                 var all = true
                 for note in changed where !save(note) { all = false }
-                if all { store.done(message, in: .toParagon) }
+                if all { store.done(message, in: .toParagon) } else { order.stays(message) }
             case .make(let title, let due, let event):
                 var extra = [(Note.stewardEventKey, event)]
                 if let due { extra.append(("due", due)) }
                 if makeNoteQuietly(kind: .project, title: title, extraFrontmatter: extra) != nil {
                     store.done(message, in: .toParagon)
+                } else {
+                    order.stays(message)
                 }
             }
         }

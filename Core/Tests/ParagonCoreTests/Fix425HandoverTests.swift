@@ -27,6 +27,23 @@ final class Fix425HandoverTests: XCTestCase {
         XCTAssertEqual(try index().project(withID: "p-0123456789ab")?.relativePath, renamed.relativePath)
     }
 
+    // Review 3: link, then unlink, while the project is not here yet.
+    func testALaterStewardMessageNeverOvertakesAnEarlierOne() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let link = EventBridge.Message(.link, event: "e1", path: "Projects/Shed.md", id: "a", sent: now - 60)
+        let unlink = EventBridge.Message(.unlink, event: "e1", id: "b", sent: now - 30)
+        let other = EventBridge.Message(.unlink, event: "e2", id: "c", sent: now - 20)
+        XCTAssertEqual(StewardLink.turn(of: link, notes: [], now: now), .wait)
+        var order = StewardLink.Order()
+        order.stays(link, now: now)
+        XCTAssertFalse(order.mayTake(unlink))
+        XCTAssertTrue(order.mayTake(other))
+        // After a day nothing is held up by it any more.
+        var later = StewardLink.Order()
+        later.stays(link, now: now + 25 * 3600)
+        XCTAssertTrue(later.mayTake(unlink))
+    }
+
     // HAND-2
     func testAStewardMessageWaitsADayForItsProjectAndThenGoesToTheInbox() throws {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
@@ -316,6 +333,11 @@ final class Fix425HandoverTests: XCTestCase {
         let old = [ShareProjects.Project(id: "p-0123456789ab", title: "Shed")]
         XCTAssertEqual(ShareProjects.projects(in: try index(), before: old, waiting: 1), old)
         XCTAssertEqual(ShareProjects.projects(in: try index(), before: old, waiting: 0), [])
+        // Review 9: one that is in Removed is not on its way.
+        try write("---\ntitle: Shed\ntype: project\nid: p-0123456789ab\n---\n# Shed\n", "Projects/Shed.md")
+        try vault.trash(try vault.loadNote(relativePath: "Projects/Shed.md"))
+        XCTAssertEqual(vault.deletedProjectIDs(), ["p-0123456789ab"])
+        XCTAssertEqual(ShareProjects.projects(in: try index(), before: old, waiting: 1, removed: vault.deletedProjectIDs), [])
     }
 
     // Found by the storage lane: a share is filed exactly once, wherever PARAGON was stopped.
@@ -365,6 +387,28 @@ final class Fix425HandoverTests: XCTestCase {
     }
 
     /// The note handed back is the saved one: the next save of it is not refused.
+    // Review 4: the web link of the share stands in the note already; its picture does not.
+    func testALineFromAnotherTimeDoesNotCountAsFiled() throws {
+        let fm = FileManager.default
+        let root = vault.rootURL.appendingPathComponent(".staged", isDirectory: true)
+        var share = CaptureItem(text: "Roof", url: URL(string: "https://example.com/roof"), asTask: false)
+        share.files = ["\(share.id.uuidString)/0/roof.png"]
+        let folder = root.appendingPathComponent(share.id.uuidString, isDirectory: true)
+        try fm.createDirectory(at: folder.appendingPathComponent("0"), withIntermediateDirectories: true)
+        try Data("picture".utf8).write(to: folder.appendingPathComponent("0/roof.png"))
+        var inbox = try vault.inboxNote()
+        var slip = FiledSlip()
+        slip.note = inbox.relativePath
+        slip.names = ["0/roof.png": "roof.png"]
+        slip.lines = share.fileLines(placed: ["roof.png"], notePath: inbox.relativePath)
+        XCTAssertEqual(slip.lines.count, 2)
+        inbox.appendLine(slip.lines[0], under: "Notes")
+        try vault.save(inbox)
+        try slip.write(folder.appendingPathComponent(FiledSlip.fileName))
+        let note = try vault.capture(share, filesRoot: root)
+        XCTAssertEqual(note.lines.filter { $0.contains("roof.png") }.count, 1, note.body)
+    }
+
     func testTheNoteOfAShareCanBeSavedAgain() throws {
         let root = vault.rootURL.appendingPathComponent(".staged", isDirectory: true)
         let id = UUID()
@@ -411,10 +455,37 @@ final class Fix425HandoverTests: XCTestCase {
         let done = try XCTUnwrap(item.seedboardDone)
         let hour: TimeInterval = 3600
         XCTAssertEqual(try vault.tickByKey(done, in: try index(), at: item.createdAt, now: item.createdAt + hour), .wait)
-        XCTAssertEqual(try vault.tickByKey(done, in: try index(), at: item.createdAt, now: item.createdAt + 25 * hour), .notThere)
+        // A day old: only after a second look, five minutes after the first (as a hand-over).
+        XCTAssertEqual(try vault.tickByKey(done, in: try index(), at: item.createdAt, now: item.createdAt + 25 * hour), .wait)
+        XCTAssertEqual(try vault.tickByKey(done, in: try index(), at: item.createdAt, now: item.createdAt + 25 * hour, firstMiss: item.createdAt + 25 * hour - 60), .wait)
+        XCTAssertEqual(try vault.tickByKey(done, in: try index(), at: item.createdAt, now: item.createdAt + 25 * hour, firstMiss: item.createdAt), .notThere)
+        // Its project is a file that is not downloaded: up to a week, whatever was missed.
+        let away = NoteIndex.projectMayArrive(for: item, arriving: false, notesWaiting: 1, now: item.createdAt + 25 * hour)
+        XCTAssertEqual(try vault.tickByKey(done, in: try index(), at: item.createdAt, now: item.createdAt + 25 * hour, arriving: away, firstMiss: item.createdAt), .wait)
+        XCTAssertEqual(SeedboardTick.givenUp(["Order timber"]), "A tick from Seedboard was not used: \u{201C}Order timber\u{201D} is not in your notes.")
         XCTAssertEqual(try vault.tickByKey(done, in: try index(), at: item.createdAt, now: item.createdAt + 25 * hour, arriving: true), .wait)
         try write("---\ntitle: Other\ntype: project\n---\n# Other\n\n- [ ] Order timber ^taaaaaaaaaaaa\n", "Projects/Other.md")
         XCTAssertEqual(try vault.tickByKey(done, in: try index(), at: item.createdAt, now: item.createdAt + hour), .ticked)
+    }
+
+    // MARK: The review of the fix round
+
+    // Review 2: the question about the reminders of a removed note that is back.
+    func testTheReminderQuestionGoesWhenTheNoteIsBack() throws {
+        try write("---\ntitle: Trip\ntype: project\n---\n# Trip\n\n- [ ] Pack ^t1a2b3c\n", "Projects/Trip.md")
+        try write("---\ntitle: Boat\ntype: project\n---\n# Boat\n\n- [ ] Paint ^t1a2b3d\n", "Projects/Boat.md")
+        let trip = try vault.loadNote(relativePath: "Projects/Trip.md"), boat = try vault.loadNote(relativePath: "Projects/Boat.md")
+        try vault.trash(trip)
+        XCTAssertNil(PutBack.place(of: trip, among: try vault.allNotes()))
+        // Another note took the name: it is still not the removed one, and Put back says where.
+        try write("---\ntitle: Trip\ntype: project\n---\n# Trip\n\n- [ ] Other ^t1a2b3e\n", "Projects/Trip.md")
+        XCTAssertNil(PutBack.place(of: trip, among: try vault.allNotes()))
+        let back = try vault.restore(try XCTUnwrap(vault.deletedNotes().first))
+        XCTAssertEqual(PutBack.place(of: trip, among: try vault.allNotes())?.relativePath, back.relativePath)
+        var line = SyncWait.Questions<Note>()
+        line.ask(trip); line.ask(boat)
+        line.drop { PutBack.place(of: $0, among: [back]) != nil }
+        XCTAssertEqual(line.current?.relativePath, boat.relativePath)
     }
 
     // MARK: Make project and the template
