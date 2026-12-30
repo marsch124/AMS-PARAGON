@@ -21,7 +21,8 @@ extension AppModel {
     /// changes.
     func setPlace(_ place: ReminderPlace?, for ref: TaskRef) {
         flushPendingEdits()
-        guard var note = note(at: ref.notePath), let live = note.liveTask(for: ref.task), !live.isDone else { return }
+        guard var note = note(at: ref.notePath), let live = note.liveTask(for: ref.task) else { return sayTaskIsGone(ref) }
+        guard !live.isDone else { return }
         var changed: TaskItem = live
         changed.place = place
         guard changed != live, note.rewrite(task: live, with: changed) else { return }
@@ -36,7 +37,7 @@ extension AppModel {
     /// Links a task to a person, or takes the link off (nil).
     func setPerson(_ name: String?, for ref: TaskRef) {
         flushPendingEdits()
-        guard var note = note(at: ref.notePath), let live = note.liveTask(for: ref.task) else { return }
+        guard var note = note(at: ref.notePath), let live = note.liveTask(for: ref.task) else { return sayTaskIsGone(ref) }
         var changed: TaskItem = live
         changed.person = name.flatMap { PersonName.clean($0) }
         guard changed != live, note.rewrite(task: live, with: changed) else { return }
@@ -51,7 +52,10 @@ extension AppModel {
     /// The people on a note's `people:` line.
     func setNotePeople(_ names: [String], on note: Note) {
         flushPendingEdits()
-        guard let live = self.note(at: note.relativePath) else { return }
+        guard let live = self.note(at: note.relativePath) else {
+            errorMessage = "Not saved: the note is not here just now."
+            return
+        }
         let updated: Note = live.settingPeople(names)
         guard updated.people != live.people else { return }
         guard save(updated) else { return }
@@ -218,6 +222,8 @@ struct PlaceSearchView: View {
         guard !text.isEmpty else { return }
         searching = true
         message = nil
+        // Build 425: a place that is no longer on the list is not what Save keeps.
+        if let old = chosen, !readyMade.contains(where: { PlaceHit(known: $0).id == old.id }) { chosen = nil }
         Task { @MainActor in
             let request = MKLocalSearch.Request()
             request.naturalLanguageQuery = text
@@ -536,6 +542,8 @@ struct PersonChooserView: View {
                     .keyboardShortcut(.cancelAction)
                     .accessibilityIdentifier("\(idPrefix).cancel")
                 Button("Save") {
+                    // Build 425: a name typed and not yet added counts too.
+                    addTyped()
                     onSave(picked)
                     isPresented = false
                 }
@@ -641,7 +649,6 @@ struct PersonChooserView: View {
     private func addTyped() {
         guard let name = PersonName.clean(typed) else { return }
         choose(name)
-        typed = ""
     }
 
     private func choose(_ raw: String) {
@@ -651,6 +658,7 @@ struct PersonChooserView: View {
         } else {
             picked = [name]
         }
+        typed = ""
     }
 
     private func remove(_ name: String) {

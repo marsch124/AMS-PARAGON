@@ -121,10 +121,9 @@ extension AppModel {
             afterUpdate {
                 #if os(iOS)
                 // The same screen the round + opens: the New screen with Capture chosen.
-                self.newNotePreset = NewNotePreset(thing: .capture, servesGoal: "")
-                self.activeSheet = .newNote
+                self.openAsked(.newNote, preset: NewNotePreset(thing: .capture, servesGoal: ""))
                 #else
-                self.activeSheet = .quickCapture
+                self.openAsked(.quickCapture)
                 #endif
             }
             return true

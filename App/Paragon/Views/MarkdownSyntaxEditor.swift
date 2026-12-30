@@ -969,10 +969,12 @@ struct MarkdownTextViewRepresentable: NSViewRepresentable {
         if versionChanged { context.coordinator.cache = [:]; context.coordinator.shownVersion = pictures?.version }
         if versionChanged || context.coordinator.markdown() != text {
             let selected = textView.selectedRange()
+            let before = textView.string
             context.coordinator.show(text)
             context.coordinator.history.removeAllActions()
-            let length = (text as NSString).length
-            textView.setSelectedRange(NSRange(location: min(selected.location, length), length: 0))
+            // Build 425: at the same words, not at the same number.
+            let place = TextPlace.moved(selected.location, from: before, to: textView.string)
+            textView.setSelectedRange(NSRange(location: place, length: 0))
             replaced = true
         }
         // Restyled only when something it depends on changed. This runs on every SwiftUI
@@ -1436,11 +1438,13 @@ struct MarkdownTextViewRepresentable: UIViewRepresentable {
         if schemeChanged { context.coordinator.cache = [:] }
         if versionChanged || schemeChanged || context.coordinator.markdown() != text {
             let selected = textView.selectedRange
+            let before: String = textView.text
             UITraitCollection(userInterfaceStyle: scheme == .dark ? .dark : .light).performAsCurrent {
                 context.coordinator.show(text)
             }
-            let length = (textView.text as NSString).length
-            textView.selectedRange = NSRange(location: min(selected.location, length), length: 0)
+            // Build 425: at the same words, not at the same number.
+            let place = TextPlace.moved(selected.location, from: before, to: textView.text)
+            textView.selectedRange = NSRange(location: place, length: 0)
             replaced = true
         }
         // Restyled only when something it depends on changed, as on the Mac (build 252). This

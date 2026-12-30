@@ -128,6 +128,8 @@ struct NewNoteSheet: View {
     @State private var problem: String?
     /// What is typed under **Capture**, kept here so another tile does not throw it away.
     @State private var captureDraft = ""
+    /// Build 425: the note made while words under **Capture** were still waiting: those stay.
+    @State private var madeFirst: String?
 
     private var hasWords: Bool {
         canCreate || !captureDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -137,6 +139,13 @@ struct NewNoteSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             thingRow
             if thing.isCapture {
+                if let madeFirst {
+                    Text("\u{201C}\(madeFirst)\u{201D} is made. These words are not saved yet.")
+                        .font(Txt.label)
+                        .foregroundStyle(Theme.attention.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("new.captureLeft")
+                }
                 QuickCaptureView(embedded: true, staysOpen: canCreate, draft: $captureDraft)
             } else {
                 notePane
@@ -629,6 +638,14 @@ struct NewNoteSheet: View {
                 return
             }
             model.show(note)
+            // Build 425: words typed under Capture are not thrown away with the page.
+            guard captureDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                madeFirst = trimmed
+                title = ""
+                tags = []
+                thing = .capture
+                return
+            }
             dismiss()
         } catch {
             problem = makeProblem(error, name: trimmed)

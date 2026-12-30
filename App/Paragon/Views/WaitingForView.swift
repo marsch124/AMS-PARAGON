@@ -38,7 +38,8 @@ extension AppModel {
     /// made a moment ago. Writes nothing when nothing would change.
     func makeWaiting(_ ref: TaskRef, for person: String) {
         flushPendingEdits()
-        guard var note = note(at: ref.notePath), let live = note.liveTask(for: ref.task), !live.isDone else { return }
+        guard var note = note(at: ref.notePath), let live = note.liveTask(for: ref.task) else { return sayTaskIsGone(ref) }
+        guard !live.isDone else { return }
         let made = live.makingWaiting(for: person, today: DateOnly.today())
         guard made != live, note.rewrite(task: live, with: made) else { return }
         if save(note), let name = WaitingFor.parse(made)?.person {
@@ -50,7 +51,7 @@ extension AppModel {
     /// date and everything else stay.
     func stopWaiting(_ ref: TaskRef) {
         flushPendingEdits()
-        guard var note = note(at: ref.notePath), let live = note.liveTask(for: ref.task) else { return }
+        guard var note = note(at: ref.notePath), let live = note.liveTask(for: ref.task) else { return sayTaskIsGone(ref) }
         let plain = live.notWaiting()
         // A line with no words and no name at all cannot be given any: say so, never nothing.
         guard !plain.isWaiting else {
@@ -67,7 +68,7 @@ extension AppModel {
     /// today. An overdue follow-up therefore starts again from today.
     func followUpNextWeek(_ ref: TaskRef) {
         flushPendingEdits()
-        guard var note = note(at: ref.notePath), let live = note.liveTask(for: ref.task) else { return }
+        guard var note = note(at: ref.notePath), let live = note.liveTask(for: ref.task) else { return sayTaskIsGone(ref) }
         let today = DateOnly.today()
         var moved = live
         moved.dueDate = WaitingFor.followUpNextWeek(from: live.dueDate, today: today)

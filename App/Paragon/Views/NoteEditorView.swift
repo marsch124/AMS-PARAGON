@@ -233,12 +233,15 @@ struct NoteEditorView: View {
                       mainTitle: "Remove", destructive: true,
                       cardID: "note.deleteCard", mainID: "note.deleteConfirm", secondID: "note.deleteCancel") {
             guard let note else { return }
-            pendingSave?.cancel()
-            pendingSave = nil
+            // Build 425: the last words go into the removed note, and the editor lets go of
+            // them only when the note is really gone.
+            flushSave()
+            model.trash(note)
+            guard model.note(at: note.relativePath) == nil else { return }
             isDirty = false
+            saveRefused = false
             unsavedWhole = nil
             model.releaseUnsaved(by: editorID)
-            model.trash(note)
         }
         .alert("Rename \u{201C}\(note?.displayTitle ?? "")\u{201D}", isPresented: $renamingNote) {
             TextField("Title", text: $noteTitleDraft)
@@ -1055,23 +1058,42 @@ struct NoteEditorView: View {
 
     /// Build 296: Show words — the picture's words as a quote under it, read now if need be.
     private func showWords(of picture: String, at offset: Int) {
+        let before = text
         Task {
             guard let words = await model.pictureWords(picture) else {
                 model.flash("No words found in this picture")
                 return
             }
-            text = Pictures.showingWords(words, in: text, linkAt: offset)
+            guard let place = placeNow(of: picture, at: offset, in: before) else { return }
+            text = Pictures.showingWords(words, in: text, linkAt: place)
         }
+    }
+
+    /// Build 425: reading a picture takes a moment, and he may type or leave meanwhile. Where the
+    /// picture is now; nil, and said, when nothing can be written.
+    private func placeNow(of picture: String, at offset: Int, in before: String) -> Int? {
+        guard model.openEditors.isOpen(editorID) else {
+            model.flash("Nothing was written: the note was closed before the words were read.")
+            return nil
+        }
+        guard let place = Pictures.linkPlace(of: picture, at: offset, from: before, to: text,
+                                             notePath: path, places: linkPlaces) else {
+            model.flash("Nothing was written: the picture is no longer in this note.")
+            return nil
+        }
+        return place
     }
 
     /// Build 298: Make tasks — each line of the picture's words as an open task under it.
     private func makeTasks(of picture: String, at offset: Int) {
+        let before = text
         Task {
             guard let words = await model.pictureWords(picture) else {
                 model.flash("No words found in this picture")
                 return
             }
-            text = Pictures.makingTasks(words, in: text, linkAt: offset)
+            guard let place = placeNow(of: picture, at: offset, in: before) else { return }
+            text = Pictures.makingTasks(words, in: text, linkAt: place)
             model.flash("Tasks made")
         }
     }
@@ -3156,12 +3178,23 @@ struct SketchSheet: View {
     @State private var loaded = false
     /// A picture made elsewhere, without its drawing: shown, not drawn on.
     @State private var pictureOnly: Image?
+    /// Build 425: neither the drawing nor its picture is on this device yet. Never an empty
+    /// page: Done on that would write over the sketch.
+    @State private var waiting = false
 
     var body: some View {
         NavigationStack {
             Group {
                 if pictureOnly != nil, let path = request.picturePath {
                     PictureZoom(path: path, tint: tint)
+                } else if waiting {
+                    Text("This sketch is not on this device yet. It opens here when iCloud has brought it.")
+                        .font(Txt.value)
+                        .foregroundStyle(Color.black.opacity(0.65))
+                        .multilineTextAlignment(.center)
+                        .padding(24)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .accessibilityIdentifier("sketch.waiting")
                 } else if loaded {
                     SketchCanvas(drawing: $drawing)
                         .accessibilityIdentifier("sketch.canvas")
@@ -3175,15 +3208,19 @@ struct SketchSheet: View {
                     Button(pictureOnly == nil ? "Cancel" : "Done") { dismiss() }
                         .accessibilityIdentifier("sketch.cancel")
                 }
-                if let path = request.picturePath {
+                if let path = request.picturePath, !waiting {
                     ToolbarItem(placement: pictureOnly == nil ? .topBarTrailing : .cancellationAction) {
                         CopyWordsButton(path: path, tint: tint)
                     }
                 }
-                if pictureOnly == nil {
+                if pictureOnly == nil, !waiting {
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Done") {
-                            if let png = picture() { save(png, drawing.dataRepresentation()) }
+                            if let png = picture() {
+                                save(png, drawing.dataRepresentation())
+                            } else if request.picturePath != nil {
+                                model.flash("The page was empty, so the sketch stays as it was.")
+                            }
                             dismiss()
                         }
                         .fontWeight(.semibold)
@@ -3194,17 +3231,26 @@ struct SketchSheet: View {
             }
         }
         .interactiveDismissDisabled()
-        .onAppear(perform: load)
+        .onAppear { if !loaded { load() } }
+        .task(id: waiting) {
+            while waiting, !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(2))
+                if waiting, !Task.isCancelled { load() }
+            }
+        }
     }
 
     private func load() {
         defer { loaded = true }
+        waiting = false
         guard let picture = request.picturePath, let vault = model.vault else { return }
         if Pictures.isSketch(picture), let data = vault.fileData(at: Sketches.drawingPath(for: picture)),
            let old = try? PKDrawing(data: data) {
             drawing = old
         } else if let data = vault.fileData(at: picture), let image = UIImage(data: data) {
             pictureOnly = Image(uiImage: image)
+        } else {
+            waiting = true
         }
     }
 

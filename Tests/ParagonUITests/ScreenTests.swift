@@ -1989,6 +1989,20 @@ final class ScreenTests: XCTestCase {
         #endif
     }
 
+    /// 30 Dec 2026 (run 52572730936): on the Mac the button's frame said it was in the window
+    /// while the picture showed the list ending above it, and the click went to that old place.
+    /// So the press is made when the frame is steady, and the button is asked whether it changed.
+    private func pressShowAll(_ button: XCUIElement, until wanted: String) {
+        #if os(macOS)
+        pressWhenSteady(button) { self.words(of: button).contains(wanted) }
+        #else
+        _ = reveal(button)
+        pressInSight(button)
+        #endif
+        XCTAssertTrue(becomes(within: 6) { self.words(of: button).contains(wanted) },
+                      "The button was pressed and does not say \(wanted). It says: \(words(of: button)). \(whereabouts(button))")
+    }
+
     #if os(macOS)
     /// Build 337 (Review done, run 44095242918): the frame read is not where the button is when
     /// the click lands, because the Mac's lazy list is still settling after a scroll. So the
@@ -3664,11 +3678,7 @@ final class ScreenTests: XCTestCase {
         // Where my time went, step 8. On Monday and Tuesday the step opens on last week; the
         // sample's time is today, so › moves it to this week when it can.
         go(to: .review)
-        #if os(macOS)
         openReviewStepByItsChip("8")
-        #else
-        openReviewPart("8")
-        #endif
         XCTAssertTrue(reveal("review.lookBack", tries: 14).exists, "Step 8 did not open. On screen: \(visibleTexts())")
         let later = app.buttons.matching(identifier: "review.lookBack.later").firstMatch
         if later.exists && later.isEnabled { pressInSight(later) }
@@ -3727,11 +3737,12 @@ final class ScreenTests: XCTestCase {
         #endif
     }
 
-    #if os(macOS)
     /// Opens a numbered step with its chip in the strip at the top of the review. With the focus
     /// clock running, its bar covers the foot of the list where step 8's heading comes to rest,
     /// and four presses on the scrolled heading all left it folded (28 Dec 2026, run of b5ca92a).
     /// The strip never scrolls, and a chip only ever opens its step, so it may be pressed again.
+    /// 30 Dec 2026: on the iPhone too (run 52569229778: one press on the heading, step 8 stayed
+    /// folded, green in the second round).
     private func openReviewStepByItsChip(_ part: String) {
         let chip = element("review.step.\(part)")
         XCTAssertTrue(chip.waitForExistence(timeout: 20),
@@ -3743,7 +3754,6 @@ final class ScreenTests: XCTestCase {
         }
         XCTFail("Chip \(part) was pressed and step \(part) stayed folded. \(whereabouts(heading))")
     }
-    #endif
 
     /// `reveal` the other way round on the phone: swipes down, which moves the list back
     /// towards its top, until the element is on screen. The Mac's `reveal` already scrolls both
@@ -4950,7 +4960,7 @@ final class ScreenTests: XCTestCase {
         XCTAssertTrue(reveal(all).exists, "Seven running projects and no Show all button. On screen: \(visibleTexts())")
         XCTAssertTrue(words(of: all).contains("Show all 7"), "The button does not say Show all 7. It says: \(words(of: all))")
         look("424-today-projects")
-        all.pressCentre()
+        pressShowAll(all, until: "Show the first 5")
         XCTAssertTrue(reveal("today.project.name.\(hidden)").exists,
                       "Show all was pressed and the seventh project is not listed. On screen: \(visibleTexts())")
         let empty = element("today.project.noNext.\(hidden)")
@@ -4958,7 +4968,7 @@ final class ScreenTests: XCTestCase {
                       "A project with no tasks does not say No tasks yet. It says: \(words(of: empty))")
         XCTAssertTrue(becomes(within: 5) { self.words(of: all).contains("Show the first 5") },
                       "After Show all the button does not offer the first five again. It says: \(words(of: all))")
-        all.pressCentre()
+        pressShowAll(all, until: "Show all 7")
 
         // Overdue is complete: the late task of no project AND the late project's next task,
         // each once in the list.
