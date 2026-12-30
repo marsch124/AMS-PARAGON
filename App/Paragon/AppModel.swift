@@ -2046,6 +2046,12 @@ final class AppModel: ObservableObject {
         // the day on the summary does, and "today" is what its lines are counted from.
         if let last = lastWidgetSnapshot, last.day != DateOnly.today() { writeWidgetSnapshot() }
         storeUnsavedWords()
+        if DayTurn.startsDailyJobs(waiting: dailyJobsWait, folderOpen: vault != nil, syncRunning: isSyncing) {
+            dailyJobsWait = false
+            log("a new day began with PARAGON open: the day's backup starts")
+            backUpDaily()
+            purgeOldDeleted()
+        }
         guard vault != nil, !isSyncing else { return }
         // Build 317: tasks ticked on a widget while PARAGON is open (the Mac's desktop).
         applyWidgetTicks()
@@ -2093,7 +2099,13 @@ final class AppModel: ObservableObject {
         // Time Blocks stood on "today": it goes on to the new one. A day he chose stays.
         let planned = DayTurn.plannerDay(shown: plannerDay, was: was, today: today)
         if planned != plannerDay { plannerDay = planned }
+        // The day's backup and the 30-day emptying of Removed were only started when the
+        // folder opened: a PARAGON left open made no backup on the days after.
+        dailyJobsWait = true
     }
+
+    /// Build 425: the new day's backup and emptying are still to be started (see `DayTurn`).
+    private var dailyJobsWait = false
 
     /// One look at a time, numbered like the background re-read: one that has not come back
     /// after a minute is taken as stuck, a new one may start, and the old answer is ignored.

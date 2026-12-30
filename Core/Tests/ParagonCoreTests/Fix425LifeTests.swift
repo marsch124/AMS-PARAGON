@@ -19,4 +19,15 @@ final class Fix425LifeTests: XCTestCase {
         let later = DateOnly(year: 2027, month: 3, day: 13)
         XCTAssertEqual(DayTurn.plannerDay(shown: old, was: old, today: later), later)
     }
+
+    // MARK: LIFE-3
+
+    func testTheDaysBackupStartsOnceAfterTheDayTurnedAndNeverDuringASync() {
+        XCTAssertTrue(DayTurn.startsDailyJobs(waiting: true, folderOpen: true, syncRunning: false))
+        // A sync is running, or no folder is open: it keeps waiting for the next look.
+        XCTAssertFalse(DayTurn.startsDailyJobs(waiting: true, folderOpen: true, syncRunning: true))
+        XCTAssertFalse(DayTurn.startsDailyJobs(waiting: true, folderOpen: false, syncRunning: false))
+        // The same day: nothing to start.
+        XCTAssertFalse(DayTurn.startsDailyJobs(waiting: false, folderOpen: true, syncRunning: false))
+    }
 }
