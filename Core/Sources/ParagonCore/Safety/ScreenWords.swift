@@ -18,6 +18,9 @@ public final class OpenEditors {
 
     public var count: Int { entries.count }
 
+    /// Build 425: whether this editor is still on screen (a slow answer comes back to it).
+    public func isOpen(_ id: UUID) -> Bool { entries.contains { $0.id == id } }
+
     /// An editor is on screen. Opening the same one again replaces its own entry.
     /// `unsavedPlace` answers the note's path while the editor holds words that are not saved.
     /// `letGo` hands over what is unsaved of one template, before that is renamed or removed.
