@@ -30,6 +30,9 @@ public struct WidgetTick: Codable, Equatable, Sendable {
     public var ticked: Bool
     /// Since when the app has found this tick's note unreadable; nil while it can be read.
     public var unreadableSince: Date?
+    /// Build 425: how many of this task were done in its note just before the app began to write
+    /// this tick (`WidgetTickQueue.begin`). Nil for a tick the app has not begun.
+    public var doneBefore: Int?
 
     public init(key: String, notePath: String, taskID: String?, title: String, due: DateOnly?,
                 at: Date, ticked: Bool = true) {
@@ -80,6 +83,10 @@ public struct WidgetTick: Codable, Equatable, Sendable {
             // words must not be ticked in its place.
             if note.tasks.contains(where: { $0.id == id }) { return .gone }
         }
+        // Build 425: the app had begun this very tick and was closed. One more is done since, so
+        // it is in the note. The mark in the note holds the minute of the press now, so its time
+        // no longer tells this press from an earlier one in the same minute; the number does.
+        if let doneBefore, doneCount(in: note) > doneBefore { return .gone }
         // Ticked after this press: this line was meant, by this very press (an app closed right
         // after the save finds its tick again) or by a later one. For a repeating task with no
         // id and no date, the next time looks just like the one that was ticked. The mark holds
@@ -121,9 +128,15 @@ public struct WidgetTick: Codable, Equatable, Sendable {
     /// a date leaves a next time that looks just like it, and ticking that one too was finding
     /// 17 c. False means the save was refused.
     public func landed(before: Note, after: Note) -> Bool {
-        func done(_ note: Note) -> Int { note.tasks.filter { isMine($0) && $0.isDone }.count }
-        return done(after) > done(before)
+        doneCount(in: after) > doneCount(in: before)
     }
+
+    /// How many of this tick's task are done in a note: the ones a repeat left behind too.
+    public func doneCount(in note: Note) -> Int { note.tasks.filter { isMine($0) && $0.isDone }.count }
+
+    /// Build 425: the moment written into the note: the press, not the moment the app found it.
+    /// Never later than now, should the clock have been set back since.
+    public func moment(now: Date = Date()) -> Date { min(at, now) }
 
     /// True when a tick that found nothing open is no loss: the task is done already.
     public func isDone(in note: Note?) -> Bool {
@@ -173,9 +186,18 @@ public struct WidgetTickQueue: Sendable {
     public func append(_ tick: WidgetTick) throws {
         try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(),
                                                 withIntermediateDirectories: true)
-        var line = try Self.encoder.encode(tick)
-        line.append(contentsOf: [0x0A])
-        let fd = open(fileURL.path, O_WRONLY | O_APPEND | O_CREAT, 0o644)
+        try Self.add(tick, to: fileURL)
+    }
+
+    /// One line at the end of a file, in one write. Build 425: when the file ends in the middle
+    /// of a line (a writer was stopped, the disk was full) a line break goes first, so this
+    /// press is not glued onto that half and lost with it (the capture outbox's way).
+    private static func add(_ tick: WidgetTick, to url: URL) throws {
+        var line = Data()
+        if CaptureOutbox.endsInsideALine(url) { line.append(0x0A) }
+        line.append(try encoder.encode(tick))
+        line.append(0x0A)
+        let fd = open(url.path, O_WRONLY | O_APPEND | O_CREAT, 0o644)
         guard fd >= 0 else { throw CocoaError(.fileWriteUnknown) }
         let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
         defer { try? handle.close() }
@@ -183,9 +205,33 @@ public struct WidgetTickQueue: Sendable {
     }
 
     /// The ticks that are waiting, oldest first. Nothing is changed.
+    ///
+    /// Build 425: also the ones the app has taken and not finished. An app closed in the middle
+    /// left them in their own file, and the widget drew those lines open again.
     public func pending() -> [WidgetTick] {
-        guard let data = try? Data(contentsOf: fileURL) else { return [] }
-        return Self.settle(Self.lines(in: data))
+        var ticks: [WidgetTick] = []
+        for file in takenFiles() + [fileURL] {
+            if let data = try? Data(contentsOf: file) { ticks += Self.lines(in: data) }
+        }
+        return Self.settle(Self.inOrder(ticks))
+    }
+
+    /// The files a run took and has not finished, whatever their age.
+    private func takenFiles() -> [URL] {
+        let folder = fileURL.deletingLastPathComponent()
+        return ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [])
+            .filter { Self.isTakenFile($0) }.sorted().map { folder.appendingPathComponent($0) }
+    }
+
+    /// By the moment of the press. Of two lines about one press, the one that knows the app had
+    /// begun it (`doneBefore`) comes last, and so counts.
+    private static func inOrder(_ ticks: [WidgetTick]) -> [WidgetTick] {
+        ticks.enumerated().sorted { a, b in
+            if a.element.at != b.element.at { return a.element.at < b.element.at }
+            let begun = (a.element.doneBefore != nil, b.element.doneBefore != nil)
+            if begun.0 != begun.1 { return begun.1 }
+            return a.offset < b.offset
+        }.map(\.element)
     }
 
     /// Takes the waiting ticks and empties the file. The file is renamed first, so a press
@@ -229,6 +275,18 @@ public struct WidgetTickQueue: Sendable {
     public struct Taken: Sendable {
         public let ticks: [WidgetTick]
         let files: [URL]
+        /// Where `begin` writes. Removed last of all.
+        let begun: URL
+    }
+
+    /// Build 425: **called just before a tick is written into its note.** Leaves on disk how many
+    /// of its task are done now, so an app closed between that save and `finish` finds the tick
+    /// again and sees that it is in the note already. False when it could not be written; the
+    /// tick must then wait.
+    public func begin(_ tick: WidgetTick, in note: Note, of taken: Taken) -> Bool {
+        var copy = tick
+        copy.doneBefore = tick.doneCount(in: note)
+        return (try? Self.add(copy, to: taken.begun)) != nil
     }
 
     /// The first half of `drain(applying:)`, for a caller that cannot hand its work over as a
@@ -240,8 +298,7 @@ public struct WidgetTickQueue: Sendable {
         // A file left by a run that was stopped comes first, **whatever its age** (audit
         // finding 17 b): a tick is something he did, and it only ever lands on its own task
         // while that is open. Until then one older than a day was thrown away without a word.
-        var batches: [URL] = ((try? fm.contentsOfDirectory(atPath: folder.path)) ?? [])
-            .filter { Self.isTakenFile($0) }.sorted().map { folder.appendingPathComponent($0) }
+        var batches = takenFiles()
         if fm.fileExists(atPath: fileURL.path) {
             let taken = folder.appendingPathComponent("widget-ticks.\(UUID().uuidString).jsonl")
             if (try? fm.moveItem(at: fileURL, to: taken)) != nil { batches.append(taken) }
@@ -252,7 +309,11 @@ public struct WidgetTickQueue: Sendable {
         }
         // By the moment of the press, whatever file it came from: `settle` lets the last
         // press on a line count, and the files' names say nothing about time.
-        return Taken(ticks: Self.settle(ticks.sorted { $0.at < $1.at }), files: batches)
+        // The notes of `begin` go last in the list: `finish` removes the files in this order, and
+        // a press without its note could be written twice.
+        let notes = batches.filter { $0.lastPathComponent.hasPrefix(Self.begunPrefix) }
+        return Taken(ticks: Self.settle(Self.inOrder(ticks)), files: batches.filter { !notes.contains($0) } + notes,
+                     begun: folder.appendingPathComponent("\(Self.begunPrefix)\(UUID().uuidString).jsonl"))
     }
 
     /// The second half: `waiting` goes back into the queue, and only then are the taken files
@@ -261,8 +322,15 @@ public struct WidgetTickQueue: Sendable {
         var stuck = false
         for tick in waiting where (try? append(tick)) == nil { stuck = true }
         guard !stuck else { return }
-        for file in taken.files { try? FileManager.default.removeItem(at: file) }
+        for file in taken.files where FileManager.default.fileExists(atPath: file.path) {
+            // Build 425: a file that will not go keeps the notes about its presses with it.
+            guard (try? FileManager.default.removeItem(at: file)) != nil else { return }
+        }
+        try? FileManager.default.removeItem(at: taken.begun)
     }
+
+    /// The name of a file `begin` writes. A taken file like the others, so the next run reads it.
+    private static let begunPrefix = "widget-ticks.begun-"
 
     /// `widget-ticks.<id>.jsonl`: lines a run took out of the queue and has not finished.
     static func isTakenFile(_ name: String) -> Bool {
@@ -314,7 +382,7 @@ public extension WidgetSnapshot {
         for item in items where ticked.contains(item.id) {
             if item.isOverdue {
                 copy.overdue = max(0, copy.overdue - 1)
-            } else if item.due == day {
+            } else if item.countsToday ?? (item.due == day) {
                 copy.dueToday = max(0, copy.dueToday - 1)
             }
         }
