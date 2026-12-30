@@ -106,6 +106,13 @@ final class Fix425OutsideTests: XCTestCase {
                                                         listStillComing: true), .wait)
     }
 
+    func testAPressIsKeptForTwoMinutes() {
+        let pressed = tick("").at
+        XCTAssertTrue(WaitingPress.stillCounts(pressed: pressed, now: pressed.addingTimeInterval(119)))
+        XCTAssertFalse(WaitingPress.stillCounts(pressed: pressed, now: pressed.addingTimeInterval(121)))
+        XCTAssertFalse(WaitingPress.stillCounts(pressed: pressed, now: pressed.addingTimeInterval(-5)))
+    }
+
     // MARK: The numbers
 
     func testATaskDueByItsDeadlineLeavesTheCountWhenTicked() {

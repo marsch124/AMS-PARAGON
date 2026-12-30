@@ -6102,13 +6102,29 @@ final class AppModel: ObservableObject {
     }
 
     /// The same for a press that needs the notes: a reminder, a widget, a link. Build 425: such
-    /// a press can start PARAGON, and the notes in its own iCloud folder open a moment later.
-    /// The press waits for them, ten seconds at most; until then it was dropped.
+    /// a press can start PARAGON, and the notes in its own iCloud folder open later: a moment,
+    /// or longer when iCloud has not brought them yet. The last press is kept for two minutes
+    /// and answered when they open (`answerWaitingPress`); until then it was dropped.
     func onceOpen(_ work: @escaping () -> Void) {
-        Task { @MainActor in
-            await vaultOnceOpen()
-            work()
+        if waitsForOwnFolder {
+            waitingPress = (Date(), work)
+        } else {
+            afterUpdate(work)
         }
+    }
+
+    /// No notes are open, and they are the ones in PARAGON's own folder: it opens them by itself.
+    private var waitsForOwnFolder: Bool {
+        vault == nil && (ownFolder.opening || settingsStore.bool(forKey: ownFolderKey))
+    }
+
+    private var waitingPress: (at: Date, work: () -> Void)?
+
+    /// Called when the notes have been opened.
+    func answerWaitingPress() {
+        guard let press = waitingPress else { return }
+        waitingPress = nil
+        if WaitingPress.stillCounts(pressed: press.at, now: Date()) { afterUpdate(press.work) }
     }
 
     /// What became of a capture (build 414). Until then nothing was handed back, and every
@@ -6418,7 +6434,7 @@ final class AppModel: ObservableObject {
                 }
             }
             // At once when the notes are open, as before.
-            if vault == nil, ownFolder.opening { onceOpen(open) } else { open() }
+            if waitsForOwnFolder { onceOpen(open) } else { open() }
         }
     }
 
