@@ -30,4 +30,21 @@ final class Fix425LifeTests: XCTestCase {
         // The same day: nothing to start.
         XCTAssertFalse(DayTurn.startsDailyJobs(waiting: false, folderOpen: true, syncRunning: false))
     }
+
+    // MARK: LIFE-6
+
+    func testMakeProjectAfterARecordingStopsOnlyForTheRenamesOwnFailure() {
+        // Nothing on screen: the page opens, renamed or not.
+        XCTAssertEqual(MakeProjectAfterRename.step(wanted: "Garden shed", titleAtOldPlace: nil, messageUp: false), .open)
+        XCTAssertEqual(MakeProjectAfterRename.step(wanted: nil, titleAtOldPlace: "Thought 14.05", messageUp: false), .open)
+        // The new title was taken: the note still has its old one and the message says why.
+        XCTAssertEqual(MakeProjectAfterRename.step(wanted: "Garden shed", titleAtOldPlace: "Thought 14.05", messageUp: true),
+                       .stopRenameFailed)
+        // Another message (a backup that failed) while no rename was asked for, or the rename
+        // worked, or the title was the note's own already: the page waits for it to be closed.
+        XCTAssertEqual(MakeProjectAfterRename.step(wanted: nil, titleAtOldPlace: "Thought 14.05", messageUp: true), .waitForMessage)
+        XCTAssertEqual(MakeProjectAfterRename.step(wanted: "Garden shed", titleAtOldPlace: nil, messageUp: true), .waitForMessage)
+        XCTAssertEqual(MakeProjectAfterRename.step(wanted: "Garden shed ", titleAtOldPlace: "Garden shed", messageUp: true),
+                       .waitForMessage)
+    }
 }
