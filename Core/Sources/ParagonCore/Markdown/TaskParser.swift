@@ -604,8 +604,12 @@ public extension TaskItem {
 public extension DateOnly {
     /// Whole days from this date to `other`; negative when `other` is earlier.
     func days(until other: DateOnly, calendar: Calendar = DateOnly.calendar) -> Int {
-        guard let a = date(calendar: calendar), let b = other.date(calendar: calendar) else { return 0 }
-        return calendar.dateComponents([.day], from: a, to: b).day ?? 0
+        // Build 425: counted from noon to noon. Where the clocks go forward at midnight a day
+        // starts at one o'clock, and "tomorrow" counted from midnight came out as 0 days.
+        guard let a = date(calendar: calendar), let b = other.date(calendar: calendar),
+              let from = calendar.date(bySettingHour: 12, minute: 0, second: 0, of: a),
+              let to = calendar.date(bySettingHour: 12, minute: 0, second: 0, of: b) else { return 0 }
+        return calendar.dateComponents([.day], from: from, to: to).day ?? 0
     }
 }
 
