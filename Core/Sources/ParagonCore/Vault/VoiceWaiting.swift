@@ -57,6 +57,14 @@ public struct KeptRecording: Codable, Equatable, Sendable {
     /// The note that took the words heard (`wordsFiled`).
     public var note: String?
 
+    // New in build 425.
+
+    /// `note` holds all the words and is listed: only the clean-up was left when PARAGON was
+    /// closed. (Until build 424 the next opening filed the same thought a second time.)
+    public var filedWhole: Bool?
+    /// Why the recording ended early (`VoiceKeeping`), for its note.
+    public var remark: String?
+
     public init(file: String, recordedAt: Date, duration: TimeInterval, locale: String, day: String? = nil,
                 words: String? = nil, wordsComplete: Bool? = nil, marks: [Int]? = nil, keyPoints: [String]? = nil,
                 english: Bool? = nil, meeting: MeetingContext? = nil, state: State? = nil,
@@ -113,6 +121,9 @@ public enum VoiceWaiting {
         case failed
         /// Not done within `readLimit`.
         case late
+        /// It could not run now: the speech model is not on the device yet, or PARAGON was put
+        /// away while it read. Not counted as a try (build 425).
+        case notNow
     }
 
     public enum Step: Equatable, Sendable {
@@ -128,6 +139,10 @@ public enum VoiceWaiting {
         /// Nothing left to do with it: take it off the list (and its sound, if any).
         case remove
     }
+
+    /// Words that wait for a read that cannot run are filed as they are after this many days
+    /// (the sound stays).
+    public static let wordsWaitDays = 2
 
     /// Entries the app works on by itself at opening. The others wait for **Try again**.
     public static func isAutomatic(_ kept: KeptRecording) -> Bool {
@@ -147,9 +162,13 @@ public enum VoiceWaiting {
     ///   sound cannot be read, the words in hand are filed and the sound stays (finding 9).
     /// - No words: the sound is read; "nothing heard" is said and not tried for ever; a sound
     ///   that cannot be opened is kept, never deleted (finding 10).
-    public static func next(_ kept: KeptRecording, soundThere: Bool, read: Read? = nil) -> Step {
+    ///
+    /// Build 425: a read that failed or came late is tried again before the words in hand are
+    /// filed as a part (it was given up at the first try, and the note looked whole).
+    public static func next(_ kept: KeptRecording, soundThere: Bool, read: Read? = nil, now: Date = Date()) -> Step {
         let inHand = kept.wordsInHand
         let filedAlready = kept.note != nil
+        if filedAlready, kept.filedWhole == true { return .remove }
         if kept.wordsComplete == true, !inHand.isEmpty, !filedAlready {
             return .file(words: inHand, keepSound: false)
         }
@@ -183,9 +202,15 @@ public enum VoiceWaiting {
             return .mark(.unreadable)
         case .failed, .late:
             if filedAlready { return .mark(.wordsFiled) }
-            if !inHand.isEmpty { return .file(words: inHand, keepSound: true) }
             let tries = (kept.tries ?? 0) + 1
-            return tries >= mostTries ? .mark(.stuck) : .wait(tries: tries)
+            guard tries >= mostTries else { return .wait(tries: tries) }
+            return inHand.isEmpty ? .mark(.stuck) : .file(words: inHand, keepSound: true)
+        case .notNow:
+            if filedAlready { return .mark(.wordsFiled) }
+            if !inHand.isEmpty, now.timeIntervalSince(kept.recordedAt) >= Double(wordsWaitDays) * 86_400 {
+                return .file(words: inHand, keepSound: true)
+            }
+            return .wait(tries: kept.tries ?? 0)
         }
     }
 
@@ -201,7 +226,7 @@ public enum VoiceWaiting {
             return wordCount(other) >= wordCount(inHand) ? other : inHand
         case .silent?:
             return inHand.isEmpty ? nil : inHand
-        case .part?, .unreadable?, .failed?, .late?, nil:
+        case .part?, .unreadable?, .failed?, .late?, .notNow?, nil:
             return nil
         }
     }
@@ -264,6 +289,9 @@ public enum VoiceInterruption {
         case retry(after: Double)
         /// It does not come back: stop, file what is there, and say so.
         case stopAndFile
+        /// Build 425: iOS does not let it start with PARAGON out of sight: keep all of it and
+        /// try again when he opens PARAGON.
+        case waitUntilOpen
         /// It runs again: the card says "Listening".
         case listen
         case nothing
@@ -275,7 +303,8 @@ public enum VoiceInterruption {
     /// - `away`: iOS has the microphone now (between "taken" and "given back").
     /// - `failures`: restarts in a row that did not work, this one included.
     /// - `pausedByHim`: he pressed Pause; then **Go on** starts the microphone, not this.
-    public static func step(for event: Event, away: Bool, failures: Int = 0, pausedByHim: Bool = false) -> Step {
+    public static func step(for event: Event, away: Bool, failures: Int = 0, pausedByHim: Bool = false,
+                            outOfSight: Bool = false) -> Step {
         switch event {
         case .taken:
             // Paused by him: the card goes on saying "Paused", nothing is promised.
@@ -287,7 +316,8 @@ public enum VoiceInterruption {
             return away ? .wait : .restart
         case .restartFailed:
             if away { return .wait }
-            return failures <= retryWaits.count ? .retry(after: retryWaits[max(0, failures - 1)]) : .stopAndFile
+            if failures <= retryWaits.count { return .retry(after: retryWaits[max(0, failures - 1)]) }
+            return outOfSight ? .waitUntilOpen : .stopAndFile
         case .restartWorked:
             return .listen
         }
@@ -297,6 +327,10 @@ public enum VoiceInterruption {
     public static let awayWords = "A call or another app has the microphone. The recording goes on by itself when it is free."
     /// On the card while the microphone is being started again.
     public static let comingBackWords = "The microphone changed. Starting it again\u{2026}"
+    /// On the card when only opening PARAGON can start the microphone again.
+    public static let openWords = "Not recording. The microphone starts again when you open PARAGON. What you said is kept."
+    /// On the last card and in the note when the microphone did not come back.
+    public static let endedWords = "The recording ended early: a call or another app took the microphone, and it did not come back."
     /// PARAGON's message when the microphone did not come back.
     public static let stoppedWords = "The microphone did not come back, so the recording was stopped. What you said until then is saved."
 }

@@ -76,7 +76,7 @@ final class VoiceSafetyTests: XCTestCase {
         XCTAssertNil(VoiceWaiting.wordsAtStop(heard: "one two", complete: false, read: .late))
         XCTAssertEqual(VoiceWaiting.wordsAtStop(heard: "one two", complete: false, read: .words("one two three")), "one two three")
         XCTAssertEqual(VoiceWaiting.wordsAtStop(heard: "one two three", complete: false, read: .words("one")), "one two three")
-        XCTAssertEqual(VoiceWaiting.next(kept("one two"), soundThere: true, read: .failed), .file(words: "one two", keepSound: true))
+        XCTAssertEqual(VoiceWaiting.next(kept("one two", tries: 2), soundThere: true, read: .failed), .file(words: "one two", keepSound: true))
     }
 
     func test10KeptSoundsGetTimeAndAreNeverDeletedUnread() {

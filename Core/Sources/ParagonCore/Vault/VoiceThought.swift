@@ -46,6 +46,9 @@ public struct VoiceThought: Equatable, Sendable {
     /// Build 405: recorded from a calendar event (**Record notes**). It is then a meeting note
     /// whatever its length, says who was invited, and names its project.
     public var meeting: MeetingContext?
+    /// Build 425: why the recording ended early, or that only a part of it is here
+    /// (`VoiceKeeping`). One line of its own above Summary.
+    public var remark: String?
 
     /// True when it was spoken in German.
     public var speaksGerman: Bool { SpokenWhen.isGerman(language) }
@@ -312,6 +315,7 @@ public struct VoiceThought: Equatable, Sendable {
             "\(isMeeting ? "Meeting note" : "Voice note") · \(day) \(time) · \(Self.clock(duration))",
         ]
         if let with = meeting?.noteLine { lines += ["", with] }
+        if let remark, !remark.isEmpty { lines += ["", remark] }
         lines += [
             "",
             "## Summary",

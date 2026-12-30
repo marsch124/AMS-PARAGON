@@ -1,0 +1,115 @@
+import XCTest
+@testable import ParagonCore
+
+/// Build 425: the voice part of the reliability round of 30 Dec 2026. Invented words only.
+final class Fix425VoiceTests: XCTestCase {
+    private let zone = TimeZone(identifier: "Europe/Stockholm")!
+    private let day = DateOnly("2026-12-30")!
+    private let start = Date(timeIntervalSince1970: 1_798_600_000)
+
+    private func thought(_ said: String) -> VoiceThought {
+        var t = VoiceThought(transcript: said, recordedAt: start, duration: 6)
+        t.readWords()
+        return t
+    }
+
+    private func kept(_ words: String?, tries: Int? = nil, note: String? = nil) -> KeptRecording {
+        KeptRecording(file: "s.caf", recordedAt: start, duration: 3600, locale: "en-US", words: words,
+                      wordsComplete: false, state: .waiting, tries: tries, note: note)
+    }
+
+    func test1AThoughtThatIsOnlyATitleOrATagKeepsItsWords() {
+        for said in ["Title insurance is due on Friday.", "Title: garden shed.", "Tag garden.", "Tagga ner.", "Titel Hemsidan."] {
+            XCTAssertFalse(thought(said).isEmpty, said)
+            XCTAssertTrue(VoiceKeeping.holds(said, in: thought(said).noteText(today: day, timeZone: zone)), said)
+        }
+        XCTAssertTrue(thought("Stop recording.").isEmpty)
+        XCTAssertEqual(thought("Title shed. It needs a roof.").transcript, "It needs a roof.")
+    }
+
+    func test2APartIsFiledOnlyAfterTheLastTryAndSaysSo() {
+        let k = kept("Only the first minute")
+        XCTAssertEqual(VoiceWaiting.next(k, soundThere: true, read: .late, now: start), .wait(tries: 1))
+        XCTAssertEqual(VoiceWaiting.next(kept("Only the first minute", tries: 2), soundThere: true, read: .late, now: start),
+                       .file(words: "Only the first minute", keepSound: true))
+        var t = thought("Only the first minute")
+        t.remark = VoiceKeeping.partLine
+        let text = t.noteText(today: day, timeZone: zone)
+        XCTAssertTrue(text.contains(VoiceKeeping.partLine))
+        t.remark = nil
+        XCTAssertEqual(VoiceKeeping.withoutPartLine(text), t.noteText(today: day, timeZone: zone))
+    }
+
+    func test3AReadThatCouldNotRunIsNoTry() {
+        XCTAssertEqual(VoiceWaiting.next(kept(nil, tries: 2), soundThere: true, read: .notNow, now: start), .wait(tries: 2))
+        XCTAssertEqual(VoiceWaiting.next(kept("one"), soundThere: true, read: .notNow, now: start), .wait(tries: 0))
+        XCTAssertEqual(VoiceWaiting.next(kept("one"), soundThere: true, read: .notNow, now: start.addingTimeInterval(3 * 86_400)),
+                       .file(words: "one", keepSound: true))
+        XCTAssertNil(VoiceWaiting.wordsAtStop(heard: "one", complete: false, read: .notNow))
+    }
+
+    func test4OutOfSightTheRecordingWaitsForHim() {
+        typealias I = VoiceInterruption
+        XCTAssertEqual(I.step(for: .restartFailed, away: false, failures: 4, outOfSight: true), .waitUntilOpen)
+        XCTAssertEqual(I.step(for: .restartFailed, away: false, failures: 4), .stopAndFile)
+        XCTAssertEqual(I.step(for: .restartFailed, away: false, failures: 1, outOfSight: true), .retry(after: 1))
+    }
+
+    func test5ARenamedNoteStillGetsItsSummary() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("fix425-voice-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let vault = try Vault(rootURL: root)
+        try vault.bootstrap()
+        var t = VoiceThought(transcript: "The shed needs a roof.", title: "Shed", recordedAt: start, duration: 60)
+        t.summaryPending = true
+        let filed = try vault.fileVoiceThoughtNote(t, today: day)
+        let to = (filed.path as NSString).deletingLastPathComponent + "/Shed roof.md"
+        try FileManager.default.moveItem(at: vault.url(for: filed.path), to: vault.url(for: to))
+        XCTAssertFalse(try vault.addLateVoiceSummary(path: filed.path, summary: "A roof is needed.", tasks: [], intoDay: day))
+        let moved = try vault.loadNote(relativePath: to)
+        let found = VoiceKeeping.waitingNote(for: t.transcript, in: [moved])
+        XCTAssertEqual(found?.relativePath, to)
+        XCTAssertTrue(try vault.addLateVoiceSummary(path: to, summary: "A roof is needed.", tasks: [], intoDay: day))
+        XCTAssertNil(VoiceKeeping.waitingNote(for: t.transcript, in: [try vault.loadNote(relativePath: to)]))
+    }
+
+    func test7PausesDoNotCountInTheTwoHours() {
+        XCTAssertNil(VoiceKeeping.endsByItself(recorded: 3900, pausedFor: 3300))
+        XCTAssertEqual(VoiceKeeping.endsByItself(recorded: 7200, pausedFor: nil), VoiceKeeping.limitWords)
+        XCTAssertEqual(VoiceKeeping.endsByItself(recorded: 60, pausedFor: 7200), VoiceKeeping.pausedTooLongWords)
+    }
+
+    func test8OnlyAFinalAnswerOfTheModelEndsTheWait() {
+        XCTAssertTrue(VoiceKeeping.isFinalModelError("guardrailViolation(Context(debugDescription: \"x\"))"))
+        XCTAssertTrue(VoiceKeeping.isFinalModelError("LanguageModelError.refusal(x)"))
+        XCTAssertFalse(VoiceKeeping.isFinalModelError("rateLimited(Context(debugDescription: \"refusal\"))"))
+        XCTAssertFalse(VoiceKeeping.isFinalModelError("timeout"))
+    }
+
+    func test12AThoughtFiledWholeIsNotFiledTwice() throws {
+        var k = kept("One two.", note: "Resources/One.md")
+        k.filedWhole = true
+        XCTAssertEqual(VoiceWaiting.next(k, soundThere: true, now: start), .remove)
+        // Without the mark (a note in another language than he spoke) the sound is read.
+        k.filedWhole = nil
+        XCTAssertEqual(VoiceWaiting.next(k, soundThere: true, now: start), .readSound)
+        // An entry of build 424 still reads.
+        let old = Data(#"[{"file":"s.caf","recordedAt":0,"duration":12,"locale":"en-US","words":"a","state":"wordsFiled"}]"#.utf8)
+        XCTAssertNil(try JSONDecoder().decode([KeptRecording].self, from: old)[0].filedWhole)
+    }
+
+    func testASoundGoesOnlyWhenTheNoteHoldsEveryWord() {
+        var t = thought("We met Lars at the garden shed. The roof is green. Mark this one.")
+        t.linkTitles = ["Garden shed"]
+        t.marks = [40]
+        let text = t.noteText(today: day, timeZone: zone)
+        XCTAssertTrue(text.contains("[[Garden shed|garden shed]]"))
+        XCTAssertTrue(VoiceKeeping.holds(t.transcript, in: text))
+        XCTAssertFalse(VoiceKeeping.holds(t.transcript + " And more.", in: text))
+        XCTAssertFalse(VoiceKeeping.holds("", in: text))
+        t.chapters = [VoiceChapter(heading: "Meeting", text: "We met Lars at the garden shed."),
+                      VoiceChapter(heading: "Roof", text: "The roof is green. Mark this one.")]
+        XCTAssertTrue(VoiceKeeping.holds(t.transcript, in: t.noteText(today: day, timeZone: zone)))
+    }
+}

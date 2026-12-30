@@ -109,7 +109,9 @@ public enum VoiceWords {
         var kept: [String] = []
         for sentence in sentences {
             if let after = VoiceThought.afterWord(sentence, tagWords), let h = headWords(after, limit: 1) {
-                if let tag = TagName.clean(h.head) { tags.append(tag) }
+                // Build 425: a word that cannot be a tag stays in the text.
+                guard let tag = TagName.clean(h.head) else { kept.append(sentence); continue }
+                tags.append(tag)
                 if !h.rest.isEmpty { kept.append(capital(h.rest)) }
                 continue
             }
@@ -137,7 +139,12 @@ public enum VoiceWords {
             takeNext = false
         }
 
-        return Reading(text: kept.joined(separator: " "), title: title,
+        // Build 425: a thought that is nothing but a title or a tag ("Title insurance is due on
+        // Friday.") keeps its words. They were taken out, the text was empty, and the recording
+        // was thrown away as "Nothing heard".
+        var words = kept.joined(separator: " ")
+        if !VoiceThought.hasWords(words) { words = text }
+        return Reading(text: words, title: title,
                        tags: TagName.cleaned(tags), ideas: Array(ideas.prefix(mostIdeas)))
     }
 
