@@ -248,6 +248,10 @@ final class EventKitCalendarStore {
         let event: EKEvent
         if let old, let existing = self.event(of: old) {
             event = existing
+        } else if let old, eventStore.event(withIdentifier: old.eventIdentifier) != nil {
+            // The repeating event is there and this day of it is not: moved or removed in
+            // Calendar meanwhile. A new event would stand beside the moved one.
+            throw CalendarError.dayChanged
         } else {
             event = EKEvent(eventStore: eventStore)
         }
@@ -295,8 +299,12 @@ final class EventKitCalendarStore {
 
     enum CalendarError: LocalizedError {
         case noWritableCalendar
+        case dayChanged
         var errorDescription: String? {
-            "No calendar accepts new events. Pick one under Settings › Apple Calendar › Time blocks go to."
+            switch self {
+            case .noWritableCalendar: return "No calendar accepts new events. Pick one under Settings › Apple Calendar › Time blocks go to."
+            case .dayChanged: return "This day was changed in Apple Calendar. Open it again."
+            }
         }
     }
 }
