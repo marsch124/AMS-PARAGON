@@ -3552,6 +3552,7 @@ final class AppModel: ObservableObject {
             reload()
             flash("\u{201C}\(restored.displayTitle)\u{201D} is back")
             show(restored)
+            remindAgain(afterPuttingBack: restored.relativePath)
             return true
         } catch {
             errorMessage = error.localizedDescription
@@ -6209,7 +6210,7 @@ final class AppModel: ObservableObject {
                     // Build 421: not a tick that waited more than a week for an update; that one
                     // is shown in the Inbox instead (`CaptureItem.lateForm`).
                     if let done = item.seedboardDone, !item.isLate() {
-                        if try vault.tickSeedboardDone(done, at: item.createdAt) { ticked += 1 }
+                        if try tickFromSeedboard(item, done, in: vault) { ticked += 1 }
                         tickLines += 1
                         return
                     }

@@ -164,6 +164,7 @@ extension AppModel {
             flash(said, seconds: 6)
             return
         }
+        remindAgain(afterUndoing: undo)
         if wasOpen {
             // The page he was on is gone: back to where the idea is.
             flash(said, seconds: 6)
@@ -220,6 +221,7 @@ extension AppModel {
             switch vault.settleUndo(undo, project: project, removed: { gone.append($0) }) {
             case .undone(let removedNow):
                 slips.remove(undo)
+                remindAgain(afterUndoing: undo)
                 if removedNow, let project {
                     finished.append(undo.title)
                     logPutAway(.deleted, title: project.displayTitle, notePath: project.relativePath, noteTitle: project.displayTitle,
