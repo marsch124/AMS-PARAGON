@@ -103,6 +103,13 @@ public enum CloudFiles {
         return info.st_flags & 0x4000_0000 != 0   // SF_DATALESS
     }
 
+    /// Build 425: whether a file is there but its contents are not, so reading it would make the
+    /// app wait. Metadata only. An older copy that is here can be read, so it does not count.
+    public static func isOnItsWay(_ url: URL) -> Bool {
+        guard exists(url) else { return false }
+        return !FileManager.default.fileExists(atPath: url.path) || presence(of: url) == .away || isDataless(url)
+    }
+
     /// The longest one read may wait for iCloud to send one file.
     public static let longestWait: TimeInterval = 20
     /// The longest one background pass may spend waiting, all files together.

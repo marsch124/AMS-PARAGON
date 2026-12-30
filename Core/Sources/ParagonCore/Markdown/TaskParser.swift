@@ -234,8 +234,9 @@ public struct TaskItem: Equatable, Sendable {
     public var serialized: String {
         // Build 425: a task is one line. A line break in pasted words cut it in two, and the
         // date and the `^t` id went to the second half.
-        let words = title.rangeOfCharacter(from: .newlines) == nil ? title
-            : title.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }
+        let breaks = CharacterSet(charactersIn: "\n\r")
+        let words = title.rangeOfCharacter(from: breaks) == nil ? title
+            : title.components(separatedBy: breaks).map { $0.trimmingCharacters(in: .whitespaces) }
                 .filter { !$0.isEmpty }.joined(separator: " ")
         var parts: [String] = [words.trimmingCharacters(in: .whitespaces)]
         if priority > 0 { parts.append(String(repeating: "!", count: priority)) }

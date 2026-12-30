@@ -542,8 +542,9 @@ struct PersonChooserView: View {
                     .keyboardShortcut(.cancelAction)
                     .accessibilityIdentifier("\(idPrefix).cancel")
                 Button("Save") {
-                    // Build 425: a name typed and not yet added counts too.
-                    addTyped()
+                    // Build 425: a name typed and not yet added counts too, but never in the
+                    // place of the one person already chosen.
+                    if allowsSeveral || picked.isEmpty { addTyped() }
                     onSave(picked)
                     isPresented = false
                 }
@@ -636,8 +637,11 @@ struct PersonChooserView: View {
     private func findInContacts() {
         contactsMessage = nil
         Task { @MainActor in
-            let result = await ContactNames.search(typed)
+            let asked = typed
+            let result = await ContactNames.search(asked)
             found = result.names
+            // Build 425: the words were a search, not a name for Save to add.
+            if !result.names.isEmpty, typed == asked { typed = "" }
             if result.denied {
                 contactsMessage = "Contacts did not allow it. You can type the name instead, or allow PARAGON in System Settings."
             } else if result.names.isEmpty {
