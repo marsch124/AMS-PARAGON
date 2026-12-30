@@ -77,6 +77,10 @@ public struct SyncState: Codable, Equatable, Sendable {
     /// since when. A project renamed or moved on another device is half here for a moment:
     /// its alarms are ticked off only by a later sync, `SyncEngine.goneGrace` on.
     public var deadlineGoneSince: [String: Date] = [:]
+    /// Build 425: the open, dated tasks of archived notes whose reminders this device last
+    /// looked at (to take PARAGON's own alarm off), and when. Older builds leave it out.
+    public var archivedQuietSeen: Set<String> = []
+    public var archivedQuietAt: Date?
 
     public init() {}
 
@@ -98,6 +102,8 @@ public struct SyncState: Codable, Equatable, Sendable {
         deadlineAlarms = try c.decodeIfPresent([String: DeadlineLink].self, forKey: .deadlineAlarms) ?? [:]
         deadlineAlarmsWaiting = try c.decodeIfPresent([String: Date].self, forKey: .deadlineAlarmsWaiting) ?? [:]
         deadlineGoneSince = try c.decodeIfPresent([String: Date].self, forKey: .deadlineGoneSince) ?? [:]
+        archivedQuietSeen = try c.decodeIfPresent(Set<String>.self, forKey: .archivedQuietSeen) ?? []
+        archivedQuietAt = try c.decodeIfPresent(Date.self, forKey: .archivedQuietAt)
     }
 
     public static let encoder: JSONEncoder = {
