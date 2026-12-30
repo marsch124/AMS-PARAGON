@@ -1233,6 +1233,36 @@ public final class SyncEngine {
                 report.warnings.append("The Reminders list \"\(item.oldList)\" is now called \"\(item.newList)\", like its note.")
             }
 
+            // 5b2. Build 425 (review 3): the open, dated tasks of archived notes do not ring,
+            // whichever device archived them and whatever this device remembers. Their
+            // reminders are found by the mark, and PARAGON's own alarm comes off (another
+            // device that has not got the archive yet may have put it back). Looked at when
+            // the set of such tasks changes and once an hour, at most a few writes a run.
+            let quiet = ArchivedAlarms.tasks(in: allNotes, synced: Set(taskLocations.keys), now: now(), zone: timeZone)
+            if quiet.isEmpty {
+                state.archivedQuietSeen = []
+                state.archivedQuietAt = nil
+            } else if vault.notesWaitingForCloud.isEmpty,
+                      ArchivedAlarms.looksNow(Set(quiet.keys), seen: state.archivedQuietSeen, lastLooked: state.archivedQuietAt, now: now()),
+                      let found = try? await store.findReminders(quiet.keys.sorted().map { ReminderLookup(taskID: $0, identifier: "") }) {
+                var taken = 0, settled = true
+                for (taskID, reminder) in found.sorted(by: { $0.key < $1.key }) where !reminder.isCompleted {
+                    guard let task = quiet[taskID],
+                          let quieter = ArchivedAlarms.without(own: Alarms.own(in: reminder.alarms, for: task, zone: timeZone), in: reminder) else { continue }
+                    guard taken < ArchivedAlarms.mostPerRun else { settled = false; break }
+                    do {
+                        try await write.update(quieter)
+                        taken += 1
+                        report.alarmsTakenOff += 1
+                    } catch {
+                        try couldNotWrite(reminder.title, error)
+                        settled = false
+                    }
+                }
+                state.archivedQuietSeen = settled ? Set(quiet.keys) : []
+                state.archivedQuietAt = settled ? now() : nil
+            }
+
             // 5c. Build 423: the alarms 7 days and 1 day before each project's deadline.
             try await settleDeadlineAlarms(notes: allNotes, holdsList: holdsLists && otherDevicesSynced, state: &state, report: &report)
         } catch {

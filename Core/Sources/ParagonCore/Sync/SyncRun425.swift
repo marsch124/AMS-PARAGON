@@ -147,3 +147,31 @@ public enum TickCarry {
         return ns.substring(with: match.range(at: 1)) == "0"
     }
 }
+
+public extension ArchivedAlarms {
+    /// The most reminders changed in one run (a first run on a folder with many old archives).
+    static let mostPerRun = 20
+    /// How long until the same tasks' reminders are looked at again.
+    static let looksAgainAfter: TimeInterval = 3600
+
+    /// The tasks in archived notes that could still ring: open, with a mark, their moment
+    /// still to come, and not also in a note that is synced (then that note decides).
+    static func tasks(in notes: [Note], synced: Set<String>, now: Date, zone: TimeZone) -> [String: TaskItem] {
+        var result: [String: TaskItem] = [:]
+        for note in notes where note.isArchived && !note.isConflictCopy {
+            for task in note.tasks where !task.isDone && task.status != .cancelled {
+                guard let id = task.id, !synced.contains(id), result[id] == nil,
+                      let moment = Alarms.wanted(for: task, zone: zone), moment > now else { continue }
+                result[id] = task
+            }
+        }
+        return result
+    }
+
+    /// Whether to look in Reminders now: a task is new in the set, or an hour has passed.
+    static func looksNow(_ tasks: Set<String>, seen: Set<String>, lastLooked: Date?, now: Date) -> Bool {
+        guard !tasks.isEmpty else { return false }
+        guard let lastLooked, tasks.isSubset(of: seen) else { return true }
+        return now.timeIntervalSince(lastLooked) >= looksAgainAfter || now < lastLooked
+    }
+}

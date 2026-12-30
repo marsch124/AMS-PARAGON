@@ -496,4 +496,55 @@ final class Fix425SyncTests: XCTestCase {
         XCTAssertEqual(TickCarry.wasOpen(done), false)
         XCTAssertNil(TickCarry.wasOpen(""))
     }
+
+    // Review 3: the archive is quiet whatever a device remembers, also after another device
+    // (which has not got the archive yet) put the alarm back.
+    func testAnArchivedTaskIsQuietedByADeviceThatNeverSyncedIt() async throws {
+        try note("Trip", "- [ ] Book hotel >2027-01-12\n- [ ] Pack bags >2027-01-13\n- [ ] Long ago >2026-11-02\n")
+        for _ in 1...2 { try await engine.run() }
+        let his = try XCTUnwrap(moment("2027-01-13", "07:30"))
+        store.simulateUserEdit(identifier: try reminder("Pack bags").identifier) { $0.alarms = [his] }
+        _ = try vault.archive(try vault.loadNote(relativePath: "Projects/Trip.md"))
+        let phone = device("phone", vault)
+        let report = try await phone.run()
+        XCTAssertEqual(report.alarmsTakenOff, 1)
+        XCTAssertEqual(try reminder("Book hotel").alarms, [])
+        XCTAssertEqual(try reminder("Pack bags").alarms, [his])
+        XCTAssertFalse(try reminder("Book hotel").isCompleted)
+        // The Mac, still without the archive, puts it back. Within the hour the phone does
+        // not look again; after it, the alarm comes off again.
+        let nine = try XCTUnwrap(moment("2027-01-12", "09:00"))
+        store.simulateUserEdit(identifier: try reminder("Book hotel").identifier) { $0.alarms = [nine] }
+        clock = clock.addingTimeInterval(600)
+        let taken1 = try await phone.run().alarmsTakenOff
+        XCTAssertEqual(taken1, 0)
+        clock = clock.addingTimeInterval(3600)
+        let taken2 = try await phone.run().alarmsTakenOff
+        XCTAssertEqual(taken2, 1)
+        XCTAssertEqual(try reminder("Book hotel").alarms, [])
+    }
+
+    func testWhenTheRemindersOfArchivedTasksAreLookedAt() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        XCTAssertFalse(ArchivedAlarms.looksNow([], seen: [], lastLooked: nil, now: now))
+        XCTAssertTrue(ArchivedAlarms.looksNow(["t111111"], seen: [], lastLooked: nil, now: now))
+        XCTAssertFalse(ArchivedAlarms.looksNow(["t111111"], seen: ["t111111", "t222222"], lastLooked: now.addingTimeInterval(-600), now: now))
+        XCTAssertTrue(ArchivedAlarms.looksNow(["t111111", "t333333"], seen: ["t111111"], lastLooked: now.addingTimeInterval(-600), now: now))
+        XCTAssertTrue(ArchivedAlarms.looksNow(["t111111"], seen: ["t111111"], lastLooked: now.addingTimeInterval(-3601), now: now))
+    }
+
+    func testAFirstRunOnManyOldArchivesChangesAFewRemindersATime() async throws {
+        let lines = (1...25).map { "- [ ] Step \($0) >2027-02-\(String(format: "%02d", $0))" }.joined(separator: "\n")
+        try note("Big", lines + "\n")
+        for _ in 1...2 { try await engine.run() }
+        _ = try vault.archive(try vault.loadNote(relativePath: "Projects/Big.md"))
+        let phone = device("phone", vault)
+        let taken3 = try await phone.run().alarmsTakenOff
+        XCTAssertEqual(taken3, ArchivedAlarms.mostPerRun)
+        let taken4 = try await phone.run().alarmsTakenOff
+        XCTAssertEqual(taken4, 5)
+        let taken5 = try await phone.run().alarmsTakenOff
+        XCTAssertEqual(taken5, 0)
+        XCTAssertTrue(store.records.values.allSatisfy { $0.alarms.isEmpty && !$0.isCompleted })
+    }
 }
