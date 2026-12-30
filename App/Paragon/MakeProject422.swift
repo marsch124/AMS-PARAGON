@@ -104,8 +104,24 @@ extension AppModel {
             }
             return
         }
-        // The rename failed and said so (a title that is taken): no page over that message.
-        guard errorMessage == nil else { return }
+        // Build 425: only the rename's own failure ends this (a title that is taken: its
+        // message is up, no page over it). Any other message: the page opens once it is closed.
+        switch MakeProjectAfterRename.step(wanted: title, titleAtOldPlace: note(at: path)?.displayTitle,
+                                           messageUp: errorMessage != nil) {
+        case .open:
+            break
+        case .stopRenameFailed:
+            return
+        case .waitForMessage:
+            guard tries < 450 else {
+                flash("Make project is on the note's line in the Inbox.", seconds: 8, showing: .section(.inbox))
+                return
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+                self?.startMakeProject(fromVoicePath: path, renamedTo: title, tries: tries + 1)
+            }
+            return
+        }
         // At its old place, or (after the rename) under the title it was given. Never "the
         // newest thought": that can be another one.
         let voice = note(at: path) ?? title.flatMap { index.note(matching: $0) }

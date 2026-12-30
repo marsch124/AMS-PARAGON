@@ -361,6 +361,10 @@ struct ContentView: View {
                 model.flushPendingEdits()
                 // And let the widgets have the latest at once, not in two seconds (build 271).
                 model.flushWidgetSnapshot()
+                #if os(iOS)
+                // Build 425: a date changed here reaches Reminders before PARAGON sleeps.
+                if phase == .background { model.syncChangedDatesOnLeaving() }
+                #endif
             @unknown default:
                 break
             }
