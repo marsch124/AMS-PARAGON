@@ -348,13 +348,14 @@ extension AppModel {
         Self.frontPauseNumber += 1
         let number = Self.frontPauseNumber
         if lookFirst { checkForExternalChanges() }
-        guard pause > 0, let root = vault?.rootURL else { _ = drainOutbox(); return }
+        guard pause > 0 else { _ = drainOutbox(); return }
         Task { @MainActor [weak self] in
             let until = Date().addingTimeInterval(pause)
             try? await Task.sleep(for: .seconds(pause))
             guard Self.frontPauseNumber == number else { return }
             Self.frontPauseUntil = nil
-            guard let self, self.vault?.rootURL == root else { return }
+            // Whatever folder is open now: one opened meanwhile gets its look here.
+            guard let self, self.vault != nil else { return }
             // Slept through (iOS held the app, the Mac slept): iCloud had no time in between, so
             // the few seconds start again now.
             if Date() > until.addingTimeInterval(10) {
