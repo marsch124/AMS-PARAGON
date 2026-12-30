@@ -222,39 +222,53 @@ final class Fix425VaultTests: XCTestCase {
         try FileManager.default.moveItem(at: folder, to: vault.backupsURL.appendingPathComponent(copy.folderName))
         let listed = try XCTUnwrap(vault.backups().first { $0.folderName == copy.folderName })
         XCTAssertEqual(listed.missingNotes, 1)
-        XCTAssertFalse(listed.stillArriving, "left out when it was made: nothing more is coming")
         let result = try vault.restore(listed)
         XCTAssertEqual(result.failed, [garden.relativePath])
         XCTAssertFalse(result.isComplete)
         XCTAssertTrue(CloudFiles.exists(vault.url(for: roof.relativePath)))
     }
 
-    // MARK: A copy that is still arriving is never cleared out
+    // MARK: Clearing out goes by what a copy left out when it was made, the same on every device
 
-    func testACopyStillArrivingIsNeverClearedOut() throws {
+    func testTwoDevicesClearOutTheSameCopiesWhateverHasArrived() throws {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
-        var copies: [VaultBackup] = []
-        // Twenty before-sync copies of one hour, far more than are kept; three still arriving.
-        for index in 0..<20 {
-            var copy = VaultBackup(folderName: "copy \(index)~sync", date: now.addingTimeInterval(Double(-3600 - index * 60)), noteCount: 5, reason: "sync")
-            if index % 7 == 6 {
-                copy.stillArriving = true
-                copy.missingNotes = index == 6 ? nil : 2
+        // Three weeks of daily copies, as two devices see them: on the phone some have not
+        // fully arrived (more notes missing, or the list not here), on the Mac all are here.
+        // One old copy (build 424) was partial when made: skipped.txt says so on both.
+        func copies(arrivedEverywhere: Bool) -> [VaultBackup] {
+            (0..<40).map { index in
+                var copy = VaultBackup(folderName: "day \(index / 2) \(index % 2)~daily",
+                                       date: now.addingTimeInterval(Double(-index) * 43_200 - 3600), noteCount: 5, reason: "daily")
+                copy.wholeWhenMade = index != 9
+                copy.missingNotes = index == 9 ? 2 : 0
+                if !arrivedEverywhere, index % 3 == 1 { copy.missingNotes = index % 2 == 0 ? nil : 4 }
+                return copy
             }
-            copies.append(copy)
         }
-        let gone = VaultBackup.toRemove(from: copies, now: now)
-        XCTAssertFalse(gone.isEmpty)
-        XCTAssertTrue(gone.allSatisfy { !$0.stillArriving })
-        // And in the list: a copy with files not here yet is marked so; a whole one is not.
+        let onMac = VaultBackup.toRemove(from: copies(arrivedEverywhere: true), now: now).map(\.folderName)
+        let onPhone = VaultBackup.toRemove(from: copies(arrivedEverywhere: false), now: now).map(\.folderName)
+        XCTAssertFalse(onMac.isEmpty)
+        XCTAssertEqual(onMac, onPhone)
+        // The old partial copy is thinned out like any other: its day keeps the whole one.
+        let tenDaysAgo = now.addingTimeInterval(-10 * 86_400)
+        var oldPartial = VaultBackup(folderName: "old partial~daily", date: tenDaysAgo.addingTimeInterval(-7200), noteCount: 5, reason: "daily")
+        oldPartial.missingNotes = 2
+        oldPartial.wholeWhenMade = false
+        let oldWhole = VaultBackup(folderName: "old whole~daily", date: tenDaysAgo.addingTimeInterval(-3600), noteCount: 5, reason: "daily")
+        let newest = VaultBackup(folderName: "newest~daily", date: now.addingTimeInterval(-60), noteCount: 5, reason: "daily")
+        XCTAssertEqual(VaultBackup.toRemove(from: [oldPartial, oldWhole, newest], now: now).map(\.folderName), ["old partial~daily"])
+        // And the list sets the mark from skipped.txt alone.
         _ = try vault.createNote(kind: .project, title: "Roof")
         let garden = try vault.createNote(kind: .project, title: "Garden")
         let made = try XCTUnwrap(try vault.makeBackup(reason: "daily"))
-        XCTAssertEqual(vault.backups().first?.stillArriving, false)
         let other = vault.backupsURL.appendingPathComponent("2026-12-29 0900~daily")
         try FileManager.default.copyItem(at: vault.backupsURL.appendingPathComponent(made.folderName), to: other)
         try FileManager.default.removeItem(at: other.appendingPathComponent(garden.relativePath))
-        XCTAssertEqual(vault.backups().first { $0.folderName == "2026-12-29 0900~daily" }?.stillArriving, true)
+        let arriving = try XCTUnwrap(vault.backups().first { $0.folderName == "2026-12-29 0900~daily" })
+        XCTAssertEqual(arriving.missingNotes, 1)
+        XCTAssertEqual(arriving.wholeWhenMade, true)
+        try garden.relativePath.write(to: other.appendingPathComponent("skipped.txt"), atomically: true, encoding: .utf8)
+        XCTAssertEqual(vault.backups().first { $0.folderName == "2026-12-29 0900~daily" }?.wholeWhenMade, false)
     }
 
     // MARK: VAULT-8 — a whole copy is not walked again
@@ -341,8 +355,15 @@ final class Fix425VaultTests: XCTestCase {
         slips.add(RenameSlip(oldTitle: "Roof", newTitle: "New roof", oldPath: roof.relativePath, at: start, newPath: newPath))
         try FileManager.default.moveItem(at: vault.url(for: roof.relativePath), to: vault.url(for: newPath))
         XCTAssertEqual(try vault.loadNote(relativePath: newPath).displayTitle, "Roof")
+        // A note changed after the slip was written was given its title on purpose: not touched.
+        let late = RenameSlips(fileURL: slips.fileURL.appendingPathExtension("late"))
+        late.add(RenameSlip(oldTitle: "Roof", newTitle: "New roof", oldPath: roof.relativePath, at: Date().addingTimeInterval(-3600), newPath: newPath))
+        _ = vault.finishRenames(late, notes: try vault.allNotes(), now: Date())
+        XCTAssertEqual(try vault.loadNote(relativePath: newPath).displayTitle, "Roof")
+        XCTAssertTrue(late.all().isEmpty)
         let done = vault.finishRenames(slips, notes: try vault.allNotes(), now: start.addingTimeInterval(60))
         XCTAssertEqual(try vault.loadNote(relativePath: newPath).displayTitle, "New roof")
+        XCTAssertEqual(done.first?.titlePutRight, true)
         XCTAssertTrue(try vault.loadNote(relativePath: garden.relativePath).text.contains("[[New roof]]"))
         XCTAssertEqual(done.first?.rewritten, 1)
         XCTAssertTrue(slips.all().isEmpty)

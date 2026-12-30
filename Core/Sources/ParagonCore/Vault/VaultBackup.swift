@@ -16,10 +16,12 @@ public struct VaultBackup: Identifiable, Equatable, Sendable {
     /// (audit finding 30a). Nil when the copy says some files are missing and its list cannot
     /// be read here yet.
     public var missingNotes: Int? = 0
-    /// Build 425: its list, or files its list names, have not reached this device yet (a copy
-    /// another device made). Such a copy is never cleared out for that: the device that made
-    /// it holds it whole, and two devices would otherwise remove each other's copies.
-    public var stillArriving = false
+    /// Build 425: whether the copy counts as whole **when copies are cleared out**: what its
+    /// `skipped.txt` says alone, as up to build 424. `missingNotes` also counts files that
+    /// have not reached this device yet, which differs from device to device; ranked by that,
+    /// two devices would keep different copies and remove each other's. Nil: as `isWhole`.
+    public var wholeWhenMade: Bool? = nil
+    var countsAsWholeForKeeping: Bool { wholeWhenMade ?? isWhole }
 
     /// Every note was in it.
     public var isWhole: Bool { missingNotes == 0 }
@@ -68,9 +70,8 @@ public struct VaultBackup: Identifiable, Equatable, Sendable {
         let newestFirst = backups.sorted { $0.date > $1.date }
         var keep = protecting
         if let newest = newestFirst.first { keep.insert(newest.folderName) }
-        for copy in newestFirst where copy.stillArriving { keep.insert(copy.folderName) }
         // A copy with notes missing never takes the place of the last whole one.
-        if let whole = newestFirst.first(where: \.isWhole) { keep.insert(whole.folderName) }
+        if let whole = newestFirst.first(where: \.countsAsWholeForKeeping) { keep.insert(whole.folderName) }
         for copy in newestFirst.filter({ $0.reason == "sync" }).prefix(keptSyncCopies) {
             keep.insert(copy.folderName)
         }
@@ -102,7 +103,7 @@ public struct VaultBackup: Identifiable, Equatable, Sendable {
         // those have their own five places and must not stand in for the daily copy. But a whole
         // copy of any kind goes before one with notes missing.
         let byKind = newestFirst.filter { $0.reason != "sync" } + newestFirst.filter { $0.reason == "sync" }
-        let ordered = byKind.filter(\.isWhole) + byKind.filter { !$0.isWhole }
+        let ordered = byKind.filter(\.countsAsWholeForKeeping) + byKind.filter { !$0.countsAsWholeForKeeping }
         for copy in ordered {
             let day = calendar.startOfDay(for: copy.date)
             if day >= dayLimit, seenDays.insert(day).inserted { keep.insert(copy.folderName) }
@@ -262,7 +263,7 @@ public extension Vault {
             return VaultBackup(folderName: name, date: date, noteCount: count,
                                reason: parts.count > 1 ? parts[1] : "manual", subfolder: subfolder,
                                missingNotes: facts.flatMap { found in skipped.map { max($0, found.notesNotThere + found.notesLeftOut) } },
-                               stillArriving: facts.map { $0.notesNotThere > 0 } ?? true)
+                               wholeWhenMade: skipped == 0)
         }
         .sorted { $0.date > $1.date }
     }
