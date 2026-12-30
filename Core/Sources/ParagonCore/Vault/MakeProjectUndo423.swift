@@ -361,11 +361,12 @@ public extension Vault {
     func putIdeaBack(_ undo: MakeProject.UndoSlip, at moment: Date = Date(),
                      wrote: ((_ before: Note, _ after: Note) -> Void)? = nil) -> MakeProject.IdeaBack {
         guard let path = undo.inboxPath, !undo.taken.isEmpty else { return .nothingToPutBack }
+        let marks = undo.taken.compactMap { TaskParser.parse(line: $0.line)?.id }
         // Twice: a note changed on disk between the read and the write is read again.
         for _ in 0..<2 {
             guard let inbox = try? loadNote(relativePath: path) else { return .later }
             guard let change = MakeProject.puttingBack(undo, into: inbox) else { return .wasBack }
-            if let saved = try? save(undo.taskID == nil ? change.note : change.note.saysPutBack(at: moment)) {
+            if let saved = try? save(marks.isEmpty ? change.note : change.note.saysPutBack(marks, at: moment)) {
                 wrote?(inbox, saved)
                 return .back(change.place)
             }

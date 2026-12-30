@@ -34,14 +34,23 @@ final class Fix425HandoverTests: XCTestCase {
         let unlink = EventBridge.Message(.unlink, event: "e1", id: "b", sent: now - 30)
         let other = EventBridge.Message(.unlink, event: "e2", id: "c", sent: now - 20)
         XCTAssertEqual(StewardLink.turn(of: link, notes: [], now: now), .wait)
+        let task = EventBridge.Message(.addTask, event: "e1", title: "Order timber", id: "d", sent: now - 40)
         var order = StewardLink.Order()
         order.stays(link, now: now)
-        XCTAssertFalse(order.mayTake(unlink))
+        XCTAssertFalse(order.mayTake(task))
         XCTAssertTrue(order.mayTake(other))
-        // After a day nothing is held up by it any more.
+        XCTAssertEqual(order.replaced(by: other), [])
+        // The unlink is done at once, and the link that waited is void.
+        XCTAssertTrue(order.mayTake(unlink))
+        XCTAssertEqual(order.replaced(by: unlink), [link])
+        XCTAssertTrue(order.mayTake(task))
+        // An unlink that could not be written lets nothing pass.
+        order.stays(unlink, now: now)
+        XCTAssertFalse(order.mayTake(link))
+        // After a day nothing is held up any more.
         var later = StewardLink.Order()
         later.stays(link, now: now + 25 * 3600)
-        XCTAssertTrue(later.mayTake(unlink))
+        XCTAssertTrue(later.mayTake(task))
     }
 
     // HAND-2
@@ -450,6 +459,21 @@ final class Fix425HandoverTests: XCTestCase {
         XCTAssertFalse(try vault.tickSeedboardDone(done, among: try vault.allNotes()))
     }
 
+    // The line has no id: what is remembered about it must be found again at the next look.
+    func testATickLineIsTheSameLineAtEveryLook() throws {
+        func id(_ line: String) throws -> UUID { try XCTUnwrap(CaptureOutbox.lines(in: Data(line.utf8)).read.first?.item.id) }
+        XCTAssertEqual(try id(tickLine), try id(tickLine))
+        XCTAssertNotEqual(try id(tickLine), try id(tickLine.replacingOccurrences(of: "taaaaaaaaaaaa", with: "taaaaaaaaaaab")))
+        XCTAssertNotEqual(try id(tickLine), try id(tickLine.replacingOccurrences(of: "T08:", with: "T09:")))
+        // Also one that names no moment; it is given up a day after the first look.
+        let bare = tickLine.replacingOccurrences(of: #","when":"2027-01-15T08:00:00Z""#, with: "")
+        XCTAssertEqual(try id(bare), try id(bare))
+        let done = try XCTUnwrap(CaptureOutbox.lines(in: Data(bare.utf8)).read.first?.item.seedboardDone)
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        XCTAssertEqual(try vault.tickByKey(done, in: try index(), at: now, now: now, firstMiss: now - 3600), .wait)
+        XCTAssertEqual(try vault.tickByKey(done, in: try index(), at: now, now: now, firstMiss: now - 25 * 3600), .notThere)
+    }
+
     func testATickWaitsADayForItsTaskAndFindsAMovedOne() throws {
         let item = try XCTUnwrap(CaptureOutbox.lines(in: Data(tickLine.utf8)).read.first?.item)
         let done = try XCTUnwrap(item.seedboardDone)
@@ -495,13 +519,12 @@ final class Fix425HandoverTests: XCTestCase {
             one.repeats = repeats
             return one
         }
-        func gone(_ all: [ReminderRecord], _ repeating: Set<String> = []) -> Bool { !PutBack.gone(["t1a2b3c"], found: ["t1a2b3c": all], repeating: repeating).isEmpty }
+        func gone(_ all: [ReminderRecord]) -> Bool { !PutBack.gone(["t1a2b3c"], found: ["t1a2b3c": all]).isEmpty }
         XCTAssertTrue(gone([]))
         XCTAssertFalse(gone([r(false)]))
         XCTAssertFalse(gone([r(true)]), "a tick he made in Reminders")
         XCTAssertTrue(gone([r(true, repeats: true)]))
         XCTAssertTrue(gone([r(true), r(true)]))
-        XCTAssertTrue(gone([r(true)], ["t1a2b3c"]))
         XCTAssertFalse(gone([r(true, repeats: true), r(false, repeats: true)]))
     }
 
@@ -552,6 +575,27 @@ final class Fix425HandoverTests: XCTestCase {
             try await phone.run()
         }
         XCTAssertGreaterThan(stamps[1], stamps[0])
+    }
+
+    // The line names its tasks: the others of the note are not protected by it.
+    func testPutBackNamesItsTasks() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let note = Note(relativePath: "Inbox.md", kind: .inbox, text: "# Inbox\n\n- [ ] One ^t1a2b3c\n- [ ] Two ^t1a2b3d\n- [ ] Three ^t1a2b3e\n")
+        let one = note.saysPutBack(["t1a2b3c"], at: now)
+        XCTAssertTrue(PutBackStamp.isNewer(in: one, than: now - 60, for: "t1a2b3c"))
+        XCTAssertFalse(PutBackStamp.isNewer(in: one, than: now - 60, for: "t1a2b3d"))
+        XCTAssertFalse(PutBackStamp.isNewer(in: one, than: now + 60, for: "t1a2b3c"))
+        // A second one keeps the first for a week.
+        XCTAssertEqual(PutBackStamp.marks(in: one.saysPutBack(["t1a2b3d"], at: now + 60)), ["t1a2b3c", "t1a2b3d"])
+        XCTAssertEqual(PutBackStamp.marks(in: one.saysPutBack(["t1a2b3d"], at: now + 8 * 86_400)), ["t1a2b3d"])
+        // Its own task is gone: no line, never one for the whole note.
+        XCTAssertNil(note.saysPutBack(["t999999"], at: now).frontmatter.string(PutBackStamp.key))
+        // The marks in the line are not tasks, and a line without marks speaks for all.
+        XCTAssertEqual(NoteIndex(notes: [one]).taskMarks(), ["t1a2b3c", "t1a2b3d", "t1a2b3e"])
+        XCTAssertFalse(Note(relativePath: "A.md", kind: .inbox, text: "---\nput-back: 2027-01-15T08:00:00Z ^t1a2b3c\n---\n# A\n").holdsTask(marked: "t1a2b3c"))
+        var plain = note
+        plain.frontmatter.set(PutBackStamp.key, PutBackStamp.words(for: now))
+        XCTAssertTrue(PutBackStamp.isNewer(in: plain, than: now - 60, for: "t1a2b3d"))
     }
 
     func testUndoOfMakeProjectSaysPutBackOnlyForAnIdeaWithAMark() throws {

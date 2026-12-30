@@ -68,11 +68,15 @@ public extension Vault {
     }
 
     /// Build 425: the ids of the projects in Deleted, of the files whose words are here.
+    /// Reads every file there: keep the answer until `deletedFileNames()` changes.
     func deletedProjectIDs() -> Set<String> {
-        Set(deletedNotes().filter { $0.kind == .project }.compactMap { deleted -> String? in
-            let file = deletedFolderURL.appendingPathComponent(deleted.fileName)
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: deletedFolderURL.path)) ?? []
+        return Set(names.filter { $0.hasSuffix(".md") }.compactMap { name -> String? in
+            let file = deletedFolderURL.appendingPathComponent(name)
             guard !Vault.contentsNotHere(file), let data = try? Data(contentsOf: file), let (text, _) = Vault.decode(data) else { return nil }
-            return Note(relativePath: deleted.originalPath, kind: .project, text: text).ownProjectID
+            let front = Frontmatter.parse(text).frontmatter
+            guard front.string("type") == ParaKind.project.frontmatterType else { return nil }
+            return Note(relativePath: front.string("deleted-from") ?? "", kind: .project, text: text).ownProjectID
         })
     }
 
@@ -202,8 +206,8 @@ public extension Vault {
         note.hasByteOrderMark = Vault.startsWithByteOrderMark(data)
         note.frontmatter.remove("deleted")
         note.frontmatter.remove("deleted-from")
-        // Build 425: its reminders may have gone with it; a note without tasks has none.
-        if !note.openTasks.isEmpty { note = note.saysPutBack(at: moment) }
+        // Build 425: the reminders of these tasks may have gone with it.
+        note = note.saysPutBack(note.openTasks.compactMap(\.id), at: moment)
 
         var target = deleted.originalPath
         if target.isEmpty {

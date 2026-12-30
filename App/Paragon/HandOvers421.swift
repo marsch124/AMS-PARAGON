@@ -167,11 +167,21 @@ extension AppModel {
             let before = notesWaitingForCloud.isEmpty ? [] : ShareProjects.read(inGroup: group)?.projects ?? []
             let list = ShareProjects(build: BuildStamp.number,
                                      projects: ShareProjects.projects(in: index, before: before, waiting: notesWaitingForCloud.count,
-                                                                      removed: vault.deletedProjectIDs))
+                                                                      removed: { Self.removedProjectIDs(in: vault) }))
             if try list.write(inGroup: group) { log("share sheet: \(list.projects.count) projects listed") }
         } catch {
             log("share sheet: the project list could not be written: \(error.localizedDescription)")
         }
+    }
+
+    /// The ids of the projects in Removed, read again only when a file there came, went or changed.
+    private static var removedProjects: (root: URL, names: [String], ids: Set<String>)?
+    private static func removedProjectIDs(in vault: Vault) -> Set<String> {
+        let names = vault.deletedFileNames()
+        if let known = removedProjects, known.root == vault.rootURL, known.names == names { return known.ids }
+        let ids = vault.deletedProjectIDs()
+        removedProjects = (vault.rootURL, names, ids)
+        return ids
     }
 
     // MARK: The project chooser

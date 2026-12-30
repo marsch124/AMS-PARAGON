@@ -124,8 +124,9 @@ public struct CaptureItem: Codable, Equatable, Identifiable, Sendable {
                                      path: try c.decodeIfPresent(String.self, forKey: .path),
                                      targetID: (try? c.decodeIfPresent(String.self, forKey: .targetID)) ?? nil,
                                      key: (try? c.decodeIfPresent(String.self, forKey: .key)) ?? nil)
-            self.init(id: UUID(), text: done.words, target: .inbox, asTask: false,
-                      createdAt: try c.decodeIfPresent(Date.self, forKey: .when) ?? Date(), seedboardDone: done)
+            let when = try c.decodeIfPresent(Date.self, forKey: .when)
+            self.init(id: done.steadyID(when: when), text: done.words, target: .inbox, asTask: false,
+                      createdAt: when ?? Date(), seedboardDone: done)
             return
         }
         self.init(id: try c.decode(UUID.self, forKey: .id), text: try c.decode(String.self, forKey: .text),
