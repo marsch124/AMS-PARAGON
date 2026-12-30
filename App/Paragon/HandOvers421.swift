@@ -82,14 +82,25 @@ extension AppModel {
     /// the line has to wait (said to nobody: the tick is not lost, its task is on its way).
     func tickFromSeedboard(_ item: CaptureItem, _ done: SeedboardDone, in vault: Vault) throws -> Bool {
         guard done.namesItsTask else { return try vault.tickSeedboardDone(done, at: item.createdAt, among: notes) }
-        switch try vault.tickByKey(done, in: index, at: item.createdAt,
-                                   arriving: vault.isArriving || !notesBeingUpdated.isEmpty) {
-        case .ticked: return true
-        case .doneAlready: return false
+        // The rule and the limits of a hand-over: a project whose file is only not downloaded
+        // is on its way too.
+        let arriving = NoteIndex.projectMayArrive(for: item, arriving: vault.isArriving || !notesBeingUpdated.isEmpty,
+                                                  notesWaiting: notesWaitingForCloud.count)
+        switch try vault.tickByKey(done, in: index, at: item.createdAt, arriving: arriving,
+                                   firstMiss: handOverFirstMiss[item.id]) {
+        case .ticked:
+            handOverFirstMiss[item.id] = nil
+            return true
+        case .doneAlready:
+            handOverFirstMiss[item.id] = nil
+            return false
         case .notThere:
+            handOverFirstMiss[item.id] = nil
+            ticksGivenUp.append(done.words)
             log("capture: a tick from Seedboard found no task with its key (\(done.key ?? "none"))")
             return false
         case .wait:
+            if handOverFirstMiss[item.id] == nil, !arriving { handOverFirstMiss[item.id] = Date() }
             handOverWaitingNow.insert(item.id)
             handOverWaitSaid.insert(item.id)
             throw VaultError.notDownloadedYet("Its task")

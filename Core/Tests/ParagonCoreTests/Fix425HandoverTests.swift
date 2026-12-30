@@ -411,7 +411,14 @@ final class Fix425HandoverTests: XCTestCase {
         let done = try XCTUnwrap(item.seedboardDone)
         let hour: TimeInterval = 3600
         XCTAssertEqual(try vault.tickByKey(done, in: try index(), at: item.createdAt, now: item.createdAt + hour), .wait)
-        XCTAssertEqual(try vault.tickByKey(done, in: try index(), at: item.createdAt, now: item.createdAt + 25 * hour), .notThere)
+        // A day old: only after a second look, five minutes after the first (as a hand-over).
+        XCTAssertEqual(try vault.tickByKey(done, in: try index(), at: item.createdAt, now: item.createdAt + 25 * hour), .wait)
+        XCTAssertEqual(try vault.tickByKey(done, in: try index(), at: item.createdAt, now: item.createdAt + 25 * hour, firstMiss: item.createdAt + 25 * hour - 60), .wait)
+        XCTAssertEqual(try vault.tickByKey(done, in: try index(), at: item.createdAt, now: item.createdAt + 25 * hour, firstMiss: item.createdAt), .notThere)
+        // Its project is a file that is not downloaded: up to a week, whatever was missed.
+        let away = NoteIndex.projectMayArrive(for: item, arriving: false, notesWaiting: 1, now: item.createdAt + 25 * hour)
+        XCTAssertEqual(try vault.tickByKey(done, in: try index(), at: item.createdAt, now: item.createdAt + 25 * hour, arriving: away, firstMiss: item.createdAt), .wait)
+        XCTAssertEqual(SeedboardTick.givenUp(["Order timber"]), "A tick from Seedboard was not used: \u{201C}Order timber\u{201D} is not in your notes.")
         XCTAssertEqual(try vault.tickByKey(done, in: try index(), at: item.createdAt, now: item.createdAt + 25 * hour, arriving: true), .wait)
         try write("---\ntitle: Other\ntype: project\n---\n# Other\n\n- [ ] Order timber ^taaaaaaaaaaaa\n", "Projects/Other.md")
         XCTAssertEqual(try vault.tickByKey(done, in: try index(), at: item.createdAt, now: item.createdAt + hour), .ticked)
