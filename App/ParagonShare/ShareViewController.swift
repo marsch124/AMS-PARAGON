@@ -63,7 +63,8 @@ struct StagedFile: Identifiable {
 @MainActor
 final class ShareModel: ObservableObject {
     @Published var text = ""
-    @Published var url: URL?
+    /// The links that were shared, in order. Each becomes an item of its own (`split(over:)`).
+    @Published var urls: [URL] = []
     @Published var files: [StagedFile] = []
     /// What could not be kept, in plain words, one line each.
     @Published var problems: [String] = []
@@ -108,7 +109,7 @@ final class ShareModel: ObservableObject {
 
     var canSave: Bool {
         guard !loading, outbox != nil else { return false }
-        return !files.isEmpty || url != nil || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return !files.isEmpty || !urls.isEmpty || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     // MARK: Projects (build 421)
@@ -193,12 +194,13 @@ final class ShareModel: ObservableObject {
         }
         group.notify(queue: .main) { [weak self] in
             guard let self else { return }
-            let allLinks = self.links.sorted { $0.key < $1.key }.map(\.value)
-            self.url = allLinks.first
-            // One item holds one link; further ones stand among the words.
+            for link in self.links.sorted(by: { $0.key < $1.key }).map(\.value) where !self.urls.contains(link) {
+                self.urls.append(link)
+            }
             var words: [String] = []
-            for text in self.texts.sorted(by: { $0.key < $1.key }).map(\.value) + allLinks.dropFirst().map(\.absoluteString)
-            where !words.contains(text) { words.append(text) }
+            for text in self.texts.sorted(by: { $0.key < $1.key }).map(\.value) where !words.contains(text) {
+                words.append(text)
+            }
             if !words.isEmpty { self.text = words.joined(separator: "\n") }
             // Only a share without files takes the sending app's title as its words: with a
             // picture it is usually a file name, and the words there are his to add.
@@ -293,7 +295,7 @@ final class ShareModel: ObservableObject {
 
     func save() {
         // A share with files is written as note lines: a picture is not a task.
-        let item = CaptureItem(id: itemID, text: words, url: url, target: target,
+        let item = CaptureItem(id: itemID, text: words, url: urls.first, target: target,
                                asTask: files.isEmpty ? !asNote : false,
                                files: files.isEmpty ? nil : files.map(\.relative))
         if write(item) { context?.completeRequest(returningItems: nil) }
@@ -304,8 +306,8 @@ final class ShareModel: ObservableObject {
     func add(to project: ShareProjects.Project) {
         guard canSave else { return }
         // A thing with a link is Material: also when the sending app gave the address as words.
-        let isMaterial = url != nil || !files.isEmpty || !Material.line(text: words, url: nil).address.isEmpty
-        let item = CaptureItem(id: itemID, text: words, url: url, target: .inbox,
+        let isMaterial = !urls.isEmpty || !files.isEmpty || !Material.line(text: words, url: nil).address.isEmpty
+        let item = CaptureItem(id: itemID, text: words, url: urls.first, target: .inbox,
                                asTask: files.isEmpty ? !asNote : false,
                                files: files.isEmpty ? nil : files.map(\.relative),
                                targetID: project.id,
@@ -325,7 +327,7 @@ final class ShareModel: ObservableObject {
     private func write(_ item: CaptureItem) -> Bool {
         guard !saved, let outbox else { return false }
         do {
-            try outbox.append(item)
+            try outbox.append(item.split(over: urls))
             saved = true
             return true
         } catch {
@@ -512,7 +514,7 @@ struct ShareCaptureView: View {
                     TextField(wordsPrompt, text: $model.text, axis: .vertical)
                         .lineLimit(1...8)
                         .accessibilityIdentifier("share.words")
-                    if let url = model.url {
+                    ForEach(model.urls, id: \.self) { url in
                         Text(url.absoluteString)
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -600,7 +602,7 @@ struct ShareCaptureView: View {
                 .lineLimit(1...8)
                 .textFieldStyle(.roundedBorder)
                 .accessibilityIdentifier("share.words")
-            if let url = model.url {
+            ForEach(model.urls, id: \.self) { url in
                 Text(url.absoluteString).font(.caption).foregroundStyle(.secondary).lineLimit(2)
             }
             if model.loading {

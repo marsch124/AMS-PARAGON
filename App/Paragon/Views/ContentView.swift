@@ -442,7 +442,7 @@ struct ContentView: View {
     /// alike, so the two can never answer a press in different ways. In this order:
     ///
     /// 1. No vault: nothing to open. The press is dropped, never kept for hours. Build 425: a
-    ///    vault that is just being opened is waited for, ten seconds at most (`onceOpen`).
+    ///    vault that opens by itself within two minutes still answers the press (`onceOpen`).
     /// 2. Everything else happens **a turn later**, never in the update that brought the press
     ///    (build 246): a sheet changed mid-update is what iOS has crashed on before (build 232).
     /// 3. **The same screen is already open: it stays as it is**, with what was typed in it.

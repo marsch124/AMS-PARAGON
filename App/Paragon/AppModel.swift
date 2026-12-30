@@ -1669,6 +1669,8 @@ final class AppModel: ObservableObject {
                 // At once: the Inbox and the folders just made are on screen, not in ten seconds.
                 self.reload()
                 self.drainOutbox()
+                // Build 425: the ticks that waited for a note not listed yet.
+                self.applyWidgetTicks()
                 self.updateHealthLine()
                 return
             }
@@ -2831,8 +2833,9 @@ final class AppModel: ObservableObject {
     /// written while notes still come from iCloud. The list that is there loses those lines, or
     /// the widget would draw them open again. Its day and its time stay as they were.
     func takeOffWidgets(_ ticks: [WidgetTick]) {
+        // Drawn again in any case: a tick that could not be made must not stay drawn as ticked.
         guard !ticks.isEmpty, let container = Self.widgetContainerURL,
-              let old = WidgetSnapshot.read(fromContainer: container) else { return }
+              let old = WidgetSnapshot.read(fromContainer: container) else { return Self.reloadWidgets() }
         let new = old.settled(ticks)
         guard new != old else { return Self.reloadWidgets() }
         do {
@@ -5276,7 +5279,7 @@ final class AppModel: ObservableObject {
         if let event {
             // Build 425: said when it has happened. It was said before the event was looked for.
             Task {
-                let gone = await deleteTimeBlock(event)
+                let gone = await deleteTimeBlock(event, saysNotFound: false)
                 await loadPlanLinks(for: day)
                 switch gone {
                 case true?: flash("Block removed, and from Apple Calendar")
@@ -6153,13 +6156,29 @@ final class AppModel: ObservableObject {
     }
 
     /// The same for a press that needs the notes: a reminder, a widget, a link. Build 425: such
-    /// a press can start PARAGON, and the notes in its own iCloud folder open a moment later.
-    /// The press waits for them, ten seconds at most; until then it was dropped.
+    /// a press can start PARAGON, and the notes in its own iCloud folder open later: a moment,
+    /// or longer when iCloud has not brought them yet. The last press is kept for two minutes
+    /// and answered when they open (`answerWaitingPress`); until then it was dropped.
     func onceOpen(_ work: @escaping () -> Void) {
-        Task { @MainActor in
-            await vaultOnceOpen()
-            work()
+        if waitsForOwnFolder {
+            waitingPress = (Date(), work)
+        } else {
+            afterUpdate(work)
         }
+    }
+
+    /// No notes are open, and they are the ones in PARAGON's own folder: it opens them by itself.
+    private var waitsForOwnFolder: Bool {
+        vault == nil && (ownFolder.opening || settingsStore.bool(forKey: ownFolderKey))
+    }
+
+    private var waitingPress: (at: Date, work: () -> Void)?
+
+    /// Called when the notes have been opened.
+    func answerWaitingPress() {
+        guard let press = waitingPress else { return }
+        waitingPress = nil
+        if WaitingPress.stillCounts(pressed: press.at, now: Date()) { afterUpdate(press.work) }
     }
 
     /// What became of a capture (build 414). Until then nothing was handed back, and every
@@ -6469,7 +6488,7 @@ final class AppModel: ObservableObject {
                 }
             }
             // At once when the notes are open, as before.
-            if vault == nil, ownFolder.opening { onceOpen(open) } else { open() }
+            if waitsForOwnFolder { onceOpen(open) } else { open() }
         }
     }
 
@@ -6744,7 +6763,7 @@ final class AppModel: ObservableObject {
     /// True when the event is gone from Apple Calendar by this, false when it was not found there,
     /// nil when it could not be removed; the error message then says why (build 425).
     @discardableResult
-    func deleteTimeBlock(_ block: TimeBlock) async -> Bool? {
+    func deleteTimeBlock(_ block: TimeBlock, saysNotFound: Bool = true) async -> Bool? {
         guard calendarStore.hasAccess else {
             errorMessage = "PARAGON needs Calendar access to remove this event. Allow it in \(DeviceWords.systemSettings) › Privacy & Security › Calendars."
             return nil
@@ -6755,6 +6774,8 @@ final class AppModel: ObservableObject {
             await loadTimeBlocks()
             eventsByDay[block.day] = nil
             await loadEvents(for: block.day)
+            // `saysNotFound` false: the caller says it in its own message.
+            if !found, saysNotFound { flash("\u{201C}\(block.title)\u{201D} was not found in Apple Calendar. Nothing was removed.") }
             return found
         } catch {
             errorMessage = error.localizedDescription

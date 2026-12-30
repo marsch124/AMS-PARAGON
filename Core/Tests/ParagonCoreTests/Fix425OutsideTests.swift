@@ -94,6 +94,25 @@ final class Fix425OutsideTests: XCTestCase {
         XCTAssertEqual(press.moment(now: pressed.addingTimeInterval(-60)), pressed.addingTimeInterval(-60))
     }
 
+    /// While iCloud still lists the notes: what is here is ticked at once, what is not waits.
+    func testATickIsMadeAtOnceWhenItsTaskIsHereAndWaitsWhenItIsNot() {
+        let note = home("- [ ] Water the plants\n- [x] Paint the door\n")
+        guard case .tick = tick("Water the plants").outcome(in: note, notesStillArriving: false, listStillComing: true)
+        else { return XCTFail("its task is here") }
+        XCTAssertEqual(tick("Sand the bench").outcome(in: note, notesStillArriving: false, listStillComing: true), .wait)
+        XCTAssertEqual(tick("Sand the bench").outcome(in: nil, notesStillArriving: false, listStillComing: true), .wait)
+        XCTAssertEqual(tick("Paint the door").outcome(in: note, notesStillArriving: false, listStillComing: true), .gone)
+        XCTAssertEqual(tick("Water the plants").outcome(in: note, notesStillArriving: false, noteBeingUpdated: true,
+                                                        listStillComing: true), .wait)
+    }
+
+    func testAPressIsKeptForTwoMinutes() {
+        let pressed = tick("").at
+        XCTAssertTrue(WaitingPress.stillCounts(pressed: pressed, now: pressed.addingTimeInterval(119)))
+        XCTAssertFalse(WaitingPress.stillCounts(pressed: pressed, now: pressed.addingTimeInterval(121)))
+        XCTAssertFalse(WaitingPress.stillCounts(pressed: pressed, now: pressed.addingTimeInterval(-5)))
+    }
+
     // MARK: The numbers
 
     func testATaskDueByItsDeadlineLeavesTheCountWhenTicked() {
@@ -104,6 +123,30 @@ final class Fix425OutsideTests: XCTestCase {
         let snapshot = NoteIndex(notes: [note]).widgetSnapshot(on: monday, inboxCount: 0, dueForReview: 0)
         XCTAssertEqual(snapshot.dueToday, 1)
         XCTAssertEqual(snapshot.settled([snapshot.items[0].tick(at: Date())!]).dueToday, 0)
+    }
+
+    // MARK: The share sheet
+
+    /// Two links, one the beginning of the other: each is kept whole, the words with the first.
+    func testSeveralSharedLinksAreAnItemEach() throws {
+        let links = ["https://example.com/a", "https://example.com/a/b", "https://example.com/a"].compactMap(URL.init(string:))
+        let shared = CaptureItem(text: "For the shed", url: links[0], files: ["x/1.jpg"], targetID: "p-3fa2c19b07de", as: .material)
+        let items = shared.split(over: links)
+        XCTAssertEqual(items.map { $0.url?.absoluteString }, ["https://example.com/a", "https://example.com/a/b"])
+        XCTAssertEqual(items[0], shared)
+        XCTAssertNil(items[1].files)
+        XCTAssertEqual(items[1].targetID, shared.targetID)
+        XCTAssertTrue(items[1].lineText.contains("(https://example.com/a/b)"))
+        XCTAssertEqual(Material.line(text: items[1].text, url: items[1].url).address, "https://example.com/a/b")
+        XCTAssertNotEqual(items[0].id, items[1].id)
+        // One link, or none: the item as it was.
+        XCTAssertEqual(CaptureItem(id: shared.id, text: "Milk", createdAt: shared.createdAt).split(over: []).count, 1)
+
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("fix425-\(UUID().uuidString)")
+        folders.append(folder)
+        let outbox = CaptureOutbox(fileURL: folder.appendingPathComponent("capture-outbox.jsonl"))
+        try outbox.append(items)
+        XCTAssertEqual(Set(outbox.peek().map(\.id)), Set(items.map(\.id)))
     }
 
     // MARK: Calendars

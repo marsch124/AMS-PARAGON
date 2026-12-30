@@ -18,8 +18,7 @@ extension AppModel {
     func applyWidgetTicks() {
         // No notes at all: the notes folder could not be read (there is always an Inbox). Every
         // tick would be judged "task gone", so they are left in their file for the next look.
-        // Build 425: nor while the folder is still being listed, when a missing note proves nothing.
-        guard let vault, !vault.isArriving, !notes.isEmpty, let container = Self.widgetContainerURL else { return }
+        guard let vault, !notes.isEmpty, let container = Self.widgetContainerURL else { return }
         let queue = WidgetTickQueue(container: container)
         // Build 414: the ticks stay in their file until they are in the notes (`take`, then
         // `finish`). Until then the file was emptied first, and an app closed in that moment
@@ -45,7 +44,8 @@ extension AppModel {
             // still brings; but it is not waited for longer than a day.
             return (note, tick.outcome(in: note, notesStillArriving: !notesWaitingForCloud.isEmpty,
                                        noteBeingUpdated: notesBeingUpdated.contains(note?.relativePath ?? tick.notePath),
-                                       noteUnreadable: unreadableNotes.contains(tick.notePath)))
+                                       noteUnreadable: unreadableNotes.contains(tick.notePath),
+                                       listStillComing: vault.isArriving))
         }
         func wait(_ tick: WidgetTick) {
             let unreadable = note(at: tick.notePath) == nil && unreadableNotes.contains(tick.notePath)

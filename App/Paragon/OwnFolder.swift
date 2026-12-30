@@ -343,6 +343,7 @@ extension AppModel {
         ownFolder.canGoBack = false
         lastOldFolderCheck = nil
         noteThisDevice()
+        answerWaitingPress()
         #if DEBUG
         runDebugStepOnce()
         #endif
