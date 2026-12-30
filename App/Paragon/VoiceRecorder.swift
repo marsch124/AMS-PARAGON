@@ -903,6 +903,12 @@ final class VoiceRecorder {
         return made
     }
 
+    /// The recording goes on: its waiting entry no longer says that it ended early.
+    private func saveEntry() {
+        let now = entry(words: transcript, duration: elapsed)
+        Self.update(now) { $0 = now }
+    }
+
     /// Why it ended, before what happens now.
     private static func joined(_ why: String?, _ words: String) -> String {
         [why ?? "", words].filter { !$0.isEmpty }.joined(separator: " ")
@@ -1140,6 +1146,7 @@ final class VoiceRecorder {
         pausedAt = nil
         isPaused = false
         pausedBySystem = false
+        saveEntry()
         VoiceLog.note("Microphone: listening again.")
         Self.tap(.medium)
         let words = VoiceThought.liveTail(transcript)
@@ -1426,6 +1433,7 @@ final class VoiceRecorder {
         if let pausedAt { pausedTotal += Date().timeIntervalSince(pausedAt) }
         pausedAt = nil
         isPaused = false
+        saveEntry()
         Self.tap(.medium)
         let words = VoiceThought.liveTail(transcript)
         await showActivity(listeningState(words.isEmpty ? "Listening…" : words))

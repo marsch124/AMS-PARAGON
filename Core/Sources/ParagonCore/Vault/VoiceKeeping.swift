@@ -29,24 +29,45 @@ public enum VoiceKeeping {
     }
 
     /// The note that still waits for its summary and holds these words: found by what it says
-    /// when it was renamed or moved, here or on another device. The same words can stand in two
-    /// notes, so its time line must be this recording's too; without a time (an entry of an
+    /// when it was renamed or moved, here or on another device. Without a time (an entry of an
     /// older build) only a single match counts.
     public static func waitingNote(for transcript: String, recordedAt: Date?, in notes: [Note],
                                    timeZone: TimeZone = .current) -> Note? {
-        let found = notes.filter { $0.text.contains(VoiceThought.pendingLine) && holds(transcript, in: $0.text) }
-        guard let recordedAt else { return found.count == 1 ? found[0] : nil }
-        return found.first { isNote($0.text, recordedAt: recordedAt, timeZone: timeZone) }
+        guard let recordedAt else {
+            let found = notes.filter { $0.text.contains(VoiceThought.pendingLine) && holds(transcript, in: $0.text) }
+            return found.count == 1 ? found[0] : nil
+        }
+        // Chosen among all notes with these words, also those that have their summary: otherwise
+        // the summary could go to the next best note.
+        let note = noteOf(recordedAt: recordedAt, words: transcript, in: notes, timeZone: timeZone)
+        return note.flatMap { $0.text.contains(VoiceThought.pendingLine) ? $0 : nil }
     }
 
-    /// The note's own time line ("Voice note \u{00B7} 2026-11-20 14:03 \u{00B7} 0:42") names this moment.
-    public static func isNote(_ text: String, recordedAt: Date, timeZone: TimeZone = .current) -> Bool {
+    /// The note made from the recording of this moment: it holds the words, and its time line
+    /// ("Voice note \u{00B7} 2026-11-20 14:03 \u{00B7} 0:42") fits. The line was written in the time zone
+    /// of that day. The one that is exact here wins; a time of another zone counts only when no
+    /// other note fits. In doubt nil.
+    public static func noteOf(recordedAt: Date, words: String, in notes: [Note], timeZone: TimeZone = .current) -> Note? {
+        let fits = notes.compactMap { note in zoneOffset(of: note.text, recordedAt: recordedAt).map { (note: note, offset: $0) } }
+            .filter { holds(words, in: $0.note.text) }
+        let here = timeZone.secondsFromGMT(for: recordedAt)
+        let exact = fits.filter { $0.offset == here }
+        if !exact.isEmpty { return exact.count == 1 ? exact[0].note : nil }
+        return fits.count == 1 ? fits[0].note : nil
+    }
+
+    /// The time zone (seconds from GMT) in which the note's time line names this moment. Nil when
+    /// there is none: zones lie whole quarter hours apart, from 12 hours behind to 14 ahead.
+    static func zoneOffset(of text: String, recordedAt: Date) -> Int? {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.calendar = Calendar(identifier: .gregorian)
-        f.timeZone = timeZone
+        f.timeZone = TimeZone(secondsFromGMT: 0)
         f.dateFormat = "yyyy-MM-dd HH:mm"
-        return VoiceNoteList.stamp(in: text).when == f.string(from: recordedAt)
+        guard let written = f.date(from: VoiceNoteList.stamp(in: text).when) else { return nil }
+        let minute = (recordedAt.timeIntervalSince1970 / 60).rounded(.down) * 60
+        let offset = Int(written.timeIntervalSince1970 - minute)
+        return offset % 900 == 0 && (-12 * 3600 ... 14 * 3600).contains(offset) ? offset : nil
     }
 
     /// A summary whose note is not found waits this long (the note may still be on its way from
