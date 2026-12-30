@@ -505,6 +505,19 @@ final class Fix425HandoverTests: XCTestCase {
         XCTAssertFalse(gone([r(true, repeats: true), r(false, repeats: true)]))
     }
 
+    // Review 5: a put-back is remembered until its reminders were looked at.
+    func testAPutBackIsRememberedOnceAndNotForEver() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        func w(_ path: String, _ marks: [String], _ at: Date) -> PutBack.Waiting { .init(root: "/notes", path: path, marks: marks, since: at) }
+        var list = PutBack.adding(w("Projects/Trip.md", ["t1a2b3c"], now), to: [])
+        list = PutBack.adding(w("Projects/Boat.md", ["t1a2b3e"], now), to: list)
+        list = PutBack.adding(w("Projects/Trip.md", ["t1a2b3d"], now + 60), to: list)
+        XCTAssertEqual(list, [w("Projects/Boat.md", ["t1a2b3e"], now), w("Projects/Trip.md", ["t1a2b3c", "t1a2b3d"], now + 60)])
+        XCTAssertEqual(try JSONDecoder().decode([PutBack.Waiting].self, from: JSONEncoder().encode(list)), list)
+        XCTAssertEqual(PutBack.current(list, now: now + 6 * 86_400), list)
+        XCTAssertEqual(PutBack.current(list, now: now + 8 * 86_400), [])
+    }
+
     // MARK: Make project and the template
 
     func testSampleTasksAndAnsweredQuestionsStayOut() throws {
