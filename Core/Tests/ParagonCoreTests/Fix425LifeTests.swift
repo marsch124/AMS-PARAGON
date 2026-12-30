@@ -46,6 +46,12 @@ final class Fix425LifeTests: XCTestCase {
         XCTAssertEqual(MakeProjectAfterRename.step(wanted: "Garden shed", titleAtOldPlace: nil, messageUp: true), .waitForMessage)
         XCTAssertEqual(MakeProjectAfterRename.step(wanted: "Garden shed ", titleAtOldPlace: "Garden shed", messageUp: true),
                        .waitForMessage)
+        // After a minute and a half: still never under the message; once it is closed, one line
+        // says where Make project is.
+        XCTAssertEqual(MakeProjectAfterRename.step(wanted: nil, titleAtOldPlace: "Thought 14.05", messageUp: true, waitedOut: true),
+                       .waitForMessage)
+        XCTAssertEqual(MakeProjectAfterRename.step(wanted: nil, titleAtOldPlace: "Thought 14.05", messageUp: false, waitedOut: true),
+                       .hint)
     }
 
     // MARK: LIFE-2
@@ -92,15 +98,98 @@ final class Fix425LifeTests: XCTestCase {
         XCTAssertEqual(QuietSyncAfterChange.plan(due: first, syncRunning: true, timedSyncOn: true, hasAccess: false), .none)
         XCTAssertEqual(QuietSyncAfterChange.plan(due: nil, syncRunning: false, timedSyncOn: true, hasAccess: true), .none)
 
-        // The brake: never sooner than a minute after the last of these syncs started.
+        // Not before a set moment (the brake, or the wait after a sync that failed).
         XCTAssertEqual(QuietSyncAfterChange.plan(due: first, syncRunning: false, timedSyncOn: true, hasAccess: true,
-                                                 lastStarted: t), .run(at: t.addingTimeInterval(60)))
+                                                 notBefore: t.addingTimeInterval(60)), .run(at: t.addingTimeInterval(60)))
         XCTAssertEqual(QuietSyncAfterChange.plan(due: first, syncRunning: false, timedSyncOn: true, hasAccess: true,
-                                                 lastStarted: t.addingTimeInterval(-300)), .run(at: first))
+                                                 notBefore: t.addingTimeInterval(-300)), .run(at: first))
+    }
 
-        // A sync that read the notes after the last change settles it; a change made while
-        // it ran keeps its own.
-        XCTAssertNil(QuietSyncAfterChange.stillDue(first, changes: 3, changesWhenSyncRead: 3))
-        XCTAssertEqual(QuietSyncAfterChange.stillDue(first, changes: 4, changesWhenSyncRead: 3), first)
+    func testANoteThatWasNotThereCountsWhenItComesWithADate() {
+        // A capture into a new note, a new project with a deadline.
+        XCTAssertTrue(QuietSyncAfterChange.alarmsDiffer(before: nil, after: note("- [ ] Call Bo >2027-03-10T09:00")))
+        XCTAssertTrue(QuietSyncAfterChange.alarmsDiffer(before: nil, after: note("Plans.", due: "2027-04-01")))
+        XCTAssertFalse(QuietSyncAfterChange.alarmsDiffer(before: nil, after: note("- [ ] Call Bo some day")))
+        // A captured line with a date, added to the Inbox as it stood.
+        let inbox = note("- [ ] Buy paint ^t1")
+        XCTAssertTrue(QuietSyncAfterChange.alarmsDiffer(before: inbox, after: note("- [ ] Buy paint ^t1\n- [ ] Call Bo >2027-03-10T09:00")))
+        XCTAssertFalse(QuietSyncAfterChange.alarmsDiffer(before: inbox, after: note("- [ ] Buy paint ^t1\n- [ ] Call Bo")))
+    }
+
+    func testWhatWaitsAfterASyncIsDecidedForEveryWayItEnds() {
+        let now = Date(timeIntervalSince1970: 5_000)
+        let due = now.addingTimeInterval(-1)
+        let gap = now.addingTimeInterval(60)
+        func next(_ end: QuietSyncAfterChange.End, due: Date? = due, changes: Int = 3, atStart: Int = 3,
+                  used: Bool = false) -> QuietSyncAfterChange.Next {
+            QuietSyncAfterChange.next(after: end, due: due, notBefore: nil, changes: changes, changesAtStart: atStart,
+                                      secondRunUsed: used, now: now)
+        }
+        // Finished, and it had read the last change: settled.
+        XCTAssertNil(next(.finished(changesRead: 3, newLines: 0)).due)
+        // A change made while it ran keeps its own quiet sync.
+        XCTAssertEqual(next(.finished(changesRead: 3, newLines: 0), changes: 4).due, due)
+        // It noted a new task line: one second run shortly, so the reminder is made. Once.
+        let second = next(.finished(changesRead: 3, newLines: 1))
+        XCTAssertEqual(second, .init(due: now.addingTimeInterval(3), notBefore: nil, secondRunUsed: true))
+        XCTAssertNil(next(.finished(changesRead: 3, newLines: 1), used: true).due)
+        XCTAssertFalse(next(.finished(changesRead: 3, newLines: 1), used: true).secondRunUsed)
+        // A timed sync with no change waiting plans nothing, new lines or not.
+        XCTAssertNil(next(.finished(changesRead: 3, newLines: 2), due: nil).due)
+        // It failed, or stopped to ask: never again by itself, so it cannot follow itself...
+        XCTAssertEqual(next(.failed), .init(due: nil, notBefore: gap, secondRunUsed: false))
+        XCTAssertEqual(next(.askedFirst), .init(due: nil, notBefore: gap, secondRunUsed: false))
+        // ...except for a change made since, and then not before the gap is over.
+        XCTAssertEqual(next(.failed, changes: 4), .init(due: due, notBefore: gap, secondRunUsed: false))
+        // Told to stop (iOS's time was up), or held still: the change still waits.
+        XCTAssertEqual(next(.toldToStop).due, due)
+        XCTAssertEqual(next(.toldToStop).notBefore, gap)
+        XCTAssertEqual(next(.heldTooLong).due, due)
+        // Notes still coming, or the folder has moved: nothing is tried again by itself.
+        XCTAssertNil(next(.held).due)
+        // Another sync was running: this call changes nothing.
+        XCTAssertEqual(next(.notRun, used: true), .init(due: due, notBefore: nil, secondRunUsed: true))
+
+        // The quiet sync after a removal: planned again after a finished sync; after a failed
+        // one only for a task removed while it ran.
+        XCTAssertTrue(QuietSyncAfterChange.plansRemovalAgain(after: .finished(changesRead: 0, newLines: 0), dueAtStart: nil, dueNow: nil))
+        XCTAssertFalse(QuietSyncAfterChange.plansRemovalAgain(after: .failed, dueAtStart: due, dueNow: due))
+        XCTAssertTrue(QuietSyncAfterChange.plansRemovalAgain(after: .failed, dueAtStart: due, dueNow: gap))
+        XCTAssertTrue(QuietSyncAfterChange.plansRemovalAgain(after: .toldToStop, dueAtStart: nil, dueNow: gap))
+        XCTAssertFalse(QuietSyncAfterChange.plansRemovalAgain(after: .notRun, dueAtStart: nil, dueNow: gap))
+    }
+
+    func testLeavingTakesTimeForARunningSyncAndRunsAtMostTwice() {
+        // A sync is running: waited for, whether a change waits or not.
+        XCTAssertEqual(QuietSyncAfterChange.leavingStep(syncRunning: true, waits: false, runsDone: 0), .wait)
+        // Nothing runs and nothing waits: no time is asked for.
+        XCTAssertEqual(QuietSyncAfterChange.leavingStep(syncRunning: false, waits: false, runsDone: 0), .end)
+        // A change waits: run; once more when something still waits; then the time goes back.
+        XCTAssertEqual(QuietSyncAfterChange.leavingStep(syncRunning: false, waits: true, runsDone: 0), .run)
+        XCTAssertEqual(QuietSyncAfterChange.leavingStep(syncRunning: false, waits: true, runsDone: 1), .run)
+        XCTAssertEqual(QuietSyncAfterChange.leavingStep(syncRunning: false, waits: true, runsDone: 2), .end)
+        // He is back in the app: the usual plan takes over.
+        XCTAssertEqual(QuietSyncAfterChange.leavingStep(syncRunning: false, waits: true, runsDone: 0, inFront: true), .end)
+    }
+
+    func testTheCopyBeforeAQuietSyncAndTheStopFlagAndTimeAwake() {
+        let now = Date(timeIntervalSince1970: 9_000)
+        // No copy, an old one, or one dated in the future: the copy is made first.
+        XCTAssertTrue(QuietSyncAfterChange.makesCopyFirst(newestWholeCopy: nil, now: now))
+        XCTAssertTrue(QuietSyncAfterChange.makesCopyFirst(newestWholeCopy: now.addingTimeInterval(-3_700), now: now))
+        XCTAssertTrue(QuietSyncAfterChange.makesCopyFirst(newestWholeCopy: now.addingTimeInterval(50), now: now))
+        XCTAssertFalse(QuietSyncAfterChange.makesCopyFirst(newestWholeCopy: now.addingTimeInterval(-600), now: now))
+
+        // "No further" reaches the sync's own rule, and is cleared for the next run.
+        let flag = SyncStopFlag()
+        XCTAssertNil(SyncRunLimit.stop(readAt: now, now: now, longest: 300, mayGoOn: flag.mayGoOn))
+        flag.stop()
+        XCTAssertEqual(SyncRunLimit.stop(readAt: now, now: now, longest: 300, mayGoOn: flag.mayGoOn), .toldToStop)
+        flag.clear()
+        XCTAssertTrue(flag.mayGoOn)
+
+        // Thirty seconds awake count; a slice the device slept through (hours) counts nothing.
+        XCTAssertEqual(QuietSyncAfterChange.awake(soFar: 270, sliceSet: 30, sliceTook: 30.2), 300.2, accuracy: 0.001)
+        XCTAssertEqual(QuietSyncAfterChange.awake(soFar: 270, sliceSet: 30, sliceTook: 7_200), 270)
     }
 }

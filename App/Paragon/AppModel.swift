@@ -3179,7 +3179,7 @@ final class AppModel: ObservableObject {
     /// Not when sync is off (the timed sync is set to never) or Reminders access is missing:
     /// then nothing is planned and nothing asks. `syncRunning` is passed by the sync itself
     /// when it ends, since its own flag is still set at that moment.
-    private func planQuietSyncAfterRemoval(syncRunning: Bool? = nil) {
+    private func planQuietSyncAfterRemoval() {
         removalSync?.cancel()
         removalSync = nil
         guard vault != nil, autoSyncMinutes > 0,
@@ -3187,7 +3187,7 @@ final class AppModel: ObservableObject {
         if removedHere.isEmpty { removalSyncDue = nil }
         guard case .run(let at) = QuietSyncAfterRemoval.plan(due: removalSyncDue,
                                                              removedHereIsEmpty: removedHere.isEmpty,
-                                                             syncRunning: syncRunning ?? isSyncing) else { return }
+                                                             syncRunning: isSyncing) else { return }
         removalSync = Task { [weak self] in
             try? await Task.sleep(for: .seconds(max(0, at.timeIntervalSinceNow)))
             guard !Task.isCancelled, let self else { return }
@@ -3205,22 +3205,43 @@ final class AppModel: ObservableObject {
     private var changeSyncDue: Date?
     private var changeSync: Task<Void, Never>?
     private var changeSyncCount = 0
-    /// When the last of these syncs started (`QuietSyncAfterChange.shortestGap`).
-    private var changeSyncStarted: Date?
+    /// Not before this moment (`QuietSyncAfterChange.shortestGap`, and after a sync that failed).
+    private var changeSyncNotBefore: Date?
+    /// The one second run for new task lines has been used (`QuietSyncAfterChange.next`).
+    private var changeSyncSecondRunUsed = false
+    /// What waits is only the sync after opening: that one does not count for the gap.
+    private var changeSyncIsForOpeningOnly = false
 
     /// Called after every save made here, with the note as it was and as it is now.
     private func alarmsMayHaveChanged(before: Note, after: Note, byTyping: Bool) {
         guard QuietSyncAfterChange.alarmsDiffer(before: before, after: after) else { return }
+        datesChangedHere(byTyping: byTyping)
+    }
+
+    /// A date, a time or a deadline was written on THIS device: one quiet sync shortly.
+    /// Called by every way the app writes one (a save, a capture, a move to another day, an
+    /// Undo, a new project) and never by a re-read, so what another device changed starts
+    /// nothing here.
+    func datesChangedHere(byTyping: Bool = false) {
         changeSyncCount += 1
+        changeSyncIsForOpeningOnly = false
         changeSyncDue = QuietSyncAfterChange.due(changeAt: Date(), byTyping: byTyping, plannedFor: changeSyncDue)
         planQuietSyncAfterChange()
+    }
+
+    /// For a write that did not pass `save(_:)`: `written` is the note as the vault wrote it,
+    /// compared with the copy the lists still hold. **Call it before the notes are read again.**
+    func datesMayHaveChanged(written: Note) {
+        guard QuietSyncAfterChange.alarmsDiffer(before: note(at: written.relativePath), after: written) else { return }
+        datesChangedHere()
     }
 
     /// Half a minute after the folder opened: until now the first sync came a whole timed
     /// interval after the start, so a date changed on the iPhone reached this device late.
     private func planQuietSyncAfterOpening() {
         changeSyncCount += 1
-        changeSyncDue = QuietSyncAfterChange.due(openedAt: Date(), plannedFor: nil)
+        changeSyncIsForOpeningOnly = changeSyncDue == nil
+        changeSyncDue = QuietSyncAfterChange.due(openedAt: Date(), plannedFor: changeSyncDue)
         planQuietSyncAfterChange()
     }
 
@@ -3234,57 +3255,104 @@ final class AppModel: ObservableObject {
         return QuietSyncAfterChange.plan(due: changeSyncDue, syncRunning: syncRunning,
                                          timedSyncOn: vault != nil && autoSyncMinutes > 0,
                                          hasAccess: EKEventStore.authorizationStatus(for: .reminder) == .fullAccess,
-                                         lastStarted: changeSyncStarted)
+                                         notBefore: changeSyncNotBefore)
     }
 
-    /// `syncRunning` is passed by the sync itself when it ends, as for the removal.
-    private func planQuietSyncAfterChange(syncRunning: Bool? = nil) {
+    private func planQuietSyncAfterChange() {
         changeSync?.cancel()
         changeSync = nil
-        guard case .run(let at) = quietSyncAfterChangePlan(syncRunning: syncRunning ?? isSyncing) else { return }
+        guard case .run(let at) = quietSyncAfterChangePlan(syncRunning: isSyncing) else { return }
         changeSync = Task { [weak self] in
             try? await Task.sleep(for: .seconds(max(0, at.timeIntervalSinceNow)))
             guard !Task.isCancelled, let self, self.changeSyncDue != nil else { return }
             // Let go of before the sync: its end plans afresh and must not cancel itself.
             self.changeSync = nil
-            self.changeSyncStarted = Date()
-            await self.syncNow(quietly: true)
+            await self.runQuietSyncAfterChange()
         }
     }
 
+    private func runQuietSyncAfterChange() async {
+        // The sync after opening does not count for the gap: a date changed in the first
+        // minute is not held back by it.
+        if !changeSyncIsForOpeningOnly { changeSyncNotBefore = Date().addingTimeInterval(QuietSyncAfterChange.shortestGap) }
+        await syncNow(quietly: true, afterChange: true)
+    }
+
+    /// The one place that plans what follows a sync, called when it is over (`isSyncing` is
+    /// false again) for every way it can end: `QuietSyncAfterChange.next`.
+    private func planAfterSync(_ end: QuietSyncAfterChange.End, changesAtStart: Int, removalDueAtStart: Date?) {
+        guard end != .notRun, vault != nil else { return }
+        let next = QuietSyncAfterChange.next(after: end, due: changeSyncDue, notBefore: changeSyncNotBefore,
+                                             changes: changeSyncCount, changesAtStart: changesAtStart,
+                                             secondRunUsed: changeSyncSecondRunUsed, now: Date())
+        changeSyncDue = next.due
+        changeSyncNotBefore = next.notBefore
+        changeSyncSecondRunUsed = next.secondRunUsed
+        if next.due == nil { changeSyncIsForOpeningOnly = false }
+        planQuietSyncAfterChange()
+        if QuietSyncAfterChange.plansRemovalAgain(after: end, dueAtStart: removalDueAtStart, dueNow: removalSyncDue) {
+            planQuietSyncAfterRemoval()
+        }
+    }
+
+    /// "No further" for a running sync (`SyncEngine.mayGoOn`): set when iOS says the time in
+    /// the background is over, cleared for each run.
+    private let syncStop = SyncStopFlag()
+
     #if os(iOS)
-    /// iOS's own number for the time asked for on leaving, while that sync runs.
+    /// iOS's own number for the time asked for on leaving.
     private var leavingSyncAwake = UIBackgroundTaskIdentifier.invalid
 
-    /// Leaving PARAGON with a changed date not yet in Reminders: the quiet sync runs now, in
-    /// the time iOS gives an app that leaves, instead of waiting for a return that may come
-    /// after the alarm. When iOS's time is up the time asked for is handed back; the sync is
-    /// then stopped wherever any sync is stopped when the iPhone puts PARAGON to sleep, and
-    /// the change still waits for the next one.
+    /// Leaving PARAGON while a sync runs, or with a changed date not yet in Reminders: iOS is
+    /// asked for time. A running sync is waited for; then the quiet sync runs, once more if
+    /// something still waits, and the time is handed back. When iOS's time is up first, the
+    /// running sync is told to stop before its next write (nothing half-written, the change
+    /// still waits for the next sync) and the time is handed back at once.
     func syncChangedDatesOnLeaving() {
-        guard leavingSyncAwake == .invalid,
-              case .run = quietSyncAfterChangePlan(syncRunning: isSyncing) else { return }
-        leavingSyncAwake = UIApplication.shared.beginBackgroundTask(withName: "Sync a changed date") { [weak self] in
+        // Asked for already (he left, came back and left again): that round sees what waits now.
+        guard leavingSyncAwake == .invalid else { return }
+        guard QuietSyncAfterChange.leavingStep(syncRunning: isSyncing, waits: changeWaitsForSync, runsDone: 0) != .end else { return }
+        leavingSyncAwake = UIApplication.shared.beginBackgroundTask(withName: "Sync a changed date") { [weak self, syncStop] in
+            syncStop.stop()
             MainActor.assumeIsolated { self?.endLeavingSync(timeUp: true) }
         }
         // iOS gives no time: the plan stands as it was.
         guard leavingSyncAwake != .invalid else { return }
-        changeSync?.cancel()
-        changeSync = nil
-        changeSyncStarted = Date()
         Task { @MainActor [weak self] in
-            await self?.syncNow(quietly: true)
-            self?.endLeavingSync(timeUp: false)
+            var runs = 0
+            while let self, self.leavingSyncAwake != .invalid {
+                // Back in front: the usual plan takes over.
+                let inFront = UIApplication.shared.applicationState == .active
+                switch QuietSyncAfterChange.leavingStep(syncRunning: self.isSyncing, waits: self.changeWaitsForSync,
+                                                        runsDone: runs, inFront: inFront) {
+                case .wait:
+                    try? await Task.sleep(for: .milliseconds(300))
+                case .run:
+                    runs += 1
+                    self.changeSync?.cancel()
+                    self.changeSync = nil
+                    await self.runQuietSyncAfterChange()
+                case .end:
+                    self.endLeavingSync(timeUp: false)
+                    return
+                }
+            }
         }
+    }
+
+    /// A change waits and the gates are open; when it is due does not count on leaving.
+    private var changeWaitsForSync: Bool {
+        if case .run = quietSyncAfterChangePlan(syncRunning: false) { return true }
+        return false
     }
 
     private func endLeavingSync(timeUp: Bool) {
         guard leavingSyncAwake != .invalid else { return }
-        if timeUp { log("iOS gave no more time: the sync on leaving goes on when PARAGON is back") }
+        if timeUp { log("iOS gave no more time: a running sync stops before its next write; what waits goes on when PARAGON is back") }
         UIApplication.shared.endBackgroundTask(leavingSyncAwake)
         leavingSyncAwake = .invalid
-        // Not settled (the sync waited, was stopped or never ran): planned again.
-        if changeSyncDue != nil { planQuietSyncAfterChange() }
+        // What still waits is planned the usual way (a running sync plans at its own end).
+        if changeSyncDue != nil, !isSyncing { planQuietSyncAfterChange() }
     }
     #endif
 
@@ -3357,6 +3425,7 @@ final class AppModel: ObservableObject {
         flushPendingEdits()
         let note = try vault.createNote(kind: kind, title: title, extraFrontmatter: extraFrontmatter,
                                         tags: tags, template: template)
+        datesMayHaveChanged(written: note)   // build 425: a deadline or dated tasks it was made with
         reload()
         return note
     }
@@ -3873,6 +3942,7 @@ final class AppModel: ObservableObject {
             movedByNote[note.relativePath] = moved
             return changed ? updated : nil
         }
+        if !result.saved.isEmpty { datesChangedHere() }   // build 425: Reminders learns of it shortly
         reloadSettling()
         if result.isComplete {
             // Only what really got the new date: a task that is gone, or is on that day already,
@@ -7465,7 +7535,7 @@ final class AppModel: ObservableObject {
     /// the before-sync copy ran on the main thread and froze the app for seconds while every
     /// note was copied — the daily copy had been moved off it in build 281, this one was left.
     /// Like `backUpDaily`, a `Vault` of its own is made from the plain folder URL.
-    func backUpOffMain(reason: String) async -> BackupOutcome {
+    func backUpOffMain(reason: String, quietSync: Bool = false) async -> BackupOutcome {
         guard let vault else { return .failed }
         guard !isRestoring else {
             errorMessage = VaultError.restoreUnderWay.localizedDescription
@@ -7492,7 +7562,12 @@ final class AppModel: ObservableObject {
             return .made(made)
         case .failure(let error):
             log("backup failed: \(error.localizedDescription)")
-            errorMessage = "The backup could not be saved: \(error.localizedDescription)"
+            // Build 425: before a sync nobody pressed it is said once, not after every changed date.
+            if quietSync {
+                sayQuietSyncProblem("The backup could not be saved: \(error.localizedDescription)", quietly: true)
+            } else {
+                errorMessage = "The backup could not be saved: \(error.localizedDescription)"
+            }
             return .failed
         }
     }
@@ -7759,7 +7834,23 @@ final class AppModel: ObservableObject {
     /// went on saying "Synced" with the old time.
     @Published private(set) var syncStoppedToAsk = false
 
-    func syncNow(force: Bool = false, quietly: Bool = false, allowMassChanges: Bool = false) async {
+    /// Build 425: `afterChange` marks the quiet sync after a changed date (it may do without a
+    /// new copy of the notes when one younger than an hour is there). What follows a sync is
+    /// planned here, in one place, when the run is over.
+    func syncNow(force: Bool = false, quietly: Bool = false, allowMassChanges: Bool = false, afterChange: Bool = false) async {
+        guard vault != nil, !isSyncing else { return }
+        let end = SyncEndBox()
+        let changesAtStart = changeSyncCount
+        let removalDueAtStart = removalSyncDue
+        await runSync(force: force, quietly: quietly, allowMassChanges: allowMassChanges, afterChange: afterChange, end: end)
+        guard !isSyncing else { return }
+        planAfterSync(end.value, changesAtStart: changesAtStart, removalDueAtStart: removalDueAtStart)
+    }
+
+    /// How a run ended, written by `runSync` for `syncNow`.
+    private final class SyncEndBox { var value = QuietSyncAfterChange.End.notRun }
+
+    private func runSync(force: Bool, quietly: Bool, allowMassChanges: Bool, afterChange: Bool, end: SyncEndBox) async {
         guard let vault, !isSyncing else { return }
         // Build 319: the notes have left this folder (or are being moved): no Reminders sync
         // from here, or two folders would both talk to the same lists.
@@ -7770,6 +7861,7 @@ final class AppModel: ObservableObject {
         await refreshOwnFolder()
         guard self.vault === vault, !isSyncing else { return }
         if ownFolder.holdsSync {
+            end.value = .held
             if !quietly { flash("Reminders sync is paused: your notes are in another folder now.") }
             return
         }
@@ -7785,6 +7877,7 @@ final class AppModel: ObservableObject {
                                  updating: notesBeingUpdated.count) == .keepWaiting {
             let alreadyWaiting = syncWaitsForCloud
             syncWaitsForCloud = true
+            end.value = .held
             log("sync waits: \(notesWaitingForCloud.count) waiting, \(notesBeingUpdated.count) being updated")
             if !quietly, !alreadyWaiting { flash(SyncWait.message) }
             return
@@ -7797,6 +7890,7 @@ final class AppModel: ObservableObject {
             takeInSmallFilesThatArrived()
             // Started again by `reload()` once the settings are here.
             syncWaitsForCloud = true
+            end.value = .held
             log("sync waits: the folder's settings are still coming from iCloud")
             if !quietly { flash("Reminders sync waits: this folder's settings are still coming from iCloud.") }
             return
@@ -7806,10 +7900,22 @@ final class AppModel: ObservableObject {
         // while it is being made must not start a second sync.
         isSyncing = true
         defer { isSyncing = false }
+        // Build 425: from here every way out is an end; the ones below say which.
+        end.value = .failed
+        syncStop.clear()
         // Build 425 (SYNC-10): a sync that has not ended after five minutes says so. It is
         // not ended by force: it may still be alive, and two at once are worse than a wait.
+        // Counted in time awake: after hours held still by iOS the line is not said on
+        // waking, only when the sync is still running after another look.
         let stillRunning = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(SyncRunLimit.saysStillRunningAfter))
+            var awake: TimeInterval = 0
+            while awake < SyncRunLimit.saysStillRunningAfter {
+                let slice = min(30, SyncRunLimit.saysStillRunningAfter - awake)
+                let began = Date()
+                try? await Task.sleep(for: .seconds(slice))
+                guard !Task.isCancelled else { return }
+                awake = QuietSyncAfterChange.awake(soFar: awake, sliceSet: slice, sliceTook: Date().timeIntervalSince(began))
+            }
             guard !Task.isCancelled, let self, self.isSyncing else { return }
             self.log("sync: " + SyncRunLimit.stillRunningWords)
             self.flash(SyncRunLimit.stillRunningWords)
@@ -7818,7 +7924,12 @@ final class AppModel: ObservableObject {
         // Review round 8: with the settings as the file holds them now (the other device may
         // have set a list apart since this one last read them).
         if vault.reloadConfigIfChanged() { objectWillChange.send() }
-        if backsUpBeforeSync { _ = await backUpOffMain(reason: "sync") }
+        // Build 425: the quiet sync after a changed date does without a new copy when a whole
+        // one younger than an hour is there; a timed sync and one he presses always make theirs.
+        let newestCopy = backups.filter(\.isWhole).map(\.date).max()
+        if backsUpBeforeSync, !afterChange || QuietSyncAfterChange.makesCopyFirst(newestWholeCopy: newestCopy, now: Date()) {
+            _ = await backUpOffMain(reason: "sync", quietSync: quietly)
+        }
         guard self.vault === vault else { return }
         do {
             guard try await remindersStore.requestAccess() else {
@@ -7837,10 +7948,12 @@ final class AppModel: ObservableObject {
             engine.removedHere = toldRemoved
             // Build 425: the changed dates this sync reads; one changed while it runs is not among them.
             let changesRead = changeSyncCount
+            engine.mayGoOn = syncStop.asking
             let report: SyncReport
             switch try await engine.sync(allowMassChanges: allowMassChanges) {
             case .finished(let finished):
                 report = finished
+                end.value = .finished(changesRead: changesRead, newLines: finished.idsAssigned)
                 syncStoppedToAsk = false
                 quietSyncProblemSaid = nil
                 restartedAfterStop = false
@@ -7850,14 +7963,12 @@ final class AppModel: ObservableObject {
                 guard self.vault === vault else { return }
                 if removedHere.isSubset(of: toldRemoved) { removalSyncDue = nil } // no quiet sync of its own for those
                 setRemovedHere(removedHere.subtracting(toldRemoved.subtracting(finished.removalsNotDone)))
-                // Build 334: a delete made while this sync ran gets its own quiet sync.
-                planQuietSyncAfterRemoval(syncRunning: false)
-                // Build 425: the same for a date changed here.
-                changeSyncDue = QuietSyncAfterChange.stillDue(changeSyncDue, changes: changeSyncCount, changesWhenSyncRead: changesRead)
-                planQuietSyncAfterChange(syncRunning: false)
+                // Build 334: a delete made while this sync ran gets its own quiet sync
+                // (build 425: planned in `planAfterSync`, when this run is over).
             case .needsConfirmation(let summary):
                 // The brake (build 307): nothing was changed. A sync he started asks at once;
                 // the timed one never does it by itself — it says so and waits for **Sync now**.
+                end.value = .askedFirst
                 guard self.vault === vault else { return }
                 log("sync stopped: \(summary.message)")
                 let saidBefore = syncStoppedToAsk
@@ -7915,6 +8026,7 @@ final class AppModel: ObservableObject {
             // before its next write. Nothing is wrong; one fresh run follows when the app is
             // awake again, never a second one in a row.
             log("sync stopped half-way (\(reason.rawValue)); nothing was written from the old reading")
+            end.value = reason == .toldToStop ? .toldToStop : .heldTooLong
             guard self.vault === vault else { return }
             reload()
             refreshAlarms()
