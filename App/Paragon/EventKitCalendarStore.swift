@@ -303,7 +303,7 @@ final class EventKitCalendarStore {
         var errorDescription: String? {
             switch self {
             case .noWritableCalendar: return "No calendar accepts new events. Pick one under Settings › Apple Calendar › Time blocks go to."
-            case .dayChanged: return "This day was changed in Apple Calendar. Open it again."
+            case .dayChanged: return "This day was moved or removed in Apple Calendar. Nothing was saved."
             }
         }
     }

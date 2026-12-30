@@ -421,6 +421,8 @@ struct PhoneStack<Content: View>: View {
     /// The newest section request this stack has dealt with (review round 8), so the one made
     /// before the app was on screen is pushed once when Browse appears, and never again.
     @State private var requestsSeen = 0
+    /// Build 425: this stack has looked once for a note chosen before it was built.
+    @State private var lookedForNote = false
 
     /// This stack's name among the tabs' stacks (round 9, build 316).
     private var stackKey: String { section?.key ?? "browse" }
@@ -482,6 +484,14 @@ struct PhoneStack<Content: View>: View {
         }
         .onAppear {
             if isActive, let section, model.section != section { model.section = section }
+            // Build 425: the same for a note. A widget line or a link that starts the app may have
+            // chosen its note before this stack was built. Looked at once, on an empty stack:
+            // coming back to a tab later never pushes anything here.
+            if !lookedForNote {
+                lookedForNote = true
+                if isActive, path.isEmpty, let selected = model.selectedNotePath,
+                   !PhoneStackNotes.isShown(selected, besides: stackKey) { path.append(.note(selected)) }
+            }
             // Review round 8: a request made before this stack existed (the app started from
             // a widget or a notification) was never heard by `onChange` below. Browse pushes it.
             let request = model.sectionRequest
