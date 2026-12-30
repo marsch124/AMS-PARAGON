@@ -376,11 +376,11 @@ final class Fix425SyncTests: XCTestCase {
         try await store.ensureList(named: "Errands")
         _ = try await store.create(ReminderRecord(listName: "Trip", title: "Buy map"))
         // A tick and a new line come from Reminders: no write to Reminders is needed before
-        // the notes. The clock jumps an hour once the notes and Reminders have been read.
-        var held = false
+        // the notes. The run looks at the clock when it has read the notes and before it
+        // writes marks; the third look is the one before the notes. There an hour has passed.
+        var looks = 0
         let start = Date()
-        engine.wallClock = { held ? start.addingTimeInterval(3600) : start }
-        store.beforeFetch = { held = true }
+        engine.wallClock = { looks += 1; return looks >= 3 ? start.addingTimeInterval(3600) : start }
         do {
             try await engine.run()
             XCTFail("the run went on")
@@ -391,7 +391,6 @@ final class Fix425SyncTests: XCTestCase {
         XCTAssertFalse(text.contains("[x]"), "an old tick was written")
         XCTAssertFalse(text.contains("Buy map"), "an old line was written")
         engine.wallClock = { Date() }
-        store.beforeFetch = nil
         try await engine.run()
         let tasks = try vault.loadNote(relativePath: "Projects/Trip.md").tasks
         XCTAssertEqual(tasks.map(\.title), ["Call Ann", "Buy map"])
