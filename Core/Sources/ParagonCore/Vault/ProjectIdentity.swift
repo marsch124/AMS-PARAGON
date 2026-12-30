@@ -138,13 +138,17 @@ public struct ProjectIDs: Sendable {
     }
 
     /// Of two notes that claim one id: the live one before the archived one, the one that has
-    /// it written before the one it was worked out for, the older one, then by place.
+    /// it written before the one it was worked out for, the older one, the one renamed more often, then by place.
     static func comesFirst(_ a: Note, _ b: Note) -> Bool {
         if a.isArchived != b.isArchived { return !a.isArchived }
         let aWritten = a.writtenProjectID != nil, bWritten = b.writtenProjectID != nil
         if aWritten != bWritten { return aWritten }
         let aMade = a.frontmatter.string("created") ?? "9999", bMade = b.frontmatter.string("created") ?? "9999"
         if aMade != bMade { return aMade < bMade }
+        // Build 425: the one that was renamed or moved here is the original, not the copy that
+        // was made beside it in Finder (a copy that is renamed here gets an id of its own).
+        let aMoves = a.formerPaths.count, bMoves = b.formerPaths.count
+        if aMoves != bMoves { return aMoves > bMoves }
         if a.relativePath.count != b.relativePath.count { return a.relativePath.count < b.relativePath.count }
         return a.relativePath < b.relativePath
     }

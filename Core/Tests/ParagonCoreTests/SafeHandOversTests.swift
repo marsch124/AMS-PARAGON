@@ -103,7 +103,7 @@ final class SafeHandOversTests: XCTestCase {
         let group = try tempFolder()
         defer { try? fm.removeItem(at: group) }
         let file = group.appendingPathComponent("abilities/paragon.json")
-        XCTAssertEqual(Abilities.paragon, ["targetID", "key", "pickProject"], "a word goes in with the release that can do it (421)")
+        XCTAssertEqual(Abilities.paragon, ["targetID", "key", "pickProject", "doneByKey"], "a word goes in with the release that can do it (421, 425)")
 
         XCTAssertTrue(try Abilities(build: 420, can: []).write(named: Abilities.paragonFile, inGroup: group))
         XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), #"{"build":420,"can":[]}"#)

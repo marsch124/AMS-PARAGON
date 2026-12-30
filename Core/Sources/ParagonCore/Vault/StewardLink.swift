@@ -38,6 +38,15 @@ public extension Note {
     var isStewardProject: Bool { kind == .project || frontmatter.string("type")?.lowercased() == "project" }
 }
 
+public extension Array where Element == Note {
+    /// Build 425: the project that stood at `path` before it was renamed or moved. Nil when no
+    /// live project did, or more than one.
+    func projectOnce(at path: String) -> Note? {
+        let found = filter { $0.isStewardProject && !$0.isArchived && !$0.isConflictCopy && $0.formerPaths.contains(path) }
+        return found.count == 1 ? found[0] : nil
+    }
+}
+
 public enum StewardLink {
     /// What one message does to the vault.
     public enum Outcome: Equatable {
@@ -102,6 +111,48 @@ public enum StewardLink {
         return (aside, seen)
     }
 
+    // MARK: A project that is not here (build 425)
+
+    /// What to do with a message before `apply`.
+    public enum Turn: Equatable {
+        /// Its project is here, or it needs none.
+        case now
+        /// Its project is not here yet: the message stays where it is.
+        case wait
+        /// Waited for a day: the task's words go into the Inbox instead of being lost.
+        case inbox(CaptureItem)
+    }
+
+    /// How long a message waits for its project, like a hand-over line.
+    public static let projectWait: TimeInterval = 24 * 3600
+
+    /// A link made on another device a minute ago, or a note still on its way, is not "gone".
+    public static func turn(of m: EventBridge.Message, notes: [Note], now: Date = Date()) -> Turn {
+        guard let kind = m.known, kind.box == .toParagon else { return .now }
+        let isHere: Bool
+        switch kind {
+        case .addTask, .setDue: isHere = notes.contains { $0.isStewardProject && $0.stewardEvent == m.event }
+        case .link: isHere = m.path.map { path in notes.contains { $0.isStewardProject && $0.relativePath == path } || notes.projectOnce(at: path) != nil } ?? true
+        case .makeProject, .unlink, .moveDays: isHere = true
+        }
+        if isHere { return .now }
+        let age = now.timeIntervalSince(m.sent)
+        if age < projectWait, age > -projectWait { return .wait }
+        let words = (m.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard kind == .addTask, !words.isEmpty else { return .now }
+        // The message's own id is the key: stopped before the message was deleted, never twice.
+        return .inbox(CaptureItem(text: words, target: .inbox, asTask: true, createdAt: now, key: "steward-" + m.id))
+    }
+
+    /// The list for Steward while some notes are still in iCloud only: what was written before
+    /// about those stays in it, or Steward would call their projects gone.
+    public static func keeping(_ before: [EventBridge.Project], in list: [EventBridge.Project], waiting: [String]) -> [EventBridge.Project] {
+        guard !waiting.isEmpty, !before.isEmpty else { return list }
+        let away = Set(waiting), here = Set(list.map(\.path))
+        let kept = before.filter { away.contains($0.path) && !here.contains($0.path) }
+        return kept.isEmpty ? list : (list + kept).sorted { ($0.title, $0.path) < ($1.title, $1.path) }
+    }
+
     /// What a message does. `notes` is every note in the vault.
     public static func apply(_ m: EventBridge.Message, to notes: [Note]) -> Outcome {
         guard let kind = m.known, kind.box == .toParagon else { return .leave }
@@ -119,7 +170,10 @@ public enum StewardLink {
             }
             return .make(title: title, due: m.day.flatMap { DateOnly($0) }?.description, event: m.event)
         case .link:
-            guard let path = m.path, var target = notes.first(where: { $0.relativePath == path && $0.isStewardProject }) else { return .discard }
+            // Build 425: also a project that was renamed or moved since Steward read its list.
+            guard let wanted = m.path, var target = notes.first(where: { $0.relativePath == wanted && $0.isStewardProject })
+                    ?? notes.projectOnce(at: wanted) else { return .discard }
+            let path = target.relativePath
             var changed: [Note] = []
             for var other in carrying where other.relativePath != path {
                 other.frontmatter.remove(Note.stewardEventKey)
@@ -150,10 +204,12 @@ public enum StewardLink {
             return changed.isEmpty ? .discard : .edit(changed)
         case .addTask:
             let words = (m.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !words.isEmpty, var project = carrying.first else { return .discard }
+            guard !words.isEmpty, var project = carrying.first(where: { !$0.isArchived }) ?? carrying.first else { return .discard }
             // The same words are never added twice (a message handled, then the app stopped before deleting it).
-            if project.body.contains("- [ ] " + words) || project.body.contains("- [x] " + words) { return .discard }
-            _ = project.append(task: TaskParser.normalized(TaskItem(title: words)))
+            // Build 425: the whole task, not one that only begins with the same words.
+            let task = TaskParser.normalized(TaskItem(title: words))
+            if project.tasks.contains(where: { $0.title == task.title }) { return .discard }
+            _ = project.append(task: task)
             return .edit([project])
         case .moveDays:
             return .leave

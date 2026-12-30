@@ -256,7 +256,12 @@ extension Vault {
         // line, or Save was pressed twice): nothing is written a second time.
         if let filesRoot, !(item.files ?? []).isEmpty,
            !fm.fileExists(atPath: filesRoot.appendingPathComponent(item.id.uuidString, isDirectory: true).path) {
-            return note
+            // Build 425: unless its words are nowhere in the note. Then the folder went some
+            // other way, and the words are not lost with it.
+            guard !item.lineText.isEmpty, !note.body.contains(SharedFiles.label(item.text)), !note.body.contains(item.lineText)
+            else { return note }
+            note.appendLine("- " + item.lineText, under: heading, fromLevel: heading == Material.heading ? 2 : 1)
+            return try save(note)
         }
         let sources: [URL] = (item.files ?? []).compactMap { relative in
             guard let filesRoot, SharedFiles.accepts(relative),
