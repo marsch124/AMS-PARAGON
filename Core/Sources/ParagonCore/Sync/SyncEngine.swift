@@ -1608,7 +1608,17 @@ public final class SyncEngine {
         // Build 425 (SYNC-6): the list is known by its identity too. When he gave it another
         // name in Apple Reminders, PARAGON goes on using it under that name, and makes no
         // second list with a second set of alarms.
-        let deadlineListName = DeadlineListHome.name(in: lists, known: state.deadlineAlarms.values.compactMap(\.listID))
+        var deadlineListName = DeadlineListHome.name(in: lists, known: state.deadlineAlarms.values.compactMap(\.listID))
+        // Review 7: a device that remembers nothing (a new phone) knows a renamed list by
+        // what is in it. Only looked for when a list would otherwise be made.
+        if deadlineListName == nil, !wanted.isEmpty {
+            for list in lists.sorted(by: { ($0.name, $0.id) < ($1.name, $1.id) }) {
+                guard let held = try? await store.reminders(inList: list.name),
+                      held.contains(where: { Alarms.deadlineKey(inNotes: $0.notes) != nil }) else { continue }
+                deadlineListName = list.name
+                break
+            }
+        }
         let listIsThere = deadlineListName != nil
         if let deadlineListName, deadlineListName != Alarms.deadlineList {
             report.warnings.append("The Reminders list \"\(Alarms.deadlineList)\" is called \"\(deadlineListName)\" now; the alarms before a deadline stay in it.")
@@ -1800,7 +1810,10 @@ public final class SyncEngine {
                 // its copy of the project is the newer of the two: the note was written after
                 // the reminder was last changed. Until then the alarm rang for a deadline
                 // that was gone, and no device ever tidied it.
+                // Not while the deadline stands and the alarm's day is still to come: that is
+                // one he moved on himself in Reminders ("remind me tomorrow").
                 if !mayTick, known == nil, allArrived, vault.skippedFiles.isEmpty,
+                   !DeadlineListHome.isHisToKeep(deadlineStands: standing[key] != nil, alarmDay: record.dueDate, today: today),
                    let path = ids.path(for: Alarms.projectID(ofKey: key)),
                    let note = notes.first(where: { $0.relativePath == path }),
                    DeadlineListHome.noteIsNewer(noteWritten: note.modifiedAt, reminderChanged: record.lastModified) {

@@ -104,6 +104,13 @@ public enum DeadlineListHome {
         return lists.first { known.contains($0.id) }?.name
     }
 
+    /// Review 8: an alarm for a deadline that still stands, whose day is today or later, is
+    /// one he moved on himself. A device without memory of it leaves it alone.
+    public static func isHisToKeep(deadlineStands: Bool, alarmDay: DateOnly?, today: DateOnly) -> Bool {
+        guard deadlineStands, let alarmDay else { return false }
+        return alarmDay >= today
+    }
+
     /// Whether the note was surely written after the reminder was last changed. A minute's
     /// room for two clocks; anything not known is a no.
     public static func noteIsNewer(noteWritten: Date?, reminderChanged: Date?) -> Bool {

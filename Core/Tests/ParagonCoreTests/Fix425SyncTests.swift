@@ -547,4 +547,31 @@ final class Fix425SyncTests: XCTestCase {
         XCTAssertEqual(taken5, 0)
         XCTAssertTrue(store.records.values.allSatisfy { $0.alarms.isEmpty && !$0.isCompleted })
     }
+
+    // Review 7: the list was renamed, and this device remembers nothing of it.
+    func testANewDeviceFindsTheRenamedDeadlineListByWhatIsInIt() async throws {
+        try note("Shed", "- [ ] Buy wood\n", due: "2027-02-20")
+        for _ in 1...2 { try await engine.run() }
+        store.simulateUserRenameList(Alarms.deadlineList, to: "Deadlines")
+        let phone = device("new-phone", vault)
+        for _ in 1...3 { try await phone.run() }
+        XCTAssertFalse(store.lists.contains(Alarms.deadlineList), "a second list was made")
+        XCTAssertEqual(store.records.values.filter { Alarms.deadlineKey(inNotes: $0.notes) != nil && !$0.isCompleted }.count, 2)
+    }
+
+    // Review 8.
+    func testAnAlarmHeMovedOnIsLeftByADeviceWithoutMemory() {
+        let today = DateOnly("2027-02-13")!
+        XCTAssertTrue(DeadlineListHome.isHisToKeep(deadlineStands: true, alarmDay: DateOnly("2027-02-14"), today: today))
+        XCTAssertTrue(DeadlineListHome.isHisToKeep(deadlineStands: true, alarmDay: today, today: today))
+        XCTAssertFalse(DeadlineListHome.isHisToKeep(deadlineStands: false, alarmDay: DateOnly("2027-02-14"), today: today))
+        XCTAssertFalse(DeadlineListHome.isHisToKeep(deadlineStands: true, alarmDay: DateOnly("2027-02-12"), today: today))
+    }
+
+    // Review 10: one mark, however the device spells the path.
+    func testTheMarkOfANewRepeatIsTheSameForBothSpellingsOfAPath() throws {
+        let task = try XCTUnwrap(TaskParser.parse(line: "- [ ] Water plants >2027-01-12 @repeat(weekdays)"))
+        let one = "Projects/Caf\u{E9}.md", two = "Projects/Cafe\u{301}.md"
+        XCTAssertEqual(task.withIDForNewRepeat(avoiding: [], in: one).id, task.withIDForNewRepeat(avoiding: [], in: two).id)
+    }
 }
