@@ -111,3 +111,25 @@ public enum DeadlineListHome {
         return noteWritten.timeIntervalSince(reminderChanged) > 60
     }
 }
+
+/// Build 425 (HAND-1): the moment a note was put back from Removed, written into the note
+/// (`put-back: 2027-01-10T12:00:00Z`) by the device that put it back. Every other device
+/// reads it: a reminder that went missing before that moment went with the removal, and its
+/// task is not cancelled. Builds before 425 keep the line and make nothing of it.
+public enum PutBackStamp {
+    public static let key = "put-back"
+
+    private static func formatter() -> ISO8601DateFormatter { ISO8601DateFormatter() }
+
+    /// The value to write.
+    public static func words(for moment: Date) -> String { formatter().string(from: moment) }
+
+    public static func moment(in note: Note?) -> Date? {
+        note?.frontmatter.string(key).flatMap { formatter().date(from: $0.trimmingCharacters(in: .whitespaces)) }
+    }
+
+    /// Whether the note was put back after `lastSynced` (when this device last settled the task).
+    public static func isNewer(in note: Note?, than lastSynced: Date) -> Bool {
+        moment(in: note).map { $0 > lastSynced } ?? false
+    }
+}

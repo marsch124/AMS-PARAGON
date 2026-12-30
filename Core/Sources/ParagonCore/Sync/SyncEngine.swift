@@ -683,6 +683,7 @@ public final class SyncEngine {
                 if let location = taskLocations[taskID] {
                     guard restore == nil, !lastRestore.isComing,
                           reminder == nil, fetchedLists.contains(link.listName), !location.task.isDone,
+                          !PutBackStamp.isNewer(in: notesByPath[location.path], than: link.lastSyncedAt),
                           reminderHasBeenGoneLongEnough(taskID, in: state) else { continue }
                     summary.tasksToCancel += 1
                     cancelTitles.append(location.task.title)
@@ -908,6 +909,16 @@ public final class SyncEngine {
                     if restore != nil, !location.task.isDone {
                         state.links[taskID] = nil
                         if restoredHere { state.waitingForReminder.insert(taskID) }
+                        continue
+                    }
+                    // Build 425 (HAND-1): the note was removed with its reminders on another
+                    // device and put back since this device last synced the task (the note
+                    // says so, `put-back:`). The missing reminder is that removal, not his
+                    // wish to cancel: the task stays open, the old link goes, and a reminder
+                    // is made like for any task that came from another device.
+                    if !location.task.isDone, PutBackStamp.isNewer(in: notesByPath[location.path], than: link.lastSyncedAt) {
+                        state.links[taskID] = nil
+                        state.reminderGoneSince[taskID] = nil
                         continue
                     }
                     // Reminder deleted in Apple Reminders: cancel the task instead of deleting the user's text.

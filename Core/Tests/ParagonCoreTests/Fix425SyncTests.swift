@@ -340,4 +340,31 @@ final class Fix425SyncTests: XCTestCase {
         XCTAssertEqual(store.records.values.filter { Alarms.deadlineKey(inNotes: $0.notes) != nil && !$0.isCompleted }.count, 2)
         XCTAssertFalse(DeadlineListHome.noteIsNewer(noteWritten: nil, reminderChanged: Date()))
     }
+
+    // HAND-1: removed with its reminders on the Mac, put back; the phone had not synced in between.
+    func testAProjectPutBackOnAnotherDeviceIsNotCancelledHere() async throws {
+        try note("Trip", "- [ ] Book hotel >2027-01-12\n- [ ] Pack bags\n")
+        try await engine.run()
+        let phone = device("phone", vault)
+        try await phone.run()
+        // The Mac removes the project with its reminders, and puts it back an hour later.
+        for record in store.records.values { try await store.delete(identifier: record.identifier) }
+        clock = clock.addingTimeInterval(3600)
+        var trip = try vault.loadNote(relativePath: "Projects/Trip.md")
+        trip.frontmatter.set(PutBackStamp.key, PutBackStamp.words(for: clock))
+        try vault.save(trip, force: true)
+        // The phone syncs three times before the Mac has made new reminders.
+        clock = clock.addingTimeInterval(60)
+        var cancelled = 0
+        for _ in 1...3 { cancelled += try await phone.run(allowMassChanges: true).tasksCancelled }
+        XCTAssertEqual(cancelled, 0)
+        let tasks = try vault.loadNote(relativePath: "Projects/Trip.md").tasks
+        XCTAssertEqual(tasks.map { $0.status == .cancelled }, [false, false], "the put-back tasks were cancelled")
+        XCTAssertEqual(store.records.values.filter { !$0.isCompleted }.count, 2, "each open task has one reminder again")
+        // Without the line in the note, a reminder he removed still cancels its task, as ever.
+        try await engine.run()
+        try await store.delete(identifier: try reminder("Pack bags").identifier)
+        for _ in 1...2 { try await phone.run() }
+        XCTAssertEqual(try vault.loadNote(relativePath: "Projects/Trip.md").tasks.map { $0.status == .cancelled }, [false, true])
+    }
 }
