@@ -122,7 +122,7 @@ struct OneListWidgetView: View {
             }
             .foregroundStyle(look.tint)
             if let snapshot = WidgetSnapshot.current(entry.base.snapshot, at: entry.date) {
-                let number = OneListLook.number(entry.list, in: snapshot)
+                let number = OneListLook.number(entry.list, in: snapshot.settled(entry.base.ticks))
                 // A zero is grey and a number is not, as on What is waiting.
                 Text("\(number)")
                     .font(.system(size: 40, weight: .semibold, design: .rounded))

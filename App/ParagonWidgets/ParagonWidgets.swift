@@ -368,7 +368,8 @@ struct ActionsWidgetView: View {
             Text(family == .systemSmall ? "Actions" : "Today's actions")
                 .font(.caption.weight(.semibold))
             Spacer(minLength: 0)
-            if let snapshot = current, snapshot.overdue > 0 {
+            // Build 425: a line ticked here is not counted any more, though it is still drawn.
+            if let snapshot = current?.settled(entry.ticks), snapshot.overdue > 0 {
                 Text("\(snapshot.overdue) over")
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(WidgetLook.overdue)
@@ -472,7 +473,7 @@ struct CountsWidgetView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
-            if let s = WidgetSnapshot.current(entry.snapshot, at: entry.date) {
+            if let s = current {
                 // Round 8 (build 315): each number opens its own list.
                 WidgetLink(to: link(.today)) {
                     CountLine(number: s.dueToday, word: "due today",
@@ -502,7 +503,12 @@ struct CountsWidgetView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         // The small size can open one place only: the first list with something in it.
-        .widgetURL(URL(string: WidgetSnapshot.link(toList: WidgetSnapshot.current(entry.snapshot, at: entry.date)?.firstWaitingList ?? .today)))
+        .widgetURL(URL(string: WidgetSnapshot.link(toList: current?.firstWaitingList ?? .today)))
+    }
+
+    /// Without the tasks just ticked on a widget, as on the Lock Screen (build 425).
+    private var current: WidgetSnapshot? {
+        WidgetSnapshot.current(entry.snapshot, at: entry.date)?.settled(entry.ticks)
     }
 
     /// A line's own link on the medium size; nil on the small one, which has only `widgetURL`.

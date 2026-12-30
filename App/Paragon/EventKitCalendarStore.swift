@@ -45,7 +45,10 @@ struct CalendarInfo: Identifiable, Equatable {
 /// A block of time PARAGON wrote to Apple Calendar. It is an ordinary event marked with
 /// `amspara://timeblock` as its URL, so it shows up on every device and can be edited there too.
 struct TimeBlock: Identifiable, Equatable {
+    /// One day of a repeating event has its own (build 425), the same one as its `CalendarEvent`.
     var id: String
+    /// EventKit's identifier. All days of a repeating event share it.
+    var eventIdentifier: String
     var title: String
     var start: Date
     var end: Date
@@ -121,12 +124,19 @@ final class EventKitCalendarStore {
 
     private func ekCalendars(for ids: Set<String>?) -> [EKCalendar]? {
         guard let ids else { return nil }
-        let picked = eventStore.calendars(for: .event).filter { ids.contains($0.calendarIdentifier) }
-        return picked.isEmpty ? nil : picked
+        return eventStore.calendars(for: .event).filter { ids.contains($0.calendarIdentifier) }
+    }
+
+    /// Build 425: permission has come since this store was made; it reads everything afresh.
+    func startAgain() { eventStore.reset() }
+
+    private static func occurrenceID(_ identifier: String, _ start: Date) -> String {
+        "\(identifier)@\(start.timeIntervalSince1970)"
     }
 
     private static func isTimeBlock(_ event: EKEvent) -> Bool {
-        event.url?.scheme == timeBlockURL.scheme || event.notes?.contains(timeBlockMarker) == true
+        // Build 425: PARAGON's own mark only. An event with a link to a note is not one of these.
+        event.url?.absoluteString.lowercased() == timeBlockURL.absoluteString || event.notes?.contains(timeBlockMarker) == true
     }
 
     // MARK: Reading
@@ -135,7 +145,10 @@ final class EventKitCalendarStore {
     func events(on day: DateOnly, calendarIDs: Set<String>? = nil, calendar: Calendar = .current) -> [CalendarEvent] {
         guard let start = day.date(calendar: calendar),
               let end = calendar.date(byAdding: .day, value: 1, to: start) else { return [] }
-        let predicate = eventStore.predicateForEvents(withStart: start, end: end, calendars: ekCalendars(for: calendarIDs))
+        let chosen = ekCalendars(for: calendarIDs)
+        // Every calendar is switched off: no events. EventKit would take an empty list for "all".
+        if let chosen, chosen.isEmpty { return [] }
+        let predicate = eventStore.predicateForEvents(withStart: start, end: end, calendars: chosen)
         return eventStore.events(matching: predicate)
             .sorted { a, b in
                 if a.isAllDay != b.isAllDay { return a.isAllDay }
@@ -144,7 +157,7 @@ final class EventKitCalendarStore {
             }
             .map { event in
                 let base = event.eventIdentifier ?? event.calendarItemIdentifier
-                return CalendarEvent(id: "\(base)@\(event.startDate.timeIntervalSince1970)",
+                return CalendarEvent(id: Self.occurrenceID(base, event.startDate),
                                      eventIdentifier: base,
                                      title: event.title ?? "Untitled",
                                      start: event.startDate,
@@ -179,7 +192,9 @@ final class EventKitCalendarStore {
         let notes = (event.notes ?? "")
             .replacingOccurrences(of: Self.timeBlockMarker, with: "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        return TimeBlock(id: event.eventIdentifier ?? event.calendarItemIdentifier,
+        let identifier = event.eventIdentifier ?? event.calendarItemIdentifier
+        return TimeBlock(id: Self.occurrenceID(identifier, event.startDate),
+                         eventIdentifier: identifier,
                          title: event.title ?? "Untitled",
                          start: event.startDate,
                          end: event.endDate,
@@ -208,10 +223,30 @@ final class EventKitCalendarStore {
             .map(timeBlock(from:))
     }
 
+    /// The event of a block, as Calendar has it now (build 425).
+    ///
+    /// `event(withIdentifier:)` hands back the **first** day of a repeating event, so a change to
+    /// next week's block was written into the first one. The day itself is looked for first, by
+    /// identifier and start. An event that does not repeat is the same one wherever it was moved
+    /// to. And one whose identifier Calendar has changed is known by the plan block in its notes.
+    private func event(of block: TimeBlock) -> EKEvent? {
+        func events(from: Date, to: Date) -> [EKEvent] {
+            eventStore.events(matching: eventStore.predicateForEvents(withStart: from, end: to, calendars: nil))
+        }
+        if let day = events(from: block.start.addingTimeInterval(-60), to: max(block.end, block.start).addingTimeInterval(60))
+            .first(where: { ($0.eventIdentifier ?? $0.calendarItemIdentifier) == block.eventIdentifier
+                && abs($0.startDate.timeIntervalSince(block.start)) < 1 }) { return day }
+        if let single = eventStore.event(withIdentifier: block.eventIdentifier), !single.hasRecurrenceRules { return single }
+        guard let key = PlanBlockLink.key(inNotes: block.notes), let start = block.day.date(),
+              let end = Calendar.current.date(byAdding: .day, value: 1, to: start) else { return nil }
+        let same = events(from: start, to: end).filter { Self.isTimeBlock($0) && PlanBlockLink.key(inNotes: $0.notes ?? "") == key }
+        return same.count == 1 ? same[0] : nil
+    }
+
     @discardableResult
-    func saveTimeBlock(id: String?, title: String, start: Date, end: Date, notes: String, calendarID: String?) throws -> TimeBlock {
+    func saveTimeBlock(replacing old: TimeBlock?, title: String, start: Date, end: Date, notes: String, calendarID: String?) throws -> TimeBlock {
         let event: EKEvent
-        if let id, let existing = eventStore.event(withIdentifier: id) {
+        if let old, let existing = self.event(of: old) {
             event = existing
         } else {
             event = EKEvent(eventStore: eventStore)
@@ -251,9 +286,11 @@ final class EventKitCalendarStore {
         try eventStore.save(event, span: .thisEvent, commit: true)
     }
 
-    func deleteTimeBlock(id: String) throws {
-        guard let event = eventStore.event(withIdentifier: id) else { return }
+    /// False when the event is not there.
+    func deleteTimeBlock(_ block: TimeBlock) throws -> Bool {
+        guard let event = event(of: block) else { return false }
         try eventStore.remove(event, span: .thisEvent, commit: true)
+        return true
     }
 
     enum CalendarError: LocalizedError {

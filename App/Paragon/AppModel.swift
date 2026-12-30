@@ -868,7 +868,7 @@ final class AppModel: ObservableObject {
         calendarStore.onChange = { [weak self] in self?.calendarChangedSoon() }
         if calendarStore.hasAccess {
             calendarAccessGranted = true
-            calendars = calendarStore.calendars()
+            readCalendars()
             Task { await loadTimeBlocks() }
         }
         #if os(macOS)
@@ -1132,9 +1132,46 @@ final class AppModel: ObservableObject {
     }
 
     func setCalendar(_ id: String, visible: Bool) {
-        var ids = visibleCalendarIDs ?? Set(calendars.map(\.id))
-        if visible { ids.insert(id) } else { ids.remove(id) }
-        visibleCalendarIDs = ids.count == calendars.count ? nil : ids
+        // Build 425: all of them off means none, and a calendar that is gone is not counted.
+        visibleCalendarIDs = CalendarChoice.switching(id, on: visible, chosen: visibleCalendarIDs,
+                                                      calendars: Set(calendars.map(\.id)))
+        rememberCalendarNames()
+    }
+
+    /// Build 425: the names beside the chosen calendars' ids. Apple may give a calendar a new id;
+    /// it is then found again by its account and name (`CalendarChoice`).
+    private static let calendarNamesKey = "visibleCalendarNames"
+    private var calendarNames: [String: String] {
+        (defaults.dictionary(forKey: Self.calendarNamesKey) as? [String: String]) ?? [:]
+    }
+
+    private func rememberCalendarNames() {
+        guard let chosen = visibleCalendarIDs, !calendars.isEmpty else { return }
+        let before = calendarNames
+        var names = before.filter { chosen.contains($0.key) }
+        for calendar in calendars where chosen.contains(calendar.id) {
+            names[calendar.id] = CalendarChoice.name(title: calendar.title, source: calendar.sourceTitle)
+        }
+        if names != before { defaults.set(names, forKey: Self.calendarNamesKey) }
+    }
+
+    /// Reads the list of calendars again, and finds a chosen one that has a new id.
+    private func readCalendars() {
+        calendars = calendarStore.calendars()
+        if let chosen = visibleCalendarIDs {
+            let now = calendars.map { ($0.id, CalendarChoice.name(title: $0.title, source: $0.sourceTitle)) }
+            let found = CalendarChoice.found(chosen, remembered: calendarNames,
+                                             calendars: Dictionary(now, uniquingKeysWith: { first, _ in first }))
+            // Not through `visibleCalendarIDs`: that reads every shown day again, and whoever
+            // asked for the list does so next.
+            if found != chosen { defaults.set(Array(found).sorted(), forKey: visibleCalendarsKey) }
+        }
+        rememberCalendarNames()
+    }
+
+    /// The calendars whose events are read now; nil means every one.
+    private var shownCalendarIDs: Set<String>? {
+        CalendarChoice.shown(visibleCalendarIDs, remembered: calendarNames, calendars: Set(calendars.map(\.id)))
     }
 
     /// The calendar new time blocks are written to; nil means Calendar's default.
@@ -1575,7 +1612,11 @@ final class AppModel: ObservableObject {
         // soon as there is a vault. Before, the only looks came when the window appeared and on
         // `.active` — both BEFORE PARAGON's own folder had opened (it opens off the main thread),
         // so on the Mac they waited until the window was hidden and shown again.
-        afterUpdate { [weak self] in self?.drainOutbox() }
+        // Build 425: the ticks made on a widget wait for the same moment.
+        afterUpdate { [weak self] in
+            self?.drainOutbox()
+            self?.applyWidgetTicks()
+        }
         fetchCloudFiles(force: true)
         sayIfARestoreWasCutOff()
         backUpDaily()
@@ -2265,7 +2306,10 @@ final class AppModel: ObservableObject {
             StartRecord.note(.notesRead, count: notes.count)
             refreshAlarms()
             followArrival(of: vault)
-            afterUpdate { [weak self] in self?.drainOutbox() }  // build 340, see `openVault`
+            afterUpdate { [weak self] in  // build 340 and 425, see `openVault`
+                self?.drainOutbox()
+                self?.applyWidgetTicks()
+            }
             scheduleAutoSync()
             vaultOpenedForOwnFolder()
             // Not during launch (build 261): both walk the whole vault, and iOS stops an app that
@@ -2756,7 +2800,7 @@ final class AppModel: ObservableObject {
         // them at launch, and a widget showing an Inbox of 0 or a day with nothing due would be
         // a read failure drawn as an absence (build 100). The widget keeps the last complete
         // snapshot, and its foot line says when that was written.
-        guard notesWaitingForCloud.isEmpty else { return }
+        guard notesTheWidgetsWaitFor.isEmpty else { return }
         // The same expression `ReviewReport` uses, so the widget's number and the review's
         // number are the same number.
         let inbox = index.notes(kind: .inbox).first?.awaitingTasks().count ?? 0
@@ -2775,6 +2819,30 @@ final class AppModel: ObservableObject {
         } catch {
             log("widget snapshot not written: \(error.localizedDescription)")
         }
+    }
+
+    /// The notes still coming from iCloud that the widgets' list could hold. Build 425: archived
+    /// ones never show on a widget, so one that does not arrive no longer stops them.
+    var notesTheWidgetsWaitFor: [String] {
+        notesWaitingForCloud.filter { vault?.kind(forRelativePath: $0) != .archive }
+    }
+
+    /// Build 425: ticks made on a widget are in their notes, and a whole new list cannot be
+    /// written while notes still come from iCloud. The list that is there loses those lines, or
+    /// the widget would draw them open again. Its day and its time stay as they were.
+    func takeOffWidgets(_ ticks: [WidgetTick]) {
+        guard !ticks.isEmpty, let container = Self.widgetContainerURL,
+              let old = WidgetSnapshot.read(fromContainer: container) else { return }
+        let new = old.settled(ticks)
+        guard new != old else { return Self.reloadWidgets() }
+        do {
+            try new.write(toContainer: container)
+            // What is on disk is no whole list any more: the next one is always written.
+            lastWidgetSnapshot = nil
+        } catch {
+            log("widget snapshot not written: \(error.localizedDescription)")
+        }
+        Self.reloadWidgets()
     }
 
     /// Today's timed calendar events for the **Today's plan** widget (build 273), or nil when the
@@ -2798,7 +2866,7 @@ final class AppModel: ObservableObject {
         guard Self.hasPlanWidget, calendarAccessGranted == true, showsCalendarEvents else { return nil }
         let today = DateOnly.today()
         if eventsByDay[today] == nil {
-            eventsByDay[today] = calendarStore.events(on: today, calendarIDs: visibleCalendarIDs)
+            eventsByDay[today] = calendarStore.events(on: today, calendarIDs: shownCalendarIDs)
         }
         return timedEventSpans(on: today)
     }
@@ -3611,9 +3679,10 @@ final class AppModel: ObservableObject {
         errorMessage = lost.map { why + "\n\n" + $0 } ?? why
     }
 
-    /// True when it was written. What is said about it is said only then.
+    /// True when it was written. What is said about it is said only then. `moment` is when the
+    /// task was ticked: a tick made on a widget is older than its writing (build 425).
     @discardableResult
-    func toggle(_ ref: TaskRef) -> Bool {
+    func toggle(_ ref: TaskRef, at moment: Date = Date()) -> Bool {
         flushPendingEdits()
         guard var note = note(at: ref.notePath) else { sayTaskIsGone(ref); return false }
         var completing = false
@@ -3632,12 +3701,12 @@ final class AppModel: ObservableObject {
             guard !note.holdsDone(ref.task) else { return false }
             guard let live = note.liveTask(for: ref.task) else { sayTaskIsGone(ref); return false }
             completing = true
-            if let next = note.complete(task: live) {
+            if let next = note.complete(task: live, at: moment) {
                 // Build 316: a repeat with only a deadline has no do-day to name.
                 said.append("Done. Next time: \((next.dueDate ?? next.deadline)?.description ?? "")")
             }
             // Round 352: ticking the last small step ticks the task above it too (Core rule).
-            let parents: [TaskItem] = note.tickParentsWhenStepsDone(afterTicking: live)
+            let parents: [TaskItem] = note.tickParentsWhenStepsDone(afterTicking: live, at: moment)
             if let message = SmallSteps.parentsDoneMessage(parents.map { $0.title }) {
                 said.append(message)
             }
@@ -5045,7 +5114,7 @@ final class AppModel: ObservableObject {
     /// morning reminder — now opens Today with picking on. A place, not a sheet, so it never
     /// has to wait for an open sheet to close.
     func openStartTheDay() {
-        afterUpdate {
+        onceOpen {
             guard self.vault != nil else { return }
             self.openSection(.today)
             self.startPicking()
@@ -5204,12 +5273,19 @@ final class AppModel: ObservableObject {
         // The tick said "this block is also in Apple Calendar". With the block gone there is
         // nothing for the event to be, so it goes too.
         if let event {
+            // Build 425: said when it has happened. It was said before the event was looked for.
             Task {
-                await deleteTimeBlock(event)
+                let gone = await deleteTimeBlock(event)
                 await loadPlanLinks(for: day)
+                switch gone {
+                case true?: flash("Block removed, and from Apple Calendar")
+                case false?: flash("Block removed. Its event was not found in Apple Calendar.")
+                case nil: flash("Block removed. Its event is still in Apple Calendar.")
+                }
             }
+        } else {
+            flash("Block removed")
         }
-        flash(event == nil ? "Block removed" : "Block removed, and from Apple Calendar")
         return true
     }
 
@@ -5287,7 +5363,7 @@ final class AppModel: ObservableObject {
     private func putInAppleCalendar(_ block: PlanBlock, on day: DateOnly, replacing existing: TimeBlock?) async {
         guard let start = minutesIntoDay(day, minutes: block.start),
               let end = minutesIntoDay(day, minutes: block.start + block.minutes) else { return }
-        await saveTimeBlock(id: existing?.id,
+        await saveTimeBlock(replacing: existing,
                             title: block.title,
                             start: start,
                             end: end,
@@ -6075,6 +6151,16 @@ final class AppModel: ObservableObject {
         Task { @MainActor in work() }
     }
 
+    /// The same for a press that needs the notes: a reminder, a widget, a link. Build 425: such
+    /// a press can start PARAGON, and the notes in its own iCloud folder open a moment later.
+    /// The press waits for them, ten seconds at most; until then it was dropped.
+    func onceOpen(_ work: @escaping () -> Void) {
+        Task { @MainActor in
+            await vaultOnceOpen()
+            work()
+        }
+    }
+
     /// What became of a capture (build 414). Until then nothing was handed back, and every
     /// caller said "Saved" whatever had happened.
     enum CaptureResult {
@@ -6330,14 +6416,15 @@ final class AppModel: ObservableObject {
         // Build 329: a link names a place, so the start screen steps aside.
         arrived(by: .link)
         // Round 350 (capture-inbox): the Control Center / Lock Screen buttons (Capture, Record).
-        if handleCaptureControlLink(url) { return }
+        // Build 425: unless the link says it is a note's, for a note called "Mail" or "Capture".
+        if !WidgetSnapshot.namesANote(url), handleCaptureControlLink(url) { return }
         // The **Today's plan** widget (build 273): Time Blocks, on today. Checked before anything
         // else, and with an empty host: a note link has the note's title as its host.
         if WidgetSnapshot.opensPlan(url) {
-            guard vault != nil else { return }
-            // Through `afterUpdate`, like every write a link makes: the link may land while
-            // SwiftUI is still drawing the window it opened (a cold start from the widget).
-            afterUpdate {
+            // Never in the update that brought the link: it may land while SwiftUI is still
+            // drawing the window it opened (a cold start from the widget).
+            onceOpen {
+                guard self.vault != nil else { return }
                 self.plannerDay = DateOnly.today()
                 self.show(section: .timeBlocks, notePath: nil)
             }
@@ -6346,8 +6433,8 @@ final class AppModel: ObservableObject {
         // Round 8 (build 315): a number on the **What is waiting** widget opens its own list.
         // Overdue is the Overdue part of Today. `openSection`, so the phone goes there too.
         if let list = WidgetSnapshot.list(for: url) {
-            guard vault != nil else { return }
-            afterUpdate {
+            onceOpen {
+                guard self.vault != nil else { return }
                 switch list {
                 case .today, .overdue: self.openSection(.today)
                 case .inbox: self.openSection(.inbox)
@@ -6370,14 +6457,18 @@ final class AppModel: ObservableObject {
         // than creating a note from a link someone else made.
         // Build 421: `?id=<project id>` is looked for first, so a link to a project still opens
         // after the project was renamed (`note(forLink:)`).
-        if CaptureItem.isOurScheme(url.scheme), let host = url.host?.removingPercentEncoding,
-           !host.isEmpty, host.lowercased() != "capture", host.lowercased() != "timeblock" {
-            if let target = note(forLink: url) {
-                show(target)
-            } else {
-                queryText = host
-                show(section: .search, notePath: nil)
+        if CaptureItem.isOurScheme(url.scheme), let host = WidgetSnapshot.title(inLink: url),
+           WidgetSnapshot.namesANote(url) || (host.lowercased() != "capture" && host.lowercased() != "timeblock") {
+            let open = {
+                if let target = self.note(forLink: url) {
+                    self.show(target)
+                } else {
+                    self.queryText = host
+                    self.show(section: .search, notePath: nil)
+                }
             }
+            // At once when the notes are open, as before.
+            if vault == nil, ownFolder.opening { onceOpen(open) } else { open() }
         }
     }
 
@@ -6542,14 +6633,27 @@ final class AppModel: ObservableObject {
             log("calendar access \(granted ? "granted" : "refused")")
         }
         guard calendarAccessGranted == true else { return false }
-        if calendars.isEmpty { calendars = calendarStore.calendars() }
+        if calendars.isEmpty { readCalendars() }
         return true
+    }
+
+    /// Build 425: the permission as it is now, looked at when PARAGON comes to the front: he may
+    /// have changed it in the system's settings meanwhile. **Never asks**, and does nothing
+    /// before PARAGON has asked for the first time.
+    func lookAtCalendarAccess() {
+        guard let known = calendarAccessGranted, known != calendarStore.hasAccess else { return }
+        calendarAccessGranted = !known
+        log("calendar access is \(known ? "off" : "on") now")
+        guard !known else { return }
+        calendarStore.startAgain()
+        readCalendars()
+        Task { await refreshEvents() }
     }
 
     /// Loads a day's events from the chosen calendars.
     func loadEvents(for day: DateOnly) async {
         guard showsCalendarEvents, await ensureCalendarAccess() else { return }
-        let events = calendarStore.events(on: day, calendarIDs: visibleCalendarIDs)
+        let events = calendarStore.events(on: day, calendarIDs: shownCalendarIDs)
         if eventsByDay[day] != events { eventsByDay[day] = events }
     }
 
@@ -6571,7 +6675,7 @@ final class AppModel: ObservableObject {
     /// Reloads every day shown so far and the time blocks, e.g. after Calendar reported a change.
     func refreshEvents() async {
         guard calendarAccessGranted == true else { return }
-        calendars = calendarStore.calendars()
+        readCalendars()
         for day in Array(eventsByDay.keys) { await loadEvents(for: day) }
         await loadTimeBlocks()
     }
@@ -6582,7 +6686,7 @@ final class AppModel: ObservableObject {
     }
 
     func openInCalendar(_ block: TimeBlock) {
-        openInCalendar(eventIdentifier: block.id, start: block.start)
+        openInCalendar(eventIdentifier: block.eventIdentifier, start: block.start)
     }
 
     private func openInCalendar(eventIdentifier: String, start: Date) {
@@ -6610,7 +6714,7 @@ final class AppModel: ObservableObject {
 
     /// Creates or updates a block in Apple Calendar. Returns false when it could not be saved.
     @discardableResult
-    func saveTimeBlock(id: String?, title: String, start: Date, end: Date, notes: String, calendarID: String?) async -> Bool {
+    func saveTimeBlock(replacing old: TimeBlock?, title: String, start: Date, end: Date, notes: String, calendarID: String?) async -> Bool {
         guard await ensureCalendarAccess() else {
             errorMessage = "PARAGON needs Calendar access to write time blocks. Allow it in \(DeviceWords.systemSettings) › Privacy & Security › Calendars."
             return false
@@ -6622,13 +6726,13 @@ final class AppModel: ObservableObject {
             return false
         }
         do {
-            let block = try calendarStore.saveTimeBlock(id: id, title: name, start: start, end: end, notes: notes,
+            let block = try calendarStore.saveTimeBlock(replacing: old, title: name, start: start, end: end, notes: notes,
                                                         calendarID: calendarID ?? timeBlockCalendarID)
-            log("time block \(id == nil ? "created" : "updated"): \(block.title) \(block.start)")
+            log("time block \(old == nil ? "created" : "updated"): \(block.title) \(block.start)")
             await loadTimeBlocks()
             eventsByDay[block.day] = nil
             await loadEvents(for: block.day)
-            flash(id == nil ? "Added to \(block.calendarTitle)" : "Time block updated", showing: .section(.timeBlocks))
+            flash(old == nil ? "Added to \(block.calendarTitle)" : "Time block updated", showing: .section(.timeBlocks))
             return true
         } catch {
             errorMessage = error.localizedDescription
@@ -6636,15 +6740,24 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func deleteTimeBlock(_ block: TimeBlock) async {
+    /// True when the event is gone from Apple Calendar by this, false when it was not found there,
+    /// nil when it could not be removed; the error message then says why (build 425).
+    @discardableResult
+    func deleteTimeBlock(_ block: TimeBlock) async -> Bool? {
+        guard calendarStore.hasAccess else {
+            errorMessage = "PARAGON needs Calendar access to remove this event. Allow it in \(DeviceWords.systemSettings) › Privacy & Security › Calendars."
+            return nil
+        }
         do {
-            try calendarStore.deleteTimeBlock(id: block.id)
-            log("time block deleted: \(block.title)")
+            let found = try calendarStore.deleteTimeBlock(block)
+            log(found ? "time block deleted: \(block.title)" : "time block not found: \(block.title)")
             await loadTimeBlocks()
             eventsByDay[block.day] = nil
             await loadEvents(for: block.day)
+            return found
         } catch {
             errorMessage = error.localizedDescription
+            return nil
         }
     }
 

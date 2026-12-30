@@ -6,7 +6,7 @@ import ParagonCore
 struct TimeBlocksView: View {
     @EnvironmentObject private var model: AppModel
 
-    @State private var editingID: String?
+    @State private var editing: TimeBlock?
     @State private var title = ""
     @State private var day = Date()
     @State private var start = TimeBlocksView.roundedNow()
@@ -37,7 +37,7 @@ struct TimeBlocksView: View {
                       cardID: "timeblock.deleteCard", mainID: "timeblock.deleteConfirm", secondID: "timeblock.deleteCancel") {
             guard let block = blockToDelete else { return }
             Task { await model.deleteTimeBlock(block) }
-            if editingID == block.id { reset() }
+            if editing?.id == block.id { reset() }
         }
     }
 
@@ -46,10 +46,10 @@ struct TimeBlocksView: View {
     private var form: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text(editingID == nil ? "New event in Apple Calendar" : "Edit calendar event")
+                Text(editing == nil ? "New event in Apple Calendar" : "Edit calendar event")
                     .font(Txt.label.weight(.medium))
                 Spacer()
-                if editingID != nil {
+                if editing != nil {
                     Button("Cancel", action: reset)
                 }
             }
@@ -85,7 +85,7 @@ struct TimeBlocksView: View {
                 .labelsHidden()
                 .frame(maxWidth: 220)
                 Spacer(minLength: 0)
-                Button(editingID == nil ? "Add" : "Save", action: save)
+                Button(editing == nil ? "Add" : "Save", action: save)
                     .keyboardShortcut(.defaultAction)
                     .disabled(title.trimmingCharacters(in: .whitespaces).isEmpty)
             }
@@ -139,7 +139,7 @@ struct TimeBlocksView: View {
                 .frame(minWidth: 110, alignment: .leading)
             VStack(alignment: .leading, spacing: 1) {
                 Text(block.title)
-                    .fontWeight(editingID == block.id ? .semibold : .regular)
+                    .fontWeight(editing?.id == block.id ? .semibold : .regular)
                     .lineLimit(1)
                 if !block.notes.isEmpty {
                     Text(block.notes)
@@ -169,7 +169,7 @@ struct TimeBlocksView: View {
     /// "Block time for this…" on a task lands here.
     private func consumeDraft() {
         guard let draft = model.timeBlockDraft else { return }
-        editingID = nil
+        editing = nil
         title = draft.title
         notes = draft.notes
         day = Date()
@@ -179,7 +179,7 @@ struct TimeBlocksView: View {
     }
 
     private func edit(_ block: TimeBlock) {
-        editingID = block.id
+        editing = block
         title = block.title
         day = block.start
         start = block.start
@@ -190,7 +190,7 @@ struct TimeBlocksView: View {
     }
 
     private func reset() {
-        editingID = nil
+        editing = nil
         title = ""
         notes = ""
         start = Self.roundedNow()
@@ -202,9 +202,9 @@ struct TimeBlocksView: View {
         let time = calendar.dateComponents([.hour, .minute], from: start)
         guard let begin = calendar.date(bySettingHour: time.hour ?? 9, minute: time.minute ?? 0, second: 0, of: day) else { return }
         let finish = begin.addingTimeInterval(TimeInterval(durationMinutes * 60))
-        let id = editingID
+        let old = editing
         Task {
-            if await model.saveTimeBlock(id: id, title: title, start: begin, end: finish, notes: notes, calendarID: calendarID) {
+            if await model.saveTimeBlock(replacing: old, title: title, start: begin, end: finish, notes: notes, calendarID: calendarID) {
                 reset()
                 titleFocused = true
             }

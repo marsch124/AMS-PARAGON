@@ -279,7 +279,8 @@ final class DataSafetyTests: XCTestCase {
         // A run that was stopped half-way left its taken file: the next run starts from it.
         try fm.moveItem(at: folder.appendingPathComponent(WidgetTickQueue.fileName),
                         to: folder.appendingPathComponent("widget-ticks.STOPPED.jsonl"))
-        XCTAssertEqual(queue.pending(), [])
+        // Build 425: the widget still sees it (it saw nothing before, and drew the line open).
+        XCTAssertEqual(queue.pending().map(\.title), ["Pack"])
         var again: [String] = []
         queue.drain { ticks in again = ticks.map(\.title); return [] }
         XCTAssertEqual(again, ["Pack"])

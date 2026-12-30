@@ -370,7 +370,7 @@ struct DayScheduleView: View {
         guard let start = date(hour: hour) else { return }
         let notes = "From [[\(ref.noteTitle)]]\nams-para:timeblock"
         Task {
-            await model.saveTimeBlock(id: nil, title: ref.task.title, start: start,
+            await model.saveTimeBlock(replacing: nil, title: ref.task.title, start: start,
                                       end: start.addingTimeInterval(3600), notes: notes, calendarID: nil)
         }
     }
@@ -539,7 +539,7 @@ struct TimeBlockSheet: View {
         problem = nil
         let end = startDate.addingTimeInterval(TimeInterval(minutes * 60))
         Task {
-            if await model.saveTimeBlock(id: block?.id, title: title, start: startDate, end: end,
+            if await model.saveTimeBlock(replacing: block, title: title, start: startDate, end: end,
                                          notes: notes, calendarID: calendarID) {
                 finish()
             } else {

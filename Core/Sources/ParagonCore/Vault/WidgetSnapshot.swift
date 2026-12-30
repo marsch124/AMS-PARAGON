@@ -38,11 +38,15 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
         public var taskID: String?
         public var rawTitle: String?
         public var due: DateOnly?
+        /// Build 425: this action is in the number **due today**, by its day or its deadline. Nil
+        /// in a file from an earlier build.
+        public var countsToday: Bool?
 
         public init(id: String, title: String, noteTitle: String, noteKind: String,
                     dueText: String?, isOverdue: Bool, serves: String?, servesIsGoal: Bool,
                     url: String, notePath: String? = nil, taskID: String? = nil,
-                    rawTitle: String? = nil, due: DateOnly? = nil) {
+                    rawTitle: String? = nil, due: DateOnly? = nil, countsToday: Bool? = nil) {
+            self.countsToday = countsToday
             self.notePath = notePath
             self.taskID = taskID
             self.rawTitle = rawTitle
@@ -345,7 +349,8 @@ public extension NoteIndex {
                 notePath: ref.notePath,
                 taskID: ref.task.id,
                 rawTitle: ref.task.title,
-                due: due
+                due: due,
+                countsToday: ref.task.isDue(on: day)
             )
         }
         return WidgetSnapshot(
@@ -393,6 +398,33 @@ public extension WidgetSnapshot {
     static func link(toNoteTitled title: String) -> String {
         let allowed = CharacterSet.urlHostAllowed
         let encoded = title.addingPercentEncoding(withAllowedCharacters: allowed) ?? title
-        return "amspara://\(encoded)"
+        // Build 425: a note called "Mail" or "Capture" says that it is a note; the bare link is a
+        // command. Only these few titles: every other link stays as it always was.
+        let mark = commandHosts.contains(title.lowercased()) ? "?open=note" : ""
+        return "amspara://\(encoded)\(mark)"
+    }
+
+    /// The names that are commands when they stand alone in a link.
+    private static let commandHosts: Set<String> = ["capture", "record", "mail", "timeblock"]
+
+    /// The same link with a project's hidden id, which still opens it after a rename (build 421).
+    static func link(toNoteTitled title: String, projectID: String) -> String {
+        let plain = link(toNoteTitled: title)
+        return plain + (plain.contains("?") ? "&" : "?") + "id=" + projectID
+    }
+
+    /// Build 425: true when a link says itself that it is about a note, whatever the title. A
+    /// link with something to capture never is.
+    static func namesANote(_ url: URL) -> Bool {
+        guard CaptureItem.isOurScheme(url.scheme), CaptureItem(url: url) == nil,
+              let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems else { return false }
+        return items.contains { ($0.name == "open" && $0.value == "note") || ($0.name == "id" && $0.value?.isEmpty == false) }
+    }
+
+    /// The title a note link carries, read back **once**. Taking the percent signs out a second
+    /// time turned "50% done" into nothing (build 425).
+    static func title(inLink url: URL) -> String? {
+        guard let host = url.host(percentEncoded: false), !host.isEmpty else { return nil }
+        return host
     }
 }

@@ -133,6 +133,11 @@ final class ShareModel: ObservableObject {
 
     // MARK: Reading what was shared
 
+    /// Build 425: the links and texts by their place in the share, so they keep their order and
+    /// none is written over by the next one.
+    private var links: [Int: URL] = [:]
+    private var texts: [Int: String] = [:]
+
     func load() {
         loadProjects()
         let items = (context?.inputItems as? [NSExtensionItem]) ?? []
@@ -170,18 +175,31 @@ final class ShareModel: ObservableObject {
                 group.enter()
                 provider.loadItem(forTypeIdentifier: UTType.url.identifier, options: nil) { [weak self] item, _ in
                     let url = (item as? URL) ?? (item as? Data).flatMap { URL(dataRepresentation: $0, relativeTo: nil) }
-                    DispatchQueue.main.async { if let url { self?.url = url }; group.leave() }
+                    DispatchQueue.main.async {
+                        if let url { self?.links[index] = url } else { self?.problems.append("A link could not be read. It is left out.") }
+                        group.leave()
+                    }
                 }
             } else if provider.hasItemConformingToTypeIdentifier(UTType.plainText.identifier) {
                 group.enter()
                 provider.loadItem(forTypeIdentifier: UTType.plainText.identifier, options: nil) { [weak self] item, _ in
                     let words = (item as? String) ?? (item as? Data).flatMap { String(data: $0, encoding: .utf8) }
-                    DispatchQueue.main.async { if let words { self?.text = words }; group.leave() }
+                    DispatchQueue.main.async {
+                        if let words { self?.texts[index] = words } else { self?.problems.append("A text could not be read. It is left out.") }
+                        group.leave()
+                    }
                 }
             }
         }
         group.notify(queue: .main) { [weak self] in
             guard let self else { return }
+            let allLinks = self.links.sorted { $0.key < $1.key }.map(\.value)
+            self.url = allLinks.first
+            // One item holds one link; further ones stand among the words.
+            var words: [String] = []
+            for text in self.texts.sorted(by: { $0.key < $1.key }).map(\.value) + allLinks.dropFirst().map(\.absoluteString)
+            where !words.contains(text) { words.append(text) }
+            if !words.isEmpty { self.text = words.joined(separator: "\n") }
             // Only a share without files takes the sending app's title as its words: with a
             // picture it is usually a file name, and the words there are his to add.
             if self.text.isEmpty, self.files.isEmpty { self.text = title }

@@ -18,7 +18,8 @@ extension AppModel {
     func applyWidgetTicks() {
         // No notes at all: the notes folder could not be read (there is always an Inbox). Every
         // tick would be judged "task gone", so they are left in their file for the next look.
-        guard vault != nil, !notes.isEmpty, let container = Self.widgetContainerURL else { return }
+        // Build 425: nor while the folder is still being listed, when a missing note proves nothing.
+        guard let vault, !vault.isArriving, !notes.isEmpty, let container = Self.widgetContainerURL else { return }
         let queue = WidgetTickQueue(container: container)
         // Build 414: the ticks stay in their file until they are in the notes (`take`, then
         // `finish`). Until then the file was emptied first, and an app closed in that moment
@@ -34,6 +35,8 @@ extension AppModel {
         var done: [String] = []
         var notMade: [String] = []
         var settled = 0
+        /// The ticks that are in their notes now.
+        var inNotes: [WidgetTick] = []
         let hadProblem = errorMessage != nil
         /// What to do with the tick now, as the notes are now.
         func outcome(of tick: WidgetTick) -> (note: Note?, outcome: WidgetTick.Outcome) {
@@ -52,10 +55,21 @@ extension AppModel {
         func gone(_ tick: WidgetTick, in note: Note?) {
             if tick.isDone(in: note) {
                 settled += 1
+                inNotes.append(tick)
             } else {
                 notMade.append(WidgetSnapshot.widgetTitle(tick.title))
                 log("widget tick dropped, task not found open: \(tick.notePath)")
             }
+        }
+        /// Ticks the task with the moment of the press, once the queue knows it was begun (build
+        /// 425): without that, a run closed right after the save could tick a repeat twice.
+        func write(_ tick: WidgetTick, on task: TaskItem, in note: Note) -> Bool {
+            guard queue.begin(tick, in: note, of: taken) else {
+                log("widget tick waits: its note in the queue could not be written")
+                return false
+            }
+            toggle(TaskRef(notePath: note.relativePath, noteTitle: note.displayTitle, task: task), at: tick.moment())
+            return true
         }
         for tick in ticks {
             // Read again for each one: the tick before it may have changed the same note.
@@ -63,7 +77,10 @@ extension AppModel {
             switch first.outcome {
             case .tick(let task):
                 guard let note = first.note else { continue }
-                toggle(TaskRef(notePath: note.relativePath, noteTitle: note.displayTitle, task: task))
+                guard write(tick, on: task, in: note) else {
+                    wait(tick)
+                    continue
+                }
                 // Review of build 317: a tick is only reported when it is in the note. The save
                 // is refused when the file changed on disk since the last look (this runs before
                 // the ten-second look reads it); the notes are fresh then, so it is tried once
@@ -77,15 +94,20 @@ extension AppModel {
                 }
                 if isIn() {
                     done.append(WidgetSnapshot.widgetTitle(task.title))
+                    inNotes.append(tick)
                     continue
                 }
                 let second = outcome(of: tick)
                 switch second.outcome {
                 case .tick(let again):
                     guard let fresh = second.note else { continue }
-                    toggle(TaskRef(notePath: fresh.relativePath, noteTitle: fresh.displayTitle, task: again))
+                    guard write(tick, on: again, in: fresh) else {
+                        wait(tick)
+                        continue
+                    }
                     if let now = self.note(at: fresh.relativePath), tick.landed(before: fresh, after: now) {
                         done.append(WidgetSnapshot.widgetTitle(task.title))
+                        inNotes.append(tick)
                         // "Please make your change again" is not said for a change that was made again.
                         if !hadProblem { errorMessage = nil }
                     } else {
@@ -121,6 +143,10 @@ extension AppModel {
         }
         // At once, not in two seconds: the widget is drawing these lines ticked from the file
         // just emptied, and the new summary is what takes them off.
-        writeWidgetSnapshot(force: true)
+        if notesTheWidgetsWaitFor.isEmpty {
+            writeWidgetSnapshot(force: true)
+        } else {
+            takeOffWidgets(inNotes)
+        }
     }
 }
