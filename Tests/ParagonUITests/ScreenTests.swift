@@ -1868,7 +1868,9 @@ final class ScreenTests: XCTestCase {
             // 21 Dec 2026 (GitHub run of 408): a step just opened is drawn a moment later on a
             // slow runner; the first look waits for it instead of swiping it away.
             if attempt == 0 && !target.exists { _ = target.waitForExistence(timeout: 3) }
-            if target.exists && target.isHittable && target.frame.midY < barTop - 12 {
+            // 31 Dec 2026 (run 52849394462): a row the list let go has no frame, and asking such a
+            // one whether it is hittable ends the test at once.
+            if target.exists && !target.frame.isEmpty && target.isHittable && target.frame.midY < barTop - 12 {
                 return target
             }
             // 21 Dec 2026 (GitHub run of 407): on a slow runner a swipe can carry a row in the
@@ -1994,17 +1996,28 @@ final class ScreenTests: XCTestCase {
     /// So the press is made when the frame is steady, and the button is asked whether it changed.
     private func pressShowAll(_ button: XCUIElement, until wanted: String) {
         #if os(macOS)
-        // 30 Dec 2026 (run 52825817580): once all seven show, the button is far down and the
-        // Mac's list let it go while it was searched for by scrolling, so no second press was
-        // ever made. The band's Overdue brings the list to the heading right under the button.
-        let band = app.buttons.matching(identifier: "today.band.overdue").firstMatch
-        if band.exists, band.isHittable {
-            band.click()
-            Thread.sleep(forTimeInterval: 1)
-            mainWindow.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5)).scroll(byDeltaX: 0, deltaY: 110)
+        // 31 Dec 2026 (run 52849394462): the Mac's list has no frame for a row for a moment after
+        // each scroll. Taking that for "gone" and scrolling on carried the button away unpressed.
+        // So: scroll a little, wait until two readings agree, and only then press.
+        for attempt in 1...12 {
+            if words(of: button).contains(wanted) { return }
+            Thread.sleep(forTimeInterval: 0.7)
+            let first = button.exists ? button.frame : .zero
             Thread.sleep(forTimeInterval: 0.5)
+            let second = button.exists ? button.frame : .zero
+            let room = clickableRoom()
+            print("PROBE \(wanted) \(attempt): \(first) then \(second), room \(room), hittable \(button.exists && !second.isEmpty && button.isHittable), all \(app.buttons.matching(identifier: button.identifier).allElementsBoundByIndex.map(\.frame))")
+            look("probe-\(wanted.hasPrefix("Show the") ? "open" : "close")-\(attempt)")
+            let middle = mainWindow.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.7))
+            if second.isEmpty { middle.scroll(byDeltaX: 0, deltaY: attempt % 4 < 2 ? -60 : 60); continue }
+            guard room.contains(second) else {
+                middle.scroll(byDeltaX: 0, deltaY: second.midY > room.midY ? -100 : 100)
+                continue
+            }
+            guard first == second else { continue }
+            button.pressCentre()
+            if becomes(within: 5, { self.words(of: button).contains(wanted) }) { return }
         }
-        pressWhenSteady(button) { self.words(of: button).contains(wanted) }
         #else
         _ = reveal(button)
         pressInSight(button)
