@@ -25,6 +25,19 @@ enum CopyCheck {
         }
     }
 
+    /// The files a list says were left out when the copy was made (`@away`, `@skipped`).
+    static func pathsLeftOut(in list: String) -> [String] {
+        list.split(separator: "\n", omittingEmptySubsequences: true).compactMap { line -> String? in
+            var rest = Substring(line)
+            if rest.hasSuffix(skippedMark) { rest = rest.dropLast(skippedMark.count) }
+            else if rest.hasSuffix(awayMark) { rest = rest.dropLast(awayMark.count) }
+            else { return nil }
+            guard let size = rest.lastIndex(of: "@"), let date = rest[..<size].lastIndex(of: "@") else { return nil }
+            let path = String(rest[..<date])
+            return path.isEmpty ? nil : path
+        }
+    }
+
     /// The vault's list with the files that could not be copied marked.
     static func marking(skipped: [String], in list: String) -> String {
         guard !skipped.isEmpty else { return list }
@@ -41,8 +54,12 @@ enum CopyCheck {
     static let triesAgainAfter: TimeInterval = 6 * 3600
 
     /// Whether the last copy says the notes are as they are now, so no new copy is needed.
-    static func saysUnchanged(last: String, now current: String, lastMade: Date, at now: Date) -> Bool {
+    /// **Only for the copies PARAGON makes by itself** (`reason` daily or sync). A copy he asks
+    /// for, and the one before a restore or a rename, is always made when the last one left
+    /// something out: a restore must never write over a note that is in no copy.
+    static func saysUnchanged(last: String, now current: String, lastMade: Date, at now: Date, reason: String) -> Bool {
         if last == current { return true }
+        guard reason == "daily" || reason == "sync" else { return false }
         guard last.contains(skippedMark) else { return false }
         let plain = last.split(separator: "\n", omittingEmptySubsequences: false)
             .map { $0.hasSuffix(skippedMark) ? String($0.dropLast(skippedMark.count)) : String($0) }
@@ -63,9 +80,12 @@ enum CopyCheck {
 
     /// The files the list names that are not in the copy, not even as a file still coming.
     /// A copy whose list is not here: the list itself.
+    /// With them the files the list says were left out when the copy was made: a restore puts
+    /// none of these back, and says so.
     static func namedAndNotThere(in copy: URL) -> [String] {
         guard let list = list(of: copy) else { return [listName] }
         return pathsNamed(in: list).filter { !CloudFiles.exists(copy.appendingPathComponent($0)) }
+            + pathsLeftOut(in: list).filter { !CloudFiles.exists(copy.appendingPathComponent($0)) }
     }
 
     struct Facts: Equatable {
@@ -73,6 +93,8 @@ enum CopyCheck {
         var notes: Int
         /// Notes the list names that are not there.
         var notesNotThere: Int
+        /// Notes the list says were left out when the copy was made.
+        var notesLeftOut = 0
     }
 
     private static let lock = NSLock()
@@ -96,7 +118,11 @@ enum CopyCheck {
                 notThere += 1
             }
         }
-        let facts = Facts(notes: notes, notesNotThere: notThere)
+        let leftOut = pathsLeftOut(in: list).filter {
+            $0.lowercased().hasSuffix(".md") && !$0.hasPrefix(Vault.stateFolderName + "/")
+                && !CloudFiles.exists(copy.appendingPathComponent($0))
+        }.count
+        let facts = Facts(notes: notes, notesNotThere: notThere, notesLeftOut: leftOut)
         if notThere == 0 { lock.withLock { whole[key] = (listed, facts) } }
         return facts
     }

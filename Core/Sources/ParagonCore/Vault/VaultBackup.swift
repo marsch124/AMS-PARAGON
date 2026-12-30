@@ -16,6 +16,10 @@ public struct VaultBackup: Identifiable, Equatable, Sendable {
     /// (audit finding 30a). Nil when the copy says some files are missing and its list cannot
     /// be read here yet.
     public var missingNotes: Int? = 0
+    /// Build 425: its list, or files its list names, have not reached this device yet (a copy
+    /// another device made). Such a copy is never cleared out for that: the device that made
+    /// it holds it whole, and two devices would otherwise remove each other's copies.
+    public var stillArriving = false
 
     /// Every note was in it.
     public var isWhole: Bool { missingNotes == 0 }
@@ -64,6 +68,7 @@ public struct VaultBackup: Identifiable, Equatable, Sendable {
         let newestFirst = backups.sorted { $0.date > $1.date }
         var keep = protecting
         if let newest = newestFirst.first { keep.insert(newest.folderName) }
+        for copy in newestFirst where copy.stillArriving { keep.insert(copy.folderName) }
         // A copy with notes missing never takes the place of the last whole one.
         if let whole = newestFirst.first(where: \.isWhole) { keep.insert(whole.folderName) }
         for copy in newestFirst.filter({ $0.reason == "sync" }).prefix(keptSyncCopies) {
@@ -256,7 +261,8 @@ public extension Vault {
             let skipped = Self.missingNotes(in: url)
             return VaultBackup(folderName: name, date: date, noteCount: count,
                                reason: parts.count > 1 ? parts[1] : "manual", subfolder: subfolder,
-                               missingNotes: facts.flatMap { found in skipped.map { max($0, found.notesNotThere) } })
+                               missingNotes: facts.flatMap { found in skipped.map { max($0, found.notesNotThere + found.notesLeftOut) } },
+                               stillArriving: facts.map { $0.notesNotThere > 0 } ?? true)
         }
         .sorted { $0.date > $1.date }
     }
@@ -557,8 +563,10 @@ public extension Vault {
         }
         if let last,
            let lastSignature = try? String(contentsOf: last.url.appendingPathComponent("signature.txt"), encoding: .utf8),
-           CopyCheck.saysUnchanged(last: lastSignature, now: signature, lastMade: last.backup.date, at: now) {
-            return nil
+           CopyCheck.saysUnchanged(last: lastSignature, now: signature, lastMade: last.backup.date, at: now, reason: reason) {
+            // Unchanged: nothing to copy. Not yet tried again (a copy with files left out, less
+            // than six hours old): that copy is handed back, so the day is not taken for done.
+            return lastSignature == signature ? nil : last.backup
         }
         // The last copy's folder, to take unchanged pictures from (outside copies only).
         let previous = withPictures ? last?.url : nil
