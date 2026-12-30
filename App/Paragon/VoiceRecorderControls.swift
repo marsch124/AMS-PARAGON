@@ -2,6 +2,11 @@ import Foundation
 import ParagonCore
 import AVFoundation
 import Speech
+#if os(iOS)
+import UIKit
+#else
+import AppKit
+#endif
 
 // Round 350 (voice-controls): what the recorder does once a thought is filed — it is kept in
 // the list of the newest thoughts (so it can be checked, or thrown away), and read aloud when
@@ -181,6 +186,36 @@ final class SoundFileReader: @unchecked Sendable {
     }
 }
 
+/// Build 425: whether PARAGON was out of sight (or the Mac asleep) at any moment since it was
+/// made. iOS stands still then, and the clock runs on.
+@MainActor
+final class AwayWatch {
+    private(set) var wasAway = false
+    private var token: NSObjectProtocol?
+
+    init() {
+        #if os(iOS)
+        wasAway = UIApplication.shared.applicationState == .background
+        let centre = NotificationCenter.default, name = UIApplication.didEnterBackgroundNotification
+        #else
+        let centre = NSWorkspace.shared.notificationCenter, name = NSWorkspace.willSleepNotification
+        #endif
+        token = centre.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.wasAway = true }
+        }
+    }
+
+    func end() {
+        guard let token else { return }
+        #if os(iOS)
+        NotificationCenter.default.removeObserver(token)
+        #else
+        NSWorkspace.shared.notificationCenter.removeObserver(token)
+        #endif
+        self.token = nil
+    }
+}
+
 @available(iOS 26.0, macOS 26.0, *)
 extension VoiceRecorder {
     /// Build 415: the entry is Core's `KeptRecording` (same saved shape as before, with the
@@ -226,6 +261,33 @@ extension VoiceRecorder {
         AppModel.shared.voiceHistoryStamp += 1
     }
 
+    /// Build 425: takes the entry off the list and removes its sound **only when the note, read
+    /// back from the disk, holds all the words**. In doubt both stay, under Recordings waiting.
+    @discardableResult
+    static func letGo(_ kept: KeptSound, words: String, note path: String) -> Bool {
+        if let vault = AppModel.shared.vault, let note = try? vault.loadNote(relativePath: path),
+           VoiceKeeping.holds(words, in: note.text) {
+            forget(kept)
+            return true
+        }
+        update(kept) {
+            $0.note = path
+            $0.state = .wordsFiled
+            $0.stateSince = Date()
+            $0.filedWhole = nil
+        }
+        VoiceLog.note("The note could not be read back whole, so the sound stays in Recordings waiting.")
+        return false
+    }
+
+    /// Where a recording that is not a note yet can be found, in words.
+    static let whereKept = "It is kept in Settings \u{203A} Voice \u{203A} Recordings waiting."
+
+    /// The file holds sound (more than its own head of about 4,000 bytes).
+    static func holdsSound(_ url: URL) -> Bool {
+        ((try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0) > 8_192
+    }
+
     /// The read of a sound that is out now, if any: a new recording stops it.
     @MainActor static var reading: Task<VoiceWaiting.Read, Never>?
 
@@ -242,6 +304,9 @@ extension VoiceRecorder {
         guard file.length > 0 else { return .unreadable }
         let work = Task { @MainActor () -> VoiceWaiting.Read in await readNow(file, wanted: wanted) }
         reading = work
+        // Build 425: time in which PARAGON was put away (or the Mac slept) is no reading time.
+        let away = AwayWatch()
+        defer { away.end() }
         let answer = await VoiceRace.first(within: seconds, otherwise: VoiceWaiting.Read.late) { @MainActor () async -> VoiceWaiting.Read in
             await work.value
         }
@@ -250,6 +315,7 @@ extension VoiceRecorder {
             VoiceLog.note("Words from the kept sound: not done within \(Int(seconds)) seconds.")
         }
         if reading == work { reading = nil }
+        if away.wasAway, answer == .late || answer == .failed { return .notNow }
         return answer
     }
 
@@ -284,8 +350,14 @@ extension VoiceRecorder {
             return .failed
         }
         do {
-            if let install = try await AssetInventory.assetInstallationRequest(supporting: [module]) {
-                try await install.downloadAndInstall()
+            // Build 425: the model is not here and cannot be fetched now (no internet): no try.
+            do {
+                if let install = try await AssetInventory.assetInstallationRequest(supporting: [module]) {
+                    try await install.downloadAndInstall()
+                }
+            } catch {
+                VoiceLog.note("Words from the kept sound: the speech model is not here yet: \(error.localizedDescription)")
+                return .notNow
             }
             // Build 415, seen on the simulator: a file is refused as it is ("Audio format is not
             // supported") unless it has exactly the model's format. So it is read piece by piece
@@ -332,6 +404,10 @@ extension VoiceRecorder {
     /// Kept sounds whose words could not be written at Stop: written and filed now, as if just
     /// recorded (their own time stays in the note). Called with the late summaries.
     @MainActor static var filingKept = false
+    /// Build 425: asked for again while a run was on (Try again, or PARAGON came to the front).
+    @MainActor static var filingWantedAgain = false
+    /// Build 425: said once per opening that a recording waits for Apple's speech model.
+    @MainActor static var saidModelMissing = false
 
     /// Build 386, **never lose what was said, even when PARAGON is closed mid-recording:** the
     /// sound is written to its file as it is heard, but its entry in the list of kept sounds
@@ -349,8 +425,9 @@ extension VoiceRecorder {
             let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .creationDateKey, .fileSizeKey])
             let touched = values?.contentModificationDate ?? Date()
             guard Date().timeIntervalSince(touched) > 120 else { continue }
-            // Two seconds are 64,000 bytes as kept since build 415 (more in older files).
-            guard (values?.fileSize ?? 0) >= 64_000 else {
+            // Build 425: only an empty file goes (8,000 bytes: its own head and a quarter of a
+            // second). Until build 424 everything under two seconds was removed unread.
+            guard (values?.fileSize ?? 0) > 8_192 else {
                 try? fm.removeItem(at: url)
                 continue
             }
@@ -364,7 +441,7 @@ extension VoiceRecorder {
             }
             let seconds = Double(file.length) / file.processingFormat.sampleRate
             // Large enough for two seconds, yet it reads as less: cut off. Kept, never deleted.
-            guard seconds >= 2 else {
+            guard seconds >= 2 || (values?.fileSize ?? 0) < 64_000 else {
                 keptSounds.append(KeptSound(file: url.lastPathComponent, recordedAt: values?.creationDate ?? touched,
                                             duration: 0, locale: locale, state: .unreadable, stateSince: Date()))
                 continue
@@ -381,9 +458,20 @@ extension VoiceRecorder {
     func fileKeptSounds() async {
         if !isRecording && !isWriting { Self.adoptUnfinishedSounds(except: sound?.url) }
         // Build 375 (review): one run at a time, and never during a recording.
-        guard !Self.keptSounds.isEmpty, !isRecording, !isWriting, !Self.filingKept else { return }
+        guard !Self.keptSounds.isEmpty, !isRecording, !isWriting else { return }
+        guard !Self.filingKept else {
+            Self.filingWantedAgain = true
+            return
+        }
         Self.filingKept = true
-        defer { Self.filingKept = false }
+        defer {
+            Self.filingKept = false
+            // Build 425: Try again pressed during this run was forgotten until the next opening.
+            if Self.filingWantedAgain {
+                Self.filingWantedAgain = false
+                Task { @MainActor in await self.fileKeptSounds() }
+            }
+        }
         let model = AppModel.shared
         await model.vaultOnceOpen()
         for listed in Self.keptSounds {
@@ -417,8 +505,14 @@ extension VoiceRecorder {
             case .readSound:
                 break
             case .remove:
-                Self.forget(kept)
+                // Build 425: its words are in a note already. The sound goes only when that note
+                // still holds them.
+                if there, let path = kept.note { Self.letGo(kept, words: kept.words ?? "", note: path) } else { Self.forget(kept) }
             case .wait(let tries):
+                if tries == (kept.tries ?? 0), !Self.saidModelMissing, Self.onScreen {
+                    Self.saidModelMissing = true
+                    model.flash("A recording could not be written yet. PARAGON tries again by itself. \(Self.whereKept)", seconds: 8)
+                }
                 Self.update(kept) { $0.tries = tries }
             case .mark(let state):
                 Self.update(kept) {
@@ -426,8 +520,15 @@ extension VoiceRecorder {
                     $0.stateSince = Date()
                     if state == .stuck { $0.tries = VoiceWaiting.mostTries }
                 }
+                if state == .stuck || state == .unreadable {
+                    model.flash("A recording could not be written. \(Self.whereKept)", seconds: 8)
+                }
                 if state == .nothingHeard { VoiceLog.note("A kept sound was read: nothing was heard in it.") }
             case .file(let words, let keepSound):
+                // Build 425: a long sound is not read a second time when the filing does not finish.
+                if !keepSound, kept.note == nil {
+                    Self.update(kept) { $0.words = words; $0.wordsComplete = true }
+                }
                 await file(kept, words: words, keepSound: keepSound)
             }
         }
@@ -443,7 +544,9 @@ extension VoiceRecorder {
             // Renamed or moved since: found by its file name, wherever it stands now.
             let name = (path as NSString).lastPathComponent
             let here = CloudFiles.exists(vault.url(for: path)) ? path
-                : model.notes.first { ($0.relativePath as NSString).lastPathComponent == name }?.relativePath
+                : (model.notes.first { ($0.relativePath as NSString).lastPathComponent == name }
+                    // Build 425: renamed since: found by the words it holds.
+                    ?? model.notes.first { VoiceKeeping.holds(kept.words ?? "", in: $0.text) })?.relativePath
             guard let here else {
                 Self.update(kept) { $0.state = .wordsFiled; $0.stateSince = Date() }
                 model.flash("The note of this recording was not found, so nothing was changed. Its sound is still here.", seconds: 8)
@@ -451,10 +554,10 @@ extension VoiceRecorder {
             }
             do {
                 var note = try vault.loadNote(relativePath: here)
-                note.text = note.text.trimmingCharacters(in: .newlines) + "\n\n## Full text from the sound\n\n" + words + "\n"
+                note.text = VoiceKeeping.withoutPartLine(note.text).trimmingCharacters(in: .newlines) + "\n\n## Full text from the sound\n\n" + words + "\n"
                 try vault.save(note)
                 model.reload()
-                Self.forget(kept)
+                Self.letGo(kept, words: words, note: here)
                 model.flash("The words from the sound are now in “\(note.title)”.", seconds: 5)
             } catch {
                 Self.update(kept) { $0.state = .wordsFiled; $0.stateSince = Date() }
@@ -468,9 +571,12 @@ extension VoiceRecorder {
         thought.keyPoints = kept.keyPoints ?? []
         thought.marks = kept.marks ?? []
         thought.meeting = kept.meeting
+        // Build 425: a part says that it is one, and why a recording ended early stands there too.
+        thought.remark = [kept.remark ?? "", keepSound ? VoiceKeeping.partLine : ""].filter { !$0.isEmpty }.joined(separator: "\n\n")
         thought.readWords(replacements: Self.savedWords(), linkTitles: model.voiceLinkTitles())
         guard !thought.isEmpty else {
-            Self.forget(kept)
+            // Build 425: in doubt the sound stays.
+            Self.update(kept) { $0.state = .stuck; $0.stateSince = Date() }
             return
         }
         let locale = Locale(identifier: kept.locale)
@@ -507,7 +613,13 @@ extension VoiceRecorder {
         if isRecording || isWriting { return }
         let day = kept.day.flatMap { DateOnly($0) } ?? DateOnly.today()
         let project: String? = kept.day != nil ? nil : thought.meeting?.projectPath.flatMap { model.note(at: $0)?.relativePath }
-        guard let filed = model.fileVoiceThought(thought, into: kept.day == nil ? .inbox : .today, today: day, project: project) else {
+        guard let filed = model.fileVoiceThought(thought, into: kept.day == nil ? .inbox : .today, today: day, project: project, saved: { path in
+            Self.update(kept) {
+                $0.words = thought.transcript
+                $0.note = path
+                if keepSound { $0.state = .wordsFiled; $0.stateSince = Date() } else { $0.filedWhole = true }
+            }
+        }) else {
             VoiceLog.note("A kept recording could not be filed yet. It is tried again the next time PARAGON opens.")
             return
         }
@@ -517,17 +629,12 @@ extension VoiceRecorder {
                                       project: project))
         }
         if keepSound {
-            Self.update(kept) {
-                $0.state = .wordsFiled
-                $0.stateSince = Date()
-                $0.note = filed.path
-            }
             VoiceLog.note("A kept recording was filed from the words heard; its sound could not be read and stays in Recordings waiting.")
         } else {
-            Self.forget(kept)
+            Self.letGo(kept, words: thought.transcript, note: filed.path)
             VoiceLog.note("A kept recording was written up and filed.")
         }
-        model.flash("A recording from earlier is now in the \(project != nil ? "project" : kept.day == nil ? "Inbox" : "daily note").", seconds: 5,
+        model.flash("\(keepSound ? "A part of a" : "A") recording from earlier is now in the \(project != nil ? "project" : kept.day == nil ? "Inbox" : "daily note").", seconds: 5,
                     showing: .section(kept.day == nil ? .inbox : .calendar))
     }
 
@@ -540,7 +647,7 @@ extension VoiceRecorder {
         }
         await fileKeptSounds()
         // Words already in a note and a sound that still cannot be read: back to how it stood.
-        if let now = Self.current(kept), now.note != nil, VoiceWaiting.isAutomatic(now) {
+        if !Self.filingKept, let now = Self.current(kept), now.note != nil, VoiceWaiting.isAutomatic(now) {
             Self.update(now) { $0.state = .wordsFiled; $0.stateSince = Date() }
         }
     }

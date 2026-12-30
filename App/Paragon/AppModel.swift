@@ -3315,6 +3315,7 @@ final class AppModel: ObservableObject {
             // that claims another project's id gets one of its own: `idToWrite`).
             let result = try vault.rename(note.withProjectIDWritten(taking: index.idToWrite(for: note)), to: clean, updating: notes)
             noteMoves.record(from: note.relativePath, to: result.renamed.relativePath)
+            if #available(iOS 26.0, macOS 26.0, *) { VoiceRecorder.lateSummaryMoved(from: note.relativePath, to: result.renamed.relativePath) }
             reload()
             if selectedNotePath == note.relativePath { selectedNotePath = result.renamed.relativePath }
             // Review of 408: the running clock follows its note.
@@ -3414,6 +3415,7 @@ final class AppModel: ObservableObject {
         do {
             let archived = try vault.archive(note)
             noteMoves.record(from: note.relativePath, to: archived.relativePath)
+            if #available(iOS 26.0, macOS 26.0, *) { VoiceRecorder.lateSummaryMoved(from: note.relativePath, to: archived.relativePath) }
             logPutAway(.archived, title: note.displayTitle, notePath: archived.relativePath, noteTitle: note.displayTitle,
                        originalPath: note.relativePath, originalKind: note.kind.rawValue,
                        originalStatus: note.frontmatter.string("status"),

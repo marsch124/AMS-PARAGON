@@ -451,6 +451,13 @@ struct VoiceLivePageView: View {
                     .font(Txt.label)
                     .foregroundStyle(Self.quiet)
                     .accessibilityIdentifier("voiceLive.where")
+                // Build 425: why it ended by itself (2 hours, the microphone).
+                if !state.words.isEmpty {
+                    Text(state.words)
+                        .font(Txt.value)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("voiceLive.endedWhy")
+                }
                 if let filed = center.result {
                     TextField("Title", text: $center.title)
                         .font(Txt.reading.weight(.semibold))

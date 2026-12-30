@@ -80,6 +80,13 @@ final class VoiceReader {
 
     func speak(_ text: String, language: String) {
         stop()
+        // Build 425: never into a running recording.
+        if #available(iOS 26.0, macOS 26.0, *), VoiceRecorder.shared.isRecording { return }
+        #if os(iOS)
+        // Build 425: on a sound session of its own. PARAGON's is left set to recording by the
+        // recorder and by Dictate, and nothing can be heard on it.
+        speaker.usesApplicationAudioSession = false
+        #endif
         let utterance = AVSpeechUtterance(string: text)
         if let voice = AVSpeechSynthesisVoice(language: language) {
             utterance.voice = voice

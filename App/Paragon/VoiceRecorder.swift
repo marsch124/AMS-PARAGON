@@ -215,6 +215,8 @@ final class VoiceRecorder {
     private var restartedAt: [Date] = []
     /// The number of this recording. A set-up or a read that ends late belongs to an older one.
     private(set) var round = 0
+    /// Build 425: why this recording ended by itself (`VoiceKeeping`), for the card and the note.
+    private var endedWhy: String?
     /// Another language than the chosen one listens (`SpeechPick.insteadOf`).
     private var fellBack = false
     /// Once a minute while recording: the card is kept fresh, the waiting entry gets the words so far.
@@ -246,6 +248,9 @@ final class VoiceRecorder {
         guard !isWriting else { VoiceLog.note("Refused: still writing up the last thought."); throw Problem.busy }
         isStarting = true
         defer { isStarting = false }
+        // Build 425: neither a summary read aloud nor Dictate goes on under a recording.
+        VoiceReader.shared.stop()
+        NotificationCenter.default.post(name: CaptureDictation.thoughtStarts, object: nil)
         do {
             try await askForMicrophoneIfItCanBeAsked()
         } catch {
@@ -281,6 +286,7 @@ final class VoiceRecorder {
         heardTasks = 0
         heardTasksAt = -1
         lastConsidered = .distantPast
+        endedWhy = nil
         // Build 415 (finding 28): the language asked for, until the speech-to-text names the
         // one it writes. A kept sound is read in this language — never in the last recording's.
         let chosenLanguage = UserDefaults.standard.string(forKey: Self.languageKey) ?? ""
@@ -349,11 +355,20 @@ final class VoiceRecorder {
             Self.tap(.medium)
 
             limit = Task { @MainActor [weak self] in
-                try? await Task.sleep(for: .seconds(VoiceThought.longest))
-                guard let self, !Task.isCancelled, self.isRecording else { return }
-                // Not cancelled by the stop it starts: the write-up must not be cut short.
-                self.limit = nil
-                Task { @MainActor in _ = await self.stopAndFile() }
+                // Build 425: the time spent paused does not count, and the card says why it ended.
+                while !Task.isCancelled {
+                    guard let self, self.isRecording else { return }
+                    let pause = self.pausedAt.map { Date().timeIntervalSince($0) }
+                    if let why = VoiceKeeping.endsByItself(recorded: self.elapsed, pausedFor: pause) {
+                        self.endedWhy = why
+                        // Not cancelled by the stop it starts: the write-up must not be cut short.
+                        self.limit = nil
+                        Task { @MainActor in _ = await self.stopAndFile() }
+                        return
+                    }
+                    let left = VoiceThought.longest - self.elapsed
+                    try? await Task.sleep(for: .seconds(min(30, max(0.5, left))))
+                }
             }
 
             let mine = round
@@ -378,14 +393,17 @@ final class VoiceRecorder {
                     self.limit = nil
                     self.heartbeat?.cancel()
                     self.heartbeat = nil
-                    let gone = self.entry(words: nil)
-                    _ = self.sound?.finish()
+                    let gone = self.entry(words: nil, duration: self.elapsed)
+                    let part = self.sound?.finish()
                     self.sound = nil
-                    Self.forget(gone)
+                    // Build 425: a sound that was kept in part before it failed stays.
+                    let keeps = part.map(Self.holdsSound) ?? false
+                    if keeps { Self.update(gone) { $0 = gone } } else { Self.forget(gone) }
                     self.isRecording = false
                     self.keepAwake(false)
                     await self.tearDown()
-                    await self.showActivity(.init(stage: .nothing, words: error.localizedDescription, title: "", tasksFound: 0, length: "", intoToday: self.intoToday),
+                    let why = error.localizedDescription + (keeps ? " " + Self.whereKept : "")
+                    await self.showActivity(.init(stage: .nothing, words: why, title: "", tasksFound: 0, length: "", intoToday: self.intoToday, kept: keeps),
                                             endAfter: 60)
                 }
             }
@@ -416,7 +434,14 @@ final class VoiceRecorder {
             VoiceLog.note("Sound: measurement mode refused (\(error.localizedDescription)). Trying the plain mode.")
             try Self.step("Sound: set to recording") { try session.setCategory(.record, mode: .default, options: []) }
         }
-        try Self.step("Sound: switched on") { try session.setActive(true) }
+        do {
+            try Self.step("Sound: switched on") { try session.setActive(true) }
+        } catch {
+            // Build 425: turning other sound down makes the session one that mixes, and iOS may
+            // refuse to start such a one again after a call. Once more without it.
+            try session.setCategory(.record, mode: .measurement, options: [])
+            try Self.step("Sound: switched on, alone") { try session.setActive(true) }
+        }
     }
     #endif
 
@@ -484,6 +509,8 @@ final class VoiceRecorder {
                 Task { @MainActor in try? await install.downloadAndInstall() }
                 throw Problem.modelDownloading
             }
+            // Build 425: Stop was pressed meanwhile. A "getting ready" card now would be left over.
+            guard round == mine, isRecording else { throw CancellationError() }
             VoiceLog.note("Speech model: downloading.")
             await showActivity(.init(stage: .preparing, words: "Getting the speech model ready…", title: "", tasksFound: 0, length: "", intoToday: intoToday))
             try await install.downloadAndInstall()
@@ -616,7 +643,9 @@ final class VoiceRecorder {
             // A Stop left on the Lock Screen by an app that was closed meanwhile.
             // Build 415 (finding 45): only a card that still says "Listening"; a second Stop
             // used to take the "Saved" card away too.
-            await clearLeftOverCards()
+            // Build 425: it says that the recording is kept, instead of going without a word.
+            await clearLeftOverCards(saying: Self.waitingRecordings.contains { VoiceWaiting.isAutomatic($0) }
+                                     ? "PARAGON was closed while it recorded. What you said is kept. Open PARAGON to file it." : nil)
             return .notRecording
         }
         isRecording = false
@@ -667,6 +696,7 @@ final class VoiceRecorder {
         // stands in the list of waiting recordings** with its sound and the words heard so far.
         // Until build 414 the sound was deleted first and the note written up to half a minute
         // later: closed by iOS in between, both were gone. Now the next opening files it.
+        let why = endedWhy
         let waiting = entry(words: transcript, duration: duration)
         if Self.current(waiting) == nil { Self.keptSounds.append(waiting) } else { Self.update(waiting) { $0 = waiting } }
         await tearDown()
@@ -684,7 +714,8 @@ final class VoiceRecorder {
             $0.wordsComplete = whole
             if keptSound == nil { $0.file = "" }
         }
-        if !whole, let file = keptSound, duration >= 2 {
+        // Build 425: also a very short one is read before it counts as "nothing heard".
+        if !whole, let file = keptSound, duration >= 2 || (Self.holdsSound(file) && VoiceThought.clean(said).isEmpty) {
             await showActivity(.init(stage: .writing, words: "Writing your words from the sound…", title: "", tasksFound: 0, length: length, intoToday: intoToday))
             let read = await Self.read(sound: file, wanted: locale, within: Self.time(40))
             if let words = VoiceWaiting.wordsAtStop(heard: said, complete: false, read: read) {
@@ -693,6 +724,12 @@ final class VoiceRecorder {
                 // Read in his own language now, whatever listened while he spoke.
                 fellBack = false
                 Self.update(waiting) { $0.words = words; $0.wordsComplete = true }
+            } else if read == .silent, duration < 2 {
+                // A press by mistake: read to its end, no words, under two seconds.
+                Self.forget(waiting)
+                await showActivity(.init(stage: .nothing, words: "Nothing heard — nothing saved", title: "", tasksFound: 0, length: length, intoToday: intoToday),
+                                   endAfter: 60)
+                return .nothingHeard
             } else if read == .silent {
                 // Said at once, and not tried for ever (finding 10). The sound stays a week.
                 Self.update(waiting) { $0.state = .nothingHeard; $0.stateSince = Date() }
@@ -702,7 +739,7 @@ final class VoiceRecorder {
                 return .nothingHeard
             } else {
                 VoiceLog.note("The recording is kept; its words are written the next time PARAGON can.")
-                await showActivity(.init(stage: .nothing, words: "Your recording is kept. It is written and filed the next time PARAGON opens.", title: "", tasksFound: 0, length: length, intoToday: intoToday, kept: true),
+                await showActivity(.init(stage: .nothing, words: Self.joined(why, "Your recording is kept. It is written and filed the next time PARAGON opens."), title: "", tasksFound: 0, length: length, intoToday: intoToday, kept: true),
                                    endAfter: 60)
                 catchUpSoon()
                 return .kept
@@ -719,8 +756,11 @@ final class VoiceRecorder {
         thought.marks = markOffsets
         // Build 405: recorded from a calendar event: a meeting note whatever its length.
         thought.meeting = MeetingNow.shared.context
+        // Build 425: why it ended by itself, in the note too.
+        thought.remark = why
         guard !thought.isEmpty else {
-            Self.forget(waiting)
+            // Build 425: only a sound without any words goes; in doubt it stays, and is listed.
+            if VoiceThought.clean(said).isEmpty || keptSound == nil { Self.forget(waiting) }
             await showActivity(.init(stage: .nothing, words: soundProblem == nil ? "Nothing heard — nothing saved"
                                         : "The sound could not be kept and no words were heard. Is the \(Self.device) full?", title: "", tasksFound: 0, length: length, intoToday: intoToday),
                                endAfter: 60)
@@ -794,15 +834,20 @@ final class VoiceRecorder {
         // Build 405: a meeting whose name matches a project is filed there (not when he chose
         // today's note, and not when the project is gone meanwhile: then as before).
         let project: String? = intoToday ? nil : thought.meeting?.projectPath.flatMap { model.note(at: $0)?.relativePath }
-        if let filed = model.fileVoiceThought(thought, into: place, today: day, project: project) {
-            let title = filed.title
-            // The note is saved: only now are the sound and the waiting entry let go (finding 1).
-            if fellBack, keptSound != nil {
-                // Written in another language than he spoke: the sound stays, to be written later.
-                Self.update(waiting) { $0.words = said; $0.state = .wordsFiled; $0.stateSince = Date(); $0.note = filed.path }
-            } else {
-                Self.forget(waiting)
+        // Written in another language than he spoke: the sound stays, to be written later.
+        let keepsSound = fellBack && keptSound != nil
+        if let filed = model.fileVoiceThought(thought, into: place, today: day, project: project, saved: { path in
+            // Build 425: noted before anything else, so a close right here files nothing twice.
+            Self.update(waiting) {
+                $0.words = thought.transcript
+                $0.note = path
+                if keepsSound { $0.state = .wordsFiled; $0.stateSince = Date() } else { $0.filedWhole = true }
             }
+        }) {
+            let title = filed.title
+            // The note is saved: only now are the sound and the waiting entry let go (finding 1),
+            // and since build 425 only when the note, read back, holds every word.
+            if !keepsSound { Self.letGo(waiting, words: thought.transcript, note: filed.path) }
             MeetingNow.shared.filedInProject = project != nil
             if thought.summaryPending {
                 Self.remember(LateSummary(path: filed.path, transcript: thought.transcript, locale: locale.identifier,
@@ -827,8 +872,8 @@ final class VoiceRecorder {
             // Build 363: the saved card shows the summary (the last key points when it came
             // late) and stays for as long as iOS lets it, not three minutes ("make sure that the
             // live summary doesn't close").
-            await showActivity(.init(stage: .saved, words: "", title: title, tasksFound: tasks, length: length, intoToday: intoToday,
-                                     points: points, summary: VoiceLiveSummary.cardSummary(thought.summary)),
+            await showActivity(.init(stage: .saved, words: why ?? "", title: title, tasksFound: tasks, length: length, intoToday: intoToday,
+                                     points: points, summary: Self.joined(why, VoiceLiveSummary.cardSummary(thought.summary))),
                                endAfter: VoiceLiveSummary.cardStays)
             return .saved(title: title, tasks: tasks)
         }
@@ -837,7 +882,7 @@ final class VoiceRecorder {
         // time PARAGON opens (until build 414 it became one line in the Inbox).
         Self.update(waiting) { $0.words = said; $0.wordsComplete = true }
         VoiceLog.note("The note could not be saved now. The recording waits and is filed the next time PARAGON opens.")
-        await showActivity(.init(stage: .nothing, words: "Your recording is kept. It is filed the next time PARAGON opens your notes.", title: "", tasksFound: 0, length: length, intoToday: intoToday, kept: true),
+        await showActivity(.init(stage: .nothing, words: Self.joined(why, "Your recording is kept. It is filed the next time PARAGON opens your notes."), title: "", tasksFound: 0, length: length, intoToday: intoToday, kept: true),
                            endAfter: VoiceLiveSummary.cardStays)
         catchUpSoon()
         return .kept
@@ -845,10 +890,17 @@ final class VoiceRecorder {
 
     /// This recording as an entry of the waiting list.
     private func entry(words: String?, duration: TimeInterval = 0) -> KeptSound {
-        KeptSound(file: sound?.url.lastPathComponent ?? "", recordedAt: startedAt, duration: duration,
+        var made = KeptSound(file: sound?.url.lastPathComponent ?? "", recordedAt: startedAt, duration: duration,
                   locale: locale.identifier, day: intoToday ? DateOnly.today().description : nil,
                   words: words, wordsComplete: false, marks: markOffsets, keyPoints: livePoints,
                   english: Self.wantsEnglish(), meeting: MeetingNow.shared.context, state: .waiting)
+        made.remark = endedWhy
+        return made
+    }
+
+    /// Why it ended, before what happens now.
+    private static func joined(_ why: String?, _ words: String) -> String {
+        [why ?? "", words].filter { !$0.isEmpty }.joined(separator: " ")
     }
 
     /// The seconds a step after Stop may take: in the background never more than iOS leaves
@@ -879,6 +931,7 @@ final class VoiceRecorder {
                 // Neither words nor sound any more: say so now, not after he has talked on.
                 if self.speechFailed || self.speechDied, let why = self.sound?.failed {
                     VoiceLog.note("Neither the words nor the sound can be kept: \(why). Stopped.")
+                    self.endedWhy = VoiceKeeping.noRoomWords
                     Task { @MainActor in
                         _ = await self.stopAndFile()
                         AppModel.shared.flash("The recording was stopped: its sound could not be kept. Is the \(Self.device) full?", seconds: 8)
@@ -906,14 +959,19 @@ final class VoiceRecorder {
     #if os(iOS)
     /// Build 415 (finding 45): Lock Screen cards that still run although nothing is recording —
     /// left by a PARAGON that was closed. A "Saved" card has ended already and stays.
-    func clearLeftOverCards() async {
+    func clearLeftOverCards(saying words: String? = nil) async {
         guard !isRecording, !isWriting, !isStarting else { return }
         for old in Activity<VoiceActivityAttributes>.activities where old.activityState == .active || old.activityState == .stale {
-            await old.end(nil, dismissalPolicy: .immediate)
+            if let words {
+                let state = VoiceCardState(stage: .nothing, words: words, title: "", tasksFound: 0, length: "", kept: true)
+                await old.end(ActivityContent(state: state, staleDate: nil), dismissalPolicy: .after(Date().addingTimeInterval(VoiceLiveSummary.cardStays)))
+            } else {
+                await old.end(nil, dismissalPolicy: .immediate)
+            }
         }
     }
     #else
-    func clearLeftOverCards() async {}
+    func clearLeftOverCards(saying words: String? = nil) async {}
     #endif
 
     /// Build 357: iOS can take the microphone away (a call, Siri, another app that records), and
@@ -968,7 +1026,7 @@ final class VoiceRecorder {
         let byHim = isPaused && !pausedBySystem
         let givesUp = event == .soundChanged && restartedAt.count > 10 && !byHim
         switch givesUp ? .stopAndFile : VoiceInterruption.step(for: event, away: microphoneAway, failures: restartFailures,
-                                                               pausedByHim: byHim) {
+                                                               pausedByHim: byHim, outOfSight: Self.outOfSight) {
         case .wait:
             letGoOfRestart()
             standStill(VoiceInterruption.awayWords)
@@ -982,7 +1040,16 @@ final class VoiceRecorder {
         case .listen:
             letGoOfRestart()
             goOnAfterStandingStill()
+        case .waitUntilOpen:
+            // Build 425: everything so far is on the device; opening PARAGON tries again
+            // (`lookAtMicrophone`), and the card says that nothing is recorded now.
+            VoiceLog.note("Microphone: iOS does not start it with PARAGON out of sight. Waiting until PARAGON is opened.")
+            let now = entry(words: transcript, duration: elapsed)
+            Self.update(now) { $0 = now }
+            letGoOfRestart()
+            standStill(VoiceInterruption.openWords)
         case .stopAndFile:
+            endedWhy = VoiceInterruption.endedWords
             VoiceLog.note("Microphone: it did not come back. The recording is stopped and filed.")
             restarting = nil
             Task { @MainActor in
@@ -1066,11 +1133,26 @@ final class VoiceRecorder {
         Task { await showActivity(listeningState(words.isEmpty ? "Listening…" : words)) }
     }
 
+    /// PARAGON is in the background, where iOS may refuse to start the microphone.
+    private static var outOfSight: Bool {
+        #if os(iOS)
+        return UIApplication.shared.applicationState == .background
+        #else
+        return false
+        #endif
+    }
+
     /// PARAGON came to the front: iOS does not always say that a call is over, so a recording
     /// that stands still for the microphone tries again now. When a call still has it, the try
     /// fails and the recording goes on waiting.
     func lookAtMicrophone() {
         guard isRecording, pausedBySystem else { return }
+        // Build 425: after an hour it is ended and filed; a microphone must not start then.
+        if let since = pausedAt, Date().timeIntervalSince(since) > VoiceKeeping.longestStandstill {
+            endedWhy = VoiceInterruption.endedWords
+            Task { @MainActor in _ = await self.stopAndFile() }
+            return
+        }
         restartFailures = 0
         restartMicrophone(after: 0.4)
     }
@@ -1758,17 +1840,38 @@ final class VoiceRecorder {
 
     enum WriteUp {
         case done(title: String, summary: String, tasks: [String])
-        /// Not done within the time given.
+        /// Not done within the time given, or (build 425) a passing problem: asked again later.
         case late
         /// No model here (no Apple Intelligence, an older phone, a language it does not know),
         /// or it did not answer.
         case none
     }
 
+    /// Build 425: the last ask met a problem that passes (the model is busy or still being
+    /// fetched). Such a note waits for its summary; it said "No summary" for good.
+    @MainActor static var passingProblem = false
+
+    private static func noteModelError(_ error: Error) {
+        guard !(error is CancellationError) else { return }
+        let name = String(describing: error)
+        if !VoiceKeeping.isFinalModelError(name) { passingProblem = true }
+    }
+
+    /// Whether Apple's model can be asked now; nil = yes. Still being fetched = later.
+    private static func modelMissing(_ model: SystemLanguageModel) -> Bool? {
+        switch model.availability {
+        case .available: return nil
+        case .unavailable(.modelNotReady): return false
+        default: return true
+        }
+    }
+
     /// Asks Apple's on-device model, giving it `seconds`.
     static func writeUp(_ transcript: String, locale: Locale, within seconds: Double, english: Bool = false) async -> WriteUp {
         let model = SystemLanguageModel.default
-        guard model.availability == .available, model.supportsLocale(locale) else { return .none }
+        passingProblem = false
+        if let never = modelMissing(model) { return never ? .none : .late }
+        guard model.supportsLocale(locale) else { return .none }
         if english, !model.supportsLocale(Locale(identifier: "en-US")) { return .none }
         // Build 353: a task group waits for every child before it returns, so the old limit was
         // no limit: with the phone locked the model could take minutes and the recorder stayed
@@ -1780,7 +1883,7 @@ final class VoiceRecorder {
             if VoiceThought.readsInPieces(transcript) {
                 return await askInPieces(transcript, english: english, spokenIn: locale.identifier, until: deadline)
             }
-            guard let r = await ask(transcript, english: english, spokenIn: locale.identifier) else { return WriteUp.none }
+            guard let r = await ask(transcript, english: english, spokenIn: locale.identifier) else { return passingProblem ? WriteUp.late : WriteUp.none }
             return WriteUp.done(title: r.title, summary: r.summary, tasks: r.tasks)
         }
     }
@@ -1803,6 +1906,7 @@ final class VoiceRecorder {
             await MainActor.run { lastHeard = heard }
             return (answer.content.title, answer.content.summary, answer.content.tasks)
         } catch {
+            noteModelError(error)
             return nil
         }
     }
@@ -1824,7 +1928,7 @@ final class VoiceRecorder {
             heard.notes += lastHeard.notes
             heard.diary += lastHeard.diary
         }
-        guard !summaries.isEmpty else { return .none }
+        guard !summaries.isEmpty else { return passingProblem ? .late : .none }
         guard Date() < deadline else { return .late }
         let session = LanguageModelSession(instructions: """
             You get short summaries of the parts of one spoken note, in order. Give the note a \
@@ -1880,7 +1984,9 @@ extension VoiceRecorder {
     static func writeUpMeeting(_ transcript: String, locale: Locale, within seconds: Double,
                                english: Bool = false) async -> MeetingAnswer {
         let model = SystemLanguageModel.default
-        guard model.availability == .available, model.supportsLocale(locale) else { return .none }
+        passingProblem = false
+        if let never = modelMissing(model) { return never ? .none : .late }
+        guard model.supportsLocale(locale) else { return .none }
         if english, !model.supportsLocale(Locale(identifier: "en-US")) { return .none }
         let deadline = Date().addingTimeInterval(seconds)
         return await VoiceRace.first(within: seconds, otherwise: MeetingAnswer.late) { @MainActor () async -> MeetingAnswer in
@@ -1904,13 +2010,18 @@ extension VoiceRecorder {
                 decided and what someone will do. Use only what was said. Never add anything \
                 that was not said. \(language)
                 """)
-            guard let answer = try? await session.respond(to: "A part of the meeting:\n\(piece)",
-                                                          generating: MeetingPiece.self) else { continue }
+            let answer: LanguageModelSession.Response<MeetingPiece>
+            do {
+                answer = try await session.respond(to: "A part of the meeting:\n\(piece)", generating: MeetingPiece.self)
+            } catch {
+                noteModelError(error)
+                continue
+            }
             summaries.append(answer.content.summary)
             decisions.append(answer.content.decisions)
             actions.append(VoiceThought.heardTasks(answer.content.actions, transcript: piece, sameLanguage: sameLanguage))
         }
-        guard !summaries.isEmpty else { return .none }
+        guard !summaries.isEmpty else { return passingProblem ? .late : .none }
         guard Date() < deadline else { return .late }
         let session = LanguageModelSession(instructions: """
             You get short summaries of the parts of one meeting, in order. Give the meeting a \
@@ -1948,6 +2059,9 @@ extension VoiceRecorder {
         var meeting: Bool? = nil
         /// Build 405: the project note that took a meeting recorded from the calendar.
         var project: String? = nil
+        /// Build 425: passing problems of the model so far, and since when its note is not found.
+        var tries: Int? = nil
+        var lostSince: Date? = nil
     }
 
     private static let lateKey = "voiceLateSummaries"
@@ -1993,6 +2107,38 @@ extension VoiceRecorder {
         }
     }
 
+    /// Build 425: the waiting summary with its note's place as it is now. A note renamed or moved
+    /// (also on another device) is found by its words. Nil = not found now: it goes on waiting,
+    /// for `VoiceKeeping.lostNoteDays` days. The summary was dropped without a word before, and
+    /// the note said "still being written" for ever.
+    private static func withItsNote(_ late: LateSummary, model: AppModel, vault: Vault) -> LateSummary? {
+        guard waiting.contains(late) else { return nil }
+        if CloudFiles.exists(vault.url(for: late.path)) { return late }
+        guard let at = waiting.firstIndex(of: late) else { return nil }
+        if let found = VoiceKeeping.waitingNote(for: late.transcript, in: model.notes) {
+            waiting[at].path = found.relativePath
+            waiting[at].lostSince = nil
+            return waiting[at]
+        }
+        let since = late.lostSince ?? Date()
+        if Date().timeIntervalSince(since) > Double(VoiceKeeping.lostNoteDays) * 86_400 {
+            VoiceLog.note("A late summary was let go: its note is no longer there.")
+            waiting.remove(at: at)
+        } else {
+            waiting[at].lostSince = since
+        }
+        return nil
+    }
+
+    /// Build 425: out of time waits as before; a passing problem of the model is counted, and
+    /// after `VoiceKeeping.mostSummaryTries` the note gets its "No summary" line.
+    private static func goesOnWaiting(_ late: LateSummary) -> Bool {
+        guard passingProblem, let at = waiting.firstIndex(where: { $0.path == late.path && $0.transcript == late.transcript }) else { return true }
+        let tries = (waiting[at].tries ?? 0) + 1
+        waiting[at].tries = tries
+        return tries < VoiceKeeping.mostSummaryTries
+    }
+
     /// When PARAGON comes to the front: writes the summaries that did not finish while the
     /// phone was locked into their notes, and their tasks into the Inbox.
     func finishLateSummaries() async {
@@ -2007,7 +2153,8 @@ extension VoiceRecorder {
         await model.vaultOnceOpen()
         guard let vault = model.vault else { return }
         // Build 402: plain notes first; a meeting can take minutes and goes last.
-        for late in Self.waiting.filter({ $0.meeting != true }) + Self.waiting.filter({ $0.meeting == true }) {
+        for listed in Self.waiting.filter({ $0.meeting != true }) + Self.waiting.filter({ $0.meeting == true }) {
+            guard let late = Self.withItsNote(listed, model: model, vault: vault) else { continue }
             if late.meeting == true {
                 // Build 402: a meeting gets up to 15 minutes; when it runs out it stays waiting.
                 var summary = "No summary: Apple Intelligence was not available on this phone."
@@ -2015,7 +2162,8 @@ extension VoiceRecorder {
                 var tasks: [String] = []
                 switch await Self.writeUpMeeting(late.transcript, locale: Locale(identifier: late.locale), within: 900,
                                                  english: late.english ?? false) {
-                case .late: continue
+                case .late:
+                    if Self.goesOnWaiting(late) { continue }
                 case .none: break
                 case .done(_, let s, let d, let t):
                     summary = s
@@ -2028,7 +2176,7 @@ extension VoiceRecorder {
                                                   intoDay: late.day.flatMap { DateOnly($0) }, decisions: decisions,
                                                   intoProject: late.project)
                 }) else { continue }
-                Self.waiting.removeAll { $0 == late }
+                Self.waiting.removeAll { $0.path == late.path && $0.transcript == late.transcript }
                 model.reload()
                 continue
             }
@@ -2038,7 +2186,8 @@ extension VoiceRecorder {
             var summary = "No summary: Apple Intelligence was not available on this phone."
             var tasks: [String] = []
             switch answer {
-            case .late: continue
+            case .late:
+                if Self.goesOnWaiting(late) { continue }
             case .none: break
             case .done(_, let s, let t):
                 summary = s
@@ -2053,7 +2202,7 @@ extension VoiceRecorder {
                 try vault.addLateVoiceSummary(path: late.path, summary: summary, tasks: tasks,
                                               intoDay: late.day.flatMap { DateOnly($0) })
             }) else { continue }
-            Self.waiting.removeAll { $0 == late }
+            Self.waiting.removeAll { $0.path == late.path && $0.transcript == late.transcript }
             model.reload()
         }
     }
@@ -2063,11 +2212,14 @@ extension AppModel {
     /// Build 348: files a recorded thought into the open vault and refreshes the lists.
     /// Nil when no vault is open or it could not be written.
     func fileVoiceThought(_ thought: VoiceThought, into place: CaptureTarget = .inbox,
-                          today: DateOnly = .today(), project: String? = nil) -> (title: String, path: String)? {
+                          today: DateOnly = .today(), project: String? = nil,
+                          saved: (String) -> Void = { _ in }) -> (title: String, path: String)? {
         guard let vault else { return nil }
         flushPendingEdits()
         do {
             let filed = try vault.fileVoiceThoughtNote(thought, today: today, into: place, project: project)
+            // Build 425: before the lists are read again (that takes a moment).
+            if filed.listed { saved(filed.path) }
             reload()
             if !filed.listed {
                 // The Inbox could not take it now (still coming from iCloud): the line and the
@@ -2079,6 +2231,7 @@ extension AppModel {
                 var lost = capture(text: "[[\(filed.title)]] — \(kind), \(VoiceThought.clock(thought.duration))", target: target, asTask: false) == .lost
                 // With the day and time he said, written the way a task line carries them.
                 for task in thought.finalTaskItems() where capture(text: String(task.serialized.dropFirst("- [ ] ".count)), target: target, asTask: true) == .lost { lost = true }
+                saved(filed.path)
                 if lost {
                     flash("The voice note “\(filed.title)” is saved, but its line and tasks could not be put into the Inbox. They are in the note.", seconds: 8)
                 }

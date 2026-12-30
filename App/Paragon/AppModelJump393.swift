@@ -141,6 +141,7 @@ extension AppModel {
             let back = try vault.takeOutOfArchive(note, backTo: original, kind: kind, status: entry.originalStatus,
                                                   syncWasOff: entry.originalSyncOff ?? false)
             noteMoves.record(from: note.relativePath, to: back.relativePath)
+            if #available(iOS 26.0, macOS 26.0, *) { VoiceRecorder.lateSummaryMoved(from: note.relativePath, to: back.relativePath) }
             reload()
             flash("\u{201C}\(back.displayTitle)\u{201D} is out of the Archive")
             show(back)

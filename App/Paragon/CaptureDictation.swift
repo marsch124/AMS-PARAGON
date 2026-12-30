@@ -24,9 +24,12 @@ final class CaptureDictation: ObservableObject {
 
     /// Press once to start, again to stop.
     func toggle(onText: @escaping (String) -> Void) {
-        if isListening || isStarting {
+        if isListening {
+            finish()
+        } else if isStarting {
             stop()
         } else {
+            if finishing { stop() }
             isStarting = true
             Task { @MainActor in
                 await self.start(onText: onText)
@@ -41,6 +44,53 @@ final class CaptureDictation: ObservableObject {
     /// Build 390: between the press and the microphone running (the permission questions),
     /// so a second press stops it instead of starting a second listening.
     private var isStarting = false
+
+    /// Build 425: posted by the recorder when a thought starts; Dictate gives way.
+    static let thoughtStarts = Notification.Name("paragon.thoughtStarts")
+    private var watchers: [NSObjectProtocol] = []
+    private var finishing = false
+
+    /// Build 425: a call, Siri, another microphone or a recorded thought ends the listening. The
+    /// button went on saying Stop while nothing was heard.
+    private func watch(_ engine: AVAudioEngine) {
+        let centre = NotificationCenter.default
+        func on(_ name: Notification.Name, _ object: Any?, _ ends: @escaping @Sendable (Notification) -> Bool) {
+            watchers.append(centre.addObserver(forName: name, object: object, queue: .main) { [weak self] note in
+                guard ends(note) else { return }
+                MainActor.assumeIsolated { self?.wasCutOff() }
+            })
+        }
+        on(.AVAudioEngineConfigurationChange, engine) { !(($0.object as? AVAudioEngine)?.isRunning ?? false) }
+        on(Self.thoughtStarts, nil) { _ in true }
+        #if os(iOS)
+        on(AVAudioSession.interruptionNotification, nil) {
+            ($0.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt) == AVAudioSession.InterruptionType.began.rawValue
+        }
+        on(AVAudioSession.mediaServicesWereResetNotification, nil) { _ in true }
+        #endif
+    }
+
+    private func wasCutOff() {
+        guard isListening else { return }
+        stop()
+        problem = "Dictate stopped: the microphone was taken or changed. Press Dictate to go on."
+    }
+
+    /// Build 425: his own press on Stop waits up to a second for the last words; they were cut off.
+    private func finish() {
+        guard isListening, !finishing else { return stop() }
+        finishing = true
+        isListening = false
+        engine?.stop()
+        engine?.inputNode.removeTap(onBus: 0)
+        request?.endAudio()
+        let mine = round
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            guard let self, self.round == mine else { return }
+            self.stop()
+        }
+    }
 
     /// Build 390: the capture key's panel takes its screen away on close; whatever is still
     /// listening is let go of with it.
@@ -64,6 +114,9 @@ final class CaptureDictation: ObservableObject {
 
     func stop() {
         isStarting = false
+        finishing = false
+        for watcher in watchers { NotificationCenter.default.removeObserver(watcher) }
+        watchers = []
         round += 1
         engine?.stop()
         engine?.inputNode.removeTap(onBus: 0)
@@ -148,6 +201,7 @@ final class CaptureDictation: ObservableObject {
         engine = newEngine
         request = newRequest
         isListening = true
+        watch(newEngine)
         task = recognizer.recognitionTask(with: newRequest) { [weak self] result, error in
             let words: String? = result?.bestTranscription.formattedString
             let finished = (result?.isFinal ?? false) || error != nil
