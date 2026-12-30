@@ -1071,6 +1071,24 @@ struct WidgetStatusSection: View {
                 Text(snapshot?.planSummary ?? "Not written yet").foregroundStyle(Theme.soft)
             }
             #endif
+            #if os(iOS)
+            // Build 426: without this switch of iOS a tick waits until PARAGON is opened.
+            LabeledContent("Ticks with PARAGON closed") {
+                Text(WidgetCatchUpJob.isAllowed ? "Written by itself" : "Wait until you open it")
+                    .foregroundStyle(WidgetCatchUpJob.isAllowed ? Theme.soft : Theme.attention.ink)
+            }
+            if let last = WidgetCatchUpJob.lastRun {
+                LabeledContent("Last looked while closed") {
+                    Text(DayWords.plainWithTime(last)).foregroundStyle(Theme.soft)
+                }
+            }
+            if !WidgetCatchUpJob.isAllowed {
+                Text("Background App Refresh is off for PARAGON. You can switch it on in Settings \u{203A} Apps \u{203A} PARAGON.")
+                    .font(Txt.label)
+                    .foregroundStyle(Theme.soft)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            #endif
             Button("Write it again now") {
                 // `force`: it writes even when nothing has changed, which is what pressing it
                 // asks for (build 271).

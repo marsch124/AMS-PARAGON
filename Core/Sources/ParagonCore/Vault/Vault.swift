@@ -630,6 +630,7 @@ public final class Vault {
         var note = Note(relativePath: relativePath, kind: kind, text: text, modifiedAt: modified)
         note.isOnlyForReading = guessed
         if Self.startsWithByteOrderMark(data) { note.hasByteOrderMark = true }
+        if NoteWriteLog.log(for: rootURL) != nil { note.readMark.print = NoteWrite.print(data) }
         return note
     }
 
@@ -723,8 +724,17 @@ public final class Vault {
             throw VaultError.modifiedOnDisk(note.relativePath)
         }
         try fm.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let written = Data(note.fileText.utf8)
+        // Build 426 (VAULT-1): "written from that text", for the day iCloud holds two versions.
+        // Only when the file still is the text this note was read from.
+        let log = NoteWriteLog.log(for: rootURL)
+        if let log, let read = note.readMark.print, let base = try? CloudFiles.read(fileURL, waitingUpTo: 0), NoteWrite.print(base) == read {
+            log.note(path: note.relativePath, written: written, base: base,
+                     baseAt: modificationDate(of: note.relativePath), joins: note.readMark.joins, joinsAt: note.readMark.joinsAt)
+        }
         try note.fileText.write(to: fileURL, atomically: true, encoding: .utf8)
         var saved = note
+        saved.readMark = ReadMark(print: log == nil ? nil : NoteWrite.print(written))
         saved.modifiedAt = modificationDate(of: note.relativePath) ?? Date()
         return saved
     }

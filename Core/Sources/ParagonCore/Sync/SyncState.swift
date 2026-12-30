@@ -16,6 +16,25 @@ public struct TaskLink: Codable, Equatable, Sendable {
     /// Build 423: PARAGON's own alarm among them (the task's time, or 09:00 on its day), so it
     /// can be taken off again when the task's day moves. His own alarms are never in here.
     public var ownAlarm: Date?
+    /// Build 426: since when a tick in Reminders is left alone here, because another device
+    /// has dealt with it already (`SyncEngine.foundTick`).
+    public var tickHeldSince: Date?
+    /// The last sync that held back, and the time the syncs since the first one add up to. A
+    /// device that was off for the weekend has not waited for anything.
+    public var tickHeldLast: Date?
+    public var tickHeldFor: TimeInterval?
+
+    mutating func holdTick(at now: Date) {
+        tickHeldFor = (tickHeldFor ?? 0) + (tickHeldLast.map { min(max(0, now.timeIntervalSince($0)), 3_600) } ?? 0)
+        tickHeldSince = tickHeldSince ?? now
+        tickHeldLast = now
+    }
+
+    /// A day has passed, and in it this device looked again and again for hours.
+    func hasHeldTickLongEnough(at now: Date) -> Bool {
+        guard let since = tickHeldSince, let last = tickHeldLast else { return false }
+        return now.timeIntervalSince(since) >= 86_400 && now.timeIntervalSince(last) <= 2 * 3_600 && (tickHeldFor ?? 0) >= 3 * 3_600
+    }
 
     public init(taskID: String, reminderID: String, notePath: String, listName: String,
                 lastTaskFingerprint: String, lastReminderFingerprint: String, lastSyncedAt: Date) {
@@ -83,6 +102,9 @@ public struct SyncState: Codable, Equatable, Sendable {
     public var archivedQuietAt: Date?
     /// Build 425: when this device last looked through all lists for a renamed deadline list.
     public var deadlineListLookedAt: Date?
+    /// Build 426: ids of the lines for next time that a sync took out of a note again, because
+    /// the tick was taken off in Reminders. Their reminders go without a question.
+    public var takenBack: Set<String> = []
 
     public init() {}
 
@@ -107,6 +129,7 @@ public struct SyncState: Codable, Equatable, Sendable {
         archivedQuietSeen = try c.decodeIfPresent(Set<String>.self, forKey: .archivedQuietSeen) ?? []
         archivedQuietAt = try c.decodeIfPresent(Date.self, forKey: .archivedQuietAt)
         deadlineListLookedAt = try c.decodeIfPresent(Date.self, forKey: .deadlineListLookedAt)
+        takenBack = try c.decodeIfPresent(Set<String>.self, forKey: .takenBack) ?? []
     }
 
     public static let encoder: JSONEncoder = {

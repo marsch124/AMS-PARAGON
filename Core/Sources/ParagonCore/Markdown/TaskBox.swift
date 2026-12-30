@@ -49,6 +49,11 @@ public enum TaskBox {
         let content = raw.trimmingCharacters(in: .newlines)
         let ending = String(raw.dropFirst(content.count))
         guard var task = TaskParser.parse(line: content) else { return nil }
+        // Build 426: a repeating task goes the way of a task row (`Note.complete`, `Note.reopen`):
+        // its line for next time stands behind its steps, with fresh steps under it.
+        if task.repeatRule != nil, task.status != .cancelled, let whole = tickRepeating(text, lineNumber: ns.substring(to: line.location).components(separatedBy: "\n").count - 1, date: date, calendar: calendar) {
+            return whole
+        }
         var replacement: String
         let ticksDone = !task.isDone
         if task.isDone {
@@ -87,6 +92,25 @@ public enum TaskBox {
         let parents = note.tickParentsWhenStepsDone(afterTicking: step, at: date, calendar: calendar)
         guard !parents.isEmpty else { return Tick(text: result, parentsDone: []) }
         return Tick(text: note.body, parentsDone: parents.map { $0.title })
+    }
+
+    /// Nil when that line is no task of the text (it stands in a code block).
+    private static func tickRepeating(_ text: String, lineNumber: Int, date: Date, calendar: Calendar) -> Tick? {
+        let windows = text.contains("\r\n")
+        // Some lines end one way and some the other: the whole text cannot be put back as it was.
+        if windows, text.replacingOccurrences(of: "\r\n", with: "").contains("\n") { return nil }
+        var note = Note(relativePath: "", kind: .resource, body: windows ? text.replacingOccurrences(of: "\r\n", with: "\n") : text)
+        guard let task = note.tasks.first(where: { $0.lineIndex == lineNumber }) else { return nil }
+        var parents: [TaskItem] = []
+        if task.isDone {
+            guard note.reopen(task: task, calendar: calendar) != nil else { return nil }
+        } else {
+            note.complete(task: task, at: date, calendar: calendar)
+            if let step = note.tasks.first(where: { $0.lineIndex == lineNumber }) {
+                parents = note.tickParentsWhenStepsDone(afterTicking: step, at: date, calendar: calendar)
+            }
+        }
+        return Tick(text: windows ? note.body.replacingOccurrences(of: "\n", with: "\r\n") : note.body, parentsDone: parents.map(\.title))
     }
 
     /// The checkbox button above the keyboard: turns the line holding `offset` into a task

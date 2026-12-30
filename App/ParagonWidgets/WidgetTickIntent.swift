@@ -9,8 +9,8 @@ import ParagonCore
 /// **The widget still never opens the vault.** A press appends one line to a small file in the
 /// shared folder (`WidgetTickQueue`, in Core) and the widget draws the task ticked from that
 /// file at once. PARAGON itself writes the tick into the note — the same way a tick in the app
-/// is written — when it next starts or comes to the front, and within ten seconds while it is
-/// open. Pressing a ticked line again takes the tick back, as long as the app has not written it.
+/// is written — when it next starts or comes to the front, within ten seconds while it is
+/// open, and (iPhone and iPad, build 426) when iOS starts it for a moment in the background. Pressing a ticked line again takes the tick back, as long as the app has not written it.
 struct TickWidgetTaskIntent: AppIntent {
     static var title: LocalizedStringResource = "Tick a task"
     static var isDiscoverable: Bool = false
@@ -52,6 +52,10 @@ struct TickWidgetTaskIntent: AppIntent {
             return .result()
         }
         WidgetPressTrouble.clear()
+        #if os(iOS)
+        // Build 426: PARAGON may be closed; iOS is asked to start it for a moment.
+        WidgetCatchUpAsk.ask(waiting: 1)
+        #endif
         // The other PARAGON widgets count this task too.
         WidgetCenter.shared.reloadAllTimelines()
         return .result()

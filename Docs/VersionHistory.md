@@ -1,6 +1,39 @@
 # Version history
 
-The version is shown as 1.0 (425) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (426) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 426 · 30 December 2026
+
+**The second reliability build.** Fewer double notes, widget ticks that no longer wait for you, and fresh steps for repeating tasks. No screen has moved.
+
+### New: two versions of a note become one
+- **When two of your devices change the same note before iCloud has caught up, PARAGON now puts both changes into the one note.** This helps the Inbox most. Before, you got a second note with "(conflict …)" in its name and had to compare the two yourself.
+- PARAGON does it only when it is certain what each device changed. For that, each device keeps a small list of its own saves. The list holds no words from your notes.
+- In doubt it keeps the second note, as before: for example when both devices changed the same line, when one removed a line that the other one changed, or when it is not certain which version came first.
+- A short message says it: "“Inbox” was changed on two devices. Both changes are in it."
+- It works when both devices have build 426 or newer. With an older build on the other device you get the second note as before, up to ten minutes later.
+
+### New: a tick on the widget no longer waits for you (iPhone and iPad)
+- **PARAGON writes a task you tick on a widget into its note while PARAGON is closed**, and brings it to Apple Reminders. Before, both waited until you opened PARAGON, so a finished task could still ring.
+- The iPhone decides when it gives PARAGON these few seconds. It can be minutes, it can be hours. Opening PARAGON is still the fastest way.
+- After you swipe PARAGON away in the app switcher, the iPhone does not start it by itself until you open it again.
+- **Settings › Widget** says whether the iPhone allows it, and when PARAGON last looked. It needs Background App Refresh.
+- A tick that could not be written is told to you the next time you open PARAGON.
+
+### New: fresh steps for a repeating task
+- **Tick a repeating task, and the next one has all its steps open again.** Before, the steps moved to the next one as they were, the ticked ones still ticked.
+- **The finished task keeps its own steps.** Before, it stood there without them.
+- Steps you had not done are crossed out under the finished task, so nothing stands open twice and nothing rings twice.
+- A step with a day of its own moves as many days as the task.
+- Take the tick off again, and the note is as it was, as long as you have not changed the next one.
+- It is the same in the lists, in the text of a note, on a widget and in Apple Reminders.
+
+### Fixed
+- **A tick you take off in PARAGON stays off.** Before, your other device could bring it back when it synced first.
+- **Taking the tick off a repeating task in Apple Reminders gives the note back as it was.** Before, the line for next time stayed as a second open task.
+
+### Under the hood
+- The automatic screen test on the Mac that was red after build 425 is repaired. The fault was in the test, not in PARAGON.
 
 ## Build 425 · 30 December 2026
 

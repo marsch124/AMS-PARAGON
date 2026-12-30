@@ -321,6 +321,7 @@ struct ContentView: View {
                     model.syncAgainIfIOSStoppedOne()
                     // Build 317: tasks ticked on a widget, and the focus timer's Live Activity.
                     model.applyWidgetTicks()
+                    model.sayWhatWasKept()
                     model.syncFocusActivity()
                     // Build 425: Calendar may have been allowed, or not, in the system's settings.
                     model.lookAtCalendarAccess()
@@ -365,7 +366,14 @@ struct ContentView: View {
                 model.flushWidgetSnapshot()
                 #if os(iOS)
                 // Build 425: a date changed here reaches Reminders before PARAGON sleeps.
-                if phase == .background { model.syncChangedDatesOnLeaving() }
+                if phase == .background {
+                    model.syncChangedDatesOnLeaving()
+                    // Build 426: ticks made on a widget from now on are written without him.
+                    WidgetCatchUpAsk.ask(waiting: WidgetCatchUpJob.pending())
+                    #if DEBUG
+                    WidgetCatchUpJob.tryOnLeaving()
+                    #endif
+                }
                 #endif
             @unknown default:
                 break

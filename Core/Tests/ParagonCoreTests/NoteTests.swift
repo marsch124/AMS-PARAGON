@@ -121,8 +121,10 @@ final class SubtaskNoteTests: XCTestCase {
         XCTAssertEqual(next?.dueDate, DateOnly("2026-09-14"))
         let lines = note.lines
         XCTAssertTrue(lines[2].hasPrefix("- [x] Water plants >2026-09-07 @repeat(weekly) @done("), lines[2])
-        XCTAssertEqual(lines[3], "- [ ] Water plants >2026-09-14 @repeat(weekly)")
-        XCTAssertEqual(lines[4], "    - [ ] Kitchen")
+        // Build 426: the finished one keeps its step, the next one has it fresh.
+        XCTAssertTrue(lines[3].hasPrefix("    - [-] Kitchen @done("), lines[3])
+        XCTAssertEqual(lines[4], "- [ ] Water plants >2026-09-14 @repeat(weekly)")
+        XCTAssertEqual(lines[5], "    - [ ] Kitchen")
     }
 
     func testTaskBlockMovesWithItsSubtasks() {

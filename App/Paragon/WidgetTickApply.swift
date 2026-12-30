@@ -144,7 +144,8 @@ extension AppModel {
         }
         if let problem = WidgetTick.notMadeMessage(notMade) {
             // Longer than usual: it asks him to do something.
-            flash((said + [problem]).joined(separator: said.isEmpty || said[0].hasSuffix(".") ? " " : ". "), seconds: 10)
+            // Build 426: kept until he is there, when this runs in the background.
+            sayOrKeep((said + [problem]).joined(separator: said.isEmpty || said[0].hasSuffix(".") ? " " : ". "), seconds: 10)
         } else if !said.isEmpty {
             flash(said[0])
         }

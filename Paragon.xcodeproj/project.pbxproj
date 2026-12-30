@@ -10,6 +10,7 @@
 		0556B27F3CD4DE5E44AAB314 /* guide-close-day-day.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 3F9774F8F117FD0C1A548591 /* guide-close-day-day.jpg */; };
 		06F88BBE97336C406D29C77D /* 416.txt in Resources */ = {isa = PBXBuildFile; fileRef = 87839D8D2E799345BDA9219E /* 416.txt */; };
 		09EB099B04A55C69C77061F5 /* guide-start-day.jpg in Resources */ = {isa = PBXBuildFile; fileRef = E26A732A8DAF3757197CBBA0 /* guide-start-day.jpg */; };
+		0AF37FE64055BE9BD208EB02 /* 425.txt in Resources */ = {isa = PBXBuildFile; fileRef = 1C002C50B97380DA455E7B2F /* 425.txt */; };
 		10A318F9F334E0DFA0441FCF /* 411.txt in Resources */ = {isa = PBXBuildFile; fileRef = 604F73E1D9AD0BE2E3DF4807 /* 411.txt */; };
 		13E458BE7B29FB9402EBF563 /* ScreenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 446EED97021901C80DE8243E /* ScreenTests.swift */; };
 		156E7AB9FEFEAE96BDD7D5DB /* HowItWorks.md in Resources */ = {isa = PBXBuildFile; fileRef = 6BD311D35F38F0FEFC26141A /* HowItWorks.md */; };
@@ -67,6 +68,7 @@
 		B733A2C4C96F520F09BE2FD8 /* guide-put-back-day.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 1D3C77DD5CC56FC78F77B7FA /* guide-put-back-day.jpg */; };
 		C0ADC69E510A8ABB19420381 /* guide-capture-night.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 5DB5841D08798F4A901C4D53 /* guide-capture-night.jpg */; };
 		C0C9FA8EFC31D5DE0C6C61CE /* index.html in Resources */ = {isa = PBXBuildFile; fileRef = E1585E6B88CFEAB6AA982DB0 /* index.html */; };
+		C0CCABF3BB2DB70515121FF2 /* 426.txt in Resources */ = {isa = PBXBuildFile; fileRef = 1C2EAB5269BBE8BC3DBAFED5 /* 426.txt */; };
 		C202C2E162F6A9616899BDAE /* Words.md in Resources */ = {isa = PBXBuildFile; fileRef = 37E5572E0E65566F6BC49B8C /* Words.md */; };
 		C67A48F4F04E30E28D539C70 /* 417.txt in Resources */ = {isa = PBXBuildFile; fileRef = EA28740ACCFB26F08837B816 /* 417.txt */; };
 		C780D825F432B4F713C02880 /* ParagonShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 2714DD3A4254950C4A439829 /* ParagonShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -142,6 +144,8 @@
 		1948F57C2B6673ACAA4E203E /* Paragon.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Paragon.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		199611C16C9E127ECDA36B8E /* IPadScreens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadScreens.swift; sourceTree = "<group>"; };
 		1B67A0FD36D4A1729392AC2B /* guide-picking-day.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "guide-picking-day.jpg"; sourceTree = "<group>"; };
+		1C002C50B97380DA455E7B2F /* 425.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = 425.txt; sourceTree = "<group>"; };
+		1C2EAB5269BBE8BC3DBAFED5 /* 426.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = 426.txt; sourceTree = "<group>"; };
 		1D3C77DD5CC56FC78F77B7FA /* guide-put-back-day.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "guide-put-back-day.jpg"; sourceTree = "<group>"; };
 		20AE652E76412C15BAD49616 /* 413.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = 413.txt; sourceTree = "<group>"; };
 		2303D08D6CA718B014D298AB /* guide-review-day.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "guide-review-day.jpg"; sourceTree = "<group>"; };
@@ -433,6 +437,8 @@
 				4DB074EA0A03751890F09E30 /* 421.txt */,
 				FE3EEC44B1BBFD000F1D6BC7 /* 423.txt */,
 				06141CE50EA98297C94319C6 /* 424.txt */,
+				1C002C50B97380DA455E7B2F /* 425.txt */,
+				1C2EAB5269BBE8BC3DBAFED5 /* 426.txt */,
 			);
 			path = "what-to-test";
 			sourceTree = "<group>";
@@ -625,6 +631,8 @@
 				9307A87FFF94E8FBBB125CCE /* 421.txt in Resources */,
 				E7B69EAE1D3214C7D96BFB31 /* 423.txt in Resources */,
 				843CAB523C6009E984346E9E /* 424.txt in Resources */,
+				0AF37FE64055BE9BD208EB02 /* 425.txt in Resources */,
+				C0CCABF3BB2DB70515121FF2 /* 426.txt in Resources */,
 				FD201D15E2B58DF729309497 /* Guide.md in Resources */,
 				156E7AB9FEFEAE96BDD7D5DB /* HowItWorks.md in Resources */,
 				FE7F5DC055850D7FC4750F90 /* Look.md in Resources */,

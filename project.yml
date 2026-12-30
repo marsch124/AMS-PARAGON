@@ -103,7 +103,9 @@ targets:
               default: Send Mail to PARAGON
             NSRequiredContext:
               NSApplicationIdentifier: [com.apple.mail]
-        UIBackgroundModes: [audio]
+        # Build 426: `fetch`, so iOS may start PARAGON to write ticks made on a widget.
+        UIBackgroundModes: [audio, fetch]
+        BGTaskSchedulerPermittedIdentifiers: [com.schabbauer.AMSPara.widget-ticks]
         # Build 317: the focus timer on the iPhone's Lock Screen and in the Dynamic Island.
         NSSupportsLiveActivities: true
         NSHumanReadableCopyright: ""

@@ -638,7 +638,7 @@ extension AppModel {
                     report(MoveProgress(step: .reading, done: 0, total: 0))
                     let all = try VaultMove.manifest(of: root, progress: { report(MoveProgress(step: .reading, done: $0, total: 0)) },
                                                      cancelled: { cancel.isCancelled })
-                    _ = own.settleParkedVersions(of: all.files.map(\.path).filter(VaultMove.isNote))
+                    _ = own.settleParkedVersions(of: all.files.map(\.path).filter(VaultMove.isNote), mayWait: false)
                     // The backup, made with the usual code, and then checked file by file.
                     guard let backup else { return .failed("PARAGON found no place for the backup copy, so nothing was copied.") }
                     _ = try own.makeOutsideCopy(in: backup.place, reason: "before move")

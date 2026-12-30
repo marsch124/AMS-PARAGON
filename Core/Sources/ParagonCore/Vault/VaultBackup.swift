@@ -690,7 +690,7 @@ public extension Vault {
             path = folder.isEmpty ? real : "\(folder)/\(real)"
         }
         if path == Self.lastRestoreFileName { return true }
-        if path.hasPrefix(VaultDevices.folderName + "/") { return true }
+        if path.hasPrefix(VaultDevices.folderName + "/") || path.hasPrefix(NoteWriteLog.folderName + "/") { return true }
         if path.hasPrefix(deletedFolderURL.lastPathComponent + "/") { return true }
         guard path.hasPrefix("sync-state-") else { return false }
         return path != deviceID.map { syncStateURL(deviceID: $0).lastPathComponent }
@@ -932,6 +932,8 @@ public extension Vault {
                     || (withPictures && Self.pictureExtensions.contains(ext)) else { continue }
             // Review of build 319: a move's markers belong to the folder, not to the notes.
             guard !VaultMove.isMoveOwn(relative) else { continue }
+            // Build 426: nor do the devices' lists of what they wrote.
+            guard !relative.hasPrefix("\(Self.stateFolderName)/\(NoteWriteLog.folderName)/") else { continue }
             // So does the mark of the last restore.
             guard relative != "\(Self.stateFolderName)/\(Self.lastRestoreFileName)" else { continue }
             paths.append(relative)

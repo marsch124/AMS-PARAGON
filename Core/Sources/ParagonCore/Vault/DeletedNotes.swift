@@ -250,6 +250,8 @@ public extension Vault {
         try stopIfHeld()
         try FileManager.default.removeItem(at: deletedFolderURL.appendingPathComponent(deleted.fileName))
         try? FileManager.default.removeItem(at: slipURL(for: deleted.fileName))
+        // Build 426: its earlier texts on this device too, unless a new note stands there now.
+        if !CloudFiles.exists(url(for: deleted.originalPath)) { NoteWriteLog.log(for: rootURL)?.forgetTexts(of: deleted.originalPath) }
     }
 
     /// Removes exactly these for good and hands back the ones that are still there. One that

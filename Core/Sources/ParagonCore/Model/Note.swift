@@ -60,6 +60,8 @@ public struct Note: Equatable, Identifiable, Sendable {
     /// written: a wrong guess would be saved over the real letters (audit finding 46).
     public var isOnlyForReading = false
     private var parsedTasks = ParsedTasks()
+    /// Build 426: the file text this note was read from or last written as (`NoteWriteLog`).
+    var readMark = ReadMark()
 
     public var id: String { relativePath }
 
@@ -407,7 +409,8 @@ public struct Note: Equatable, Identifiable, Sendable {
     /// Opens a ticked (or crossed out) task again. When ticking it had made the line for next
     /// time and nobody has touched that line since, it is taken out again, so one task does not
     /// come back as two (audit finding 41). "Untouched" is: straight below, still open, and word
-    /// for word what the tick wrote; the `^t` id a sync adds does not count.
+    /// for word what the tick wrote; the `^t` id a sync adds does not count. Build 426: behind the
+    /// task's steps, with its fresh steps (`takeNextTimeBack`).
     /// Returns nil when the task is not in the note, else whether that line was removed.
     @discardableResult
     public mutating func reopen(task: TaskItem, calendar: Calendar = DateOnly.calendar) -> Bool? {
@@ -415,12 +418,7 @@ public struct Note: Equatable, Identifiable, Sendable {
         var open = live
         open.markOpen()
         guard replace(task: open) else { return nil }
-        var current = lines
-        let below = live.lineIndex + 1
-        guard below < current.count, live.madeNextTime(current[below], calendar: calendar) else { return false }
-        current.remove(at: below)
-        lines = current
-        return true
+        return takeNextTimeBack(for: live, calendar: calendar)
     }
 
     /// Inserts a subtask after the parent's last descendant. Returns it with its final `lineIndex`.
@@ -460,7 +458,7 @@ public struct Note: Equatable, Identifiable, Sendable {
     @discardableResult
     public mutating func insert(task: TaskItem, afterLine lineIndex: Int) -> TaskItem {
         var current = lines
-        var inserted = task.withIDForNewRepeat(avoiding: Set(tasks.compactMap(\.id)), in: relativePath)
+        var inserted = task.withIDForNewRepeat(avoiding: Set(tasks.compactMap(\.id)), in: relativePath.isEmpty ? nil : relativePath)
         let at = min(max(lineIndex + 1, 0), current.count)
         inserted.lineIndex = at
         current.insert(inserted.serialized, at: at)
@@ -487,9 +485,12 @@ public struct Note: Equatable, Identifiable, Sendable {
         guard replace(task: done) else { return nil }
         guard let next = done.nextOccurrence(completedOn: DateOnly(date, calendar: calendar), calendar: calendar) else { return nil }
         let line = tasks.first { $0.id != nil && $0.id == done.id }?.lineIndex
+            // Build 426: the very line first; the weeks before stand above it with the same words.
+            ?? tasks.first { $0.lineIndex == done.lineIndex && $0.title == done.title && $0.status == .done }?.lineIndex
             ?? tasks.first { $0.title == done.title && $0.status == .done }?.lineIndex
             ?? done.lineIndex
-        return insert(task: next, afterLine: line)
+        done.lineIndex = line
+        return writeNextTime(next, after: done, calendar: calendar).task
     }
 
     /// The numbers of the lines that belong to a task, in order, its own first: its small steps

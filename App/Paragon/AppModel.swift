@@ -176,7 +176,7 @@ enum AppSheet: String, Identifiable {
 
 /// Bumped on every push so the running build can be told apart from an older one.
 enum BuildStamp {
-    static let number = 425
+    static let number = 426
 }
 
 @MainActor
@@ -1569,6 +1569,7 @@ final class AppModel: ObservableObject {
         let opened: Vault
         do {
             opened = try Vault(rootURL: url)
+            Self.keepNoteWrites(for: opened, deviceID: deviceID)
             try prepareFolder(opened, setUpNow: setUpNow)
         } catch {
             if scoped { url.stopAccessingSecurityScopedResource() }
@@ -2341,6 +2342,7 @@ final class AppModel: ObservableObject {
         StartRecord.note(.folderFound)
         do {
             let vault = try Vault(rootURL: url)
+            Self.keepNoteWrites(for: vault, deviceID: deviceID)
             try prepareFolder(vault, setUpNow: false)
             self.vault = vault
             cloudWatcher.watch(vault.rootURL)
@@ -2723,6 +2725,9 @@ final class AppModel: ObservableObject {
             parkedTries[path, default: 0] += 1
             if parkedTries[path, default: 0] <= 5 { parkedToAsk.insert(path) }
         }
+        // Build 426: the other device's list of its writes is not here yet; asked again on the
+        // next checks (`NoteWriteLog.longestWait` ends the wait, and a copy is made then).
+        parkedToAsk.formUnion(found.waiting)
         if !found.listsJoined.isEmpty {
             log("iCloud had parked a version of \(found.listsJoined.joined(separator: ", ")); put together")
             refreshSavedSearches()
@@ -2731,7 +2736,15 @@ final class AppModel: ObservableObject {
         }
         // A work note is not named while Work is hidden, here or in the log.
         let hidden = workRevealed ? nil : vault.config.workFolder
-        guard let message = found.message(hiding: hidden) else { return }
+        for one in found.joined {
+            parkedTries[one.note] = nil
+            log(hidden.map { one.note.hasPrefix($0 + "/") } == true ? "two versions of a note put together" : "two versions of \(one.note) put together")
+        }
+        if let said = found.joinedMessage(hiding: hidden) { flash(said, seconds: 6) }
+        guard let message = found.message(hiding: hidden) else {
+            if !found.joined.isEmpty, !isSyncing { reload() }
+            return
+        }
         for kept in found.kept {
             parkedTries[kept.note] = nil
             if let hidden, kept.note.hasPrefix(hidden + "/") {
@@ -3477,6 +3490,22 @@ final class AppModel: ObservableObject {
         guard !changeSyncIsForOpeningOnly else { return false }
         if case .run = quietSyncAfterChangePlan(syncRunning: false) { return true }
         return false
+    }
+
+    /// Build 426, for the job iOS starts by itself (`WidgetCatchUpJob`).
+    var aChangeWaitsForSync: Bool { changeWaitsForSync }
+    var quietSyncIsAllowed: Bool {
+        #if DEBUG
+        if TestVault.isWanted { return false }
+        #endif
+        return vault != nil && autoSyncMinutes > 0 && EKEventStore.authorizationStatus(for: .reminder) == .fullAccess
+    }
+    /// iOS takes the time back: a running sync stops before its next write and goes on later.
+    func backgroundTimeIsOver() {
+        // Opened by him meanwhile: nothing is stopped.
+        guard UIApplication.shared.applicationState != .active else { return }
+        syncStop.stop()
+        if isSyncing { syncWasStoppedByIOS = true }
     }
 
     private func endLeavingSync(timeUp: Bool, round: Int) {

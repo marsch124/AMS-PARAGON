@@ -1,0 +1,11 @@
+Build 426 (30 Dec 2026) — Reliability 2. No screen has moved.
+Point 1 works once both devices have this build. Until then PARAGON keeps two versions, as before.
+iPhone and iPad:
+1. Put the iPhone in Airplane Mode and add a line to the Inbox. Add another line on the Mac. Airplane Mode off. After a few minutes both lines are in the one Inbox, and no second Inbox appears.
+2. Tick a task on a widget and do not open PARAGON. Some time later, minutes or hours, it is done on the Mac and in Apple Reminders.
+3. Settings > Widget: it says "Written by itself". After a while it also says when PARAGON last looked.
+4. Tick a repeating task that has steps. The next one has all steps open. The finished one keeps its own.
+5. Take that tick off again. The task and its steps are as before.
+Mac:
+1. In the text of a note, press the box of a repeating task with steps. The same happens as in the list.
+2. Tick a task in Apple Reminders and wait until PARAGON shows it. Take the tick off in PARAGON. It stays off, on every device.

@@ -1994,6 +1994,16 @@ final class ScreenTests: XCTestCase {
     /// So the press is made when the frame is steady, and the button is asked whether it changed.
     private func pressShowAll(_ button: XCUIElement, until wanted: String) {
         #if os(macOS)
+        // 30 Dec 2026 (run 52825817580): once all seven show, the button is far down and the
+        // Mac's list let it go while it was searched for by scrolling, so no second press was
+        // ever made. The band's Overdue brings the list to the heading right under the button.
+        let band = app.buttons.matching(identifier: "today.band.overdue").firstMatch
+        if band.exists, band.isHittable {
+            band.click()
+            Thread.sleep(forTimeInterval: 1)
+            mainWindow.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5)).scroll(byDeltaX: 0, deltaY: 110)
+            Thread.sleep(forTimeInterval: 0.5)
+        }
         pressWhenSteady(button) { self.words(of: button).contains(wanted) }
         #else
         _ = reveal(button)

@@ -486,6 +486,8 @@ final class ReminderAppDelegate: NSObject, UIApplicationDelegate {
             }
         }
         EveningReminder.shared.start()
+        // Build 426: iOS may start PARAGON to write ticks made on a widget.
+        WidgetCatchUpJob.register()
         return true
     }
 }

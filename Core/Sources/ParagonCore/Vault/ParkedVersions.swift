@@ -38,12 +38,28 @@ public struct ParkedVersionsFound: Equatable, Sendable {
     public var kept: [Kept] = []
     /// Notes with a parked version that could not be read yet. They are asked about again.
     public var notYet: [String] = []
+    /// Build 426: notes that hold both versions now, by path and title. No copy was made.
+    public struct Joined: Equatable, Sendable {
+        public var note: String
+        public var title: String
+    }
+    public var joined: [Joined] = []
+    /// Build 426: a parked version whose records may still come (`NoteWriteLog.longestWait`).
+    public var waiting: [String] = []
     /// The small shared lists the other version was put into (audit finding 47), by file name.
     public var listsJoined: [String] = []
     /// True when the settings had a second, different version; it is kept in a file of its own.
     public var settingsKept = false
 
     public init() {}
+
+    /// Build 426: said for a short moment; nothing has to be done. `folder`: as in `message`.
+    public func joinedMessage(hiding folder: String?) -> String? {
+        let open = joined.filter { one in folder.map { !one.note.hasPrefix($0 + "/") } ?? true }
+        guard let first = open.first else { return nil }
+        if open.count == 1 { return "\u{201C}\(first.title)\u{201D} was changed on two devices. Both changes are in it." }
+        return "\(open.count) notes were changed on two devices. Both changes are in them."
+    }
 
     /// What the app tells him, in the editor's own words for a conflict. Nil when nothing was kept.
     public var message: String? { message(hiding: nil) }
@@ -157,7 +173,10 @@ public extension Vault {
     /// **Blocks the calling thread** — a parked version may have to be fetched first — so the app
     /// calls it on a background thread, on a `Vault` of its own. A version that cannot be read is
     /// left exactly as it was and its note is named in `notYet`.
-    func settleParkedVersions(of relativePaths: [String]) -> ParkedVersionsFound {
+    ///
+    /// Build 426: a version that can be put into the note for certain is (`join`), without a copy.
+    /// `mayWait` false: every version is settled now, for a folder about to be moved.
+    func settleParkedVersions(of relativePaths: [String], mayWait: Bool = true) -> ParkedVersionsFound {
         var found = ParkedVersionsFound()
         for path in relativePaths {
             // A restore is writing the notes: which version is "the other one" is asked after it.
@@ -179,15 +198,31 @@ public extension Vault {
                 continue
             }
             var readable: [(NSFileVersion, ParkedVersion)] = []
+            var isJoined = false, waits = false, unread = false
             for version in parked {
                 guard let data = try? CloudFiles.read(version.url, waitingUpTo: CloudFiles.longestWait),
-                      let (text, guessed) = Self.decode(data) else { continue }
+                      let (text, guessed) = Self.decode(data) else { unread = true; continue }
+                switch guessed ? .copy : join(parked: data, writtenAt: version.modificationDate, into: path, mayWait: mayWait) {
+                case .joined, .nothingNew:
+                    isJoined = isJoined || (try? loadNote(relativePath: path))?.text != note.text
+                    // Only now, with everything it says in the note.
+                    version.isResolved = true
+                    try? version.remove()
+                    continue
+                case .wait:
+                    waits = true
+                    continue
+                case .copy: break
+                }
                 readable.append((version, ParkedVersion(text: text, modifiedAt: version.modificationDate,
                                                         device: version.localizedNameOfSavingComputer,
                                                         bytes: guessed ? data : nil)))
             }
-            if readable.count < parked.count { found.notYet.append(path) }
-            guard !readable.isEmpty,
+            if isJoined { found.joined.append(.init(note: path, title: note.displayTitle)) }
+            if waits { found.waiting.append(path) }
+            if unread { found.notYet.append(path) }
+            guard !readable.isEmpty else { continue }
+            guard
                   let copies = try? keepParkedCopies(of: path, versions: readable.map(\.1)) else {
                 if !found.notYet.contains(path) { found.notYet.append(path) }
                 continue

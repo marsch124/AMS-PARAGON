@@ -6229,6 +6229,17 @@ The shared "All keys" window (AMS-Keys package, fixed-keys form `KeysWindow(grou
 - **Debug switches**: `-paragon-projects-sample` (six invented projects for Today), `-paragon-late-sample` (only the late project and one late task, so the late row and the Overdue heading fit one screen), `-paragon-late orange|red|lilac` (pictures of the late colour). All inside `#if DEBUG`.
 - **Not seen in 424:** his real Today on three devices, the Mac and iPad screens (Mac compiled only), the largest text size on a device, the widget's orange on a Home Screen.
 
+## Build 426 — Reliability 2 (30 Dec 2026)
+- Spec: HowItWorks.md, "Build 426 —" (9 points). Tests: `JoinVersions426Tests`, `FreshSteps426Tests`, `WidgetCatchUp426Tests`.
+- **Joining two versions: `ParkedRule` (pure rule), `NoteWriteLog` (records), `Vault.join`.** The common text is proven by records or there is none; never guess one from the texts. Texts are known by what they say, so a text can come back (tick on, tick off): the dates and `isClear` keep the two apart. `testTheProofIsNeverWrong` compares thousands of random histories with the truth; run it after any change to `base`. Any new outcome in doubt is `.keepCopy`.
+- **Every folder that opens calls `AppModel.keepNoteWrites` before a note is read.** Without it a save has no record and its conflicts stay copies. Writes that do not pass `Vault.save` have no record either; that only means a copy.
+- **The next line of a repeating task is written by `Note.writeNextTime` alone** (lists, `TaskBox`, the sync). It stands behind the task's whole block. `takeNextTimeBack` is its undo and still knows the old place.
+- 🪤 **A crossed-out step with a done time under a finished repeat is `wasLeftOver`**, not called off by him: a tick from Reminders may still land on it.
+- **`WidgetCatchUpJob` (iOS)**: registered once in `didFinishLaunching`; its closures are `@Sendable` because iOS may call them off the main thread; `JobEnd` tells iOS "done" once. The name stands in `WidgetCatchUp.taskID` and in `project.yml`; a name missing there ends the app at launch (a test compares them).
+- **Try it on a simulator** (it has no background jobs): start with `-paragon-test-vault` and `PARAGON_WIDGET_TEST=1 PARAGON_CATCH_UP=1`, open another app, add a line to `widget-ticks.jsonl` in the group folder; it is written within ten seconds.
+- 🪤 **The Mac's lazy lists drop a row that scrolls far away** (frame of nothing). A test that presses a button far down first brings the list there with a press that jumps (`pressShowAll`).
+- **Not seen in 426:** real iCloud timing between two devices, when iOS really starts the job.
+
 ## Build 425 — Reliability (30 Dec 2026)
 - A check of the whole app in eight parts (sync, storage, life cycle, hand-overs, voice, widgets/share/calendar, screens that edit words, random tests), each part repaired and read by a second reviewer. Spec: HowItWorks.md, "Build 425 —" (18 points). Tests: `Fix425…Tests`.
 - **Every write he makes that changes a date must reach `alarmsMayHaveChanged`** (through `save`, `saveText`, or `datesChangedHere()` / `datesMayHaveChanged(written:)`). Never from `reload()`: changes from other devices must not start a sync here.
