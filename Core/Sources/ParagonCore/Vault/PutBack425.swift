@@ -26,11 +26,11 @@ public enum PutBack {
     /// carries the mark, open or completed. A completed reminder is a tick he made in Apple
     /// Reminders — but one that repeats leaves completed ones behind for the days before, and
     /// those say nothing about the task that is open now.
-    public static func gone(_ ids: [String], found: [String: [ReminderRecord]], repeating: Set<String> = []) -> Set<String> {
+    public static func gone(_ ids: [String], found: [String: [ReminderRecord]]) -> Set<String> {
         Set(ids.filter { id in
             let all = found[id] ?? []
             if all.contains(where: { !$0.isCompleted }) { return false }
-            return all.isEmpty || all.count > 1 || all[0].repeats || repeating.contains(id)
+            return all.isEmpty || all.count > 1 || all[0].repeats
         })
     }
 
@@ -73,10 +73,18 @@ public enum PutBack {
 public extension Note {
     /// The note saying that it (or a task in it) was put back at this moment: every device that
     /// reads it knows the missing reminders went with the removal (`PutBackStamp`). A later
-    /// put-back writes a later moment.
-    func saysPutBack(at moment: Date = Date()) -> Note {
+    /// put-back writes a later moment. `marks`: the tasks it is about; those of a put-back
+    /// less than a week ago stay with them. Only open tasks of this note are named, and with
+    /// none left the line goes (a line without marks would speak for the whole note).
+    func saysPutBack(_ marks: some Sequence<String>, at moment: Date = Date()) -> Note {
+        var all = Set(marks)
+        if let last = PutBackStamp.moment(in: self), abs(moment.timeIntervalSince(last)) < PutBack.waitingLimit {
+            all.formUnion(PutBackStamp.marks(in: self))
+        }
+        all.formIntersection(openTasks.compactMap(\.id))
         var note = self
-        note.frontmatter.set(PutBackStamp.key, PutBackStamp.words(for: moment))
+        if all.isEmpty { note.frontmatter.remove(PutBackStamp.key) }
+        else { note.frontmatter.set(PutBackStamp.key, PutBackStamp.words(for: moment, marks: all.sorted())) }
         return note
     }
 

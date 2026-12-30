@@ -716,7 +716,7 @@ public final class SyncEngine {
                 if let location = taskLocations[taskID] {
                     guard restore == nil, !lastRestore.isComing,
                           reminder == nil, fetchedLists.contains(link.listName), !location.task.isDone,
-                          !PutBackStamp.isNewer(in: notesByPath[location.path], than: link.lastSyncedAt),
+                          !PutBackStamp.isNewer(in: notesByPath[location.path], than: link.lastSyncedAt, for: taskID),
                           reminderHasBeenGoneLongEnough(taskID, in: state) else { continue }
                     summary.tasksToCancel += 1
                     cancelTitles.append(location.task.title)
@@ -949,7 +949,7 @@ public final class SyncEngine {
                     // says so, `put-back:`). The missing reminder is that removal, not his
                     // wish to cancel: the task stays open, the old link goes, and a reminder
                     // is made like for any task that came from another device.
-                    if !location.task.isDone, PutBackStamp.isNewer(in: notesByPath[location.path], than: link.lastSyncedAt) {
+                    if !location.task.isDone, PutBackStamp.isNewer(in: notesByPath[location.path], than: link.lastSyncedAt, for: taskID) {
                         state.links[taskID] = nil
                         state.reminderGoneSince[taskID] = nil
                         continue

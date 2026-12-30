@@ -123,16 +123,36 @@ public enum StewardLink {
         case inbox(CaptureItem)
     }
 
-    /// The messages of one event are taken in the order they were sent: while one stays in its
-    /// box, the later ones of that event stay too. A "link" that waits is never done after the
-    /// "unlink" that followed it. Not for ever: a message older than `projectWait` holds none.
+    /// The messages of one event, in the order they were sent. While a "link" waits for its
+    /// project, the tasks and days sent after it wait too: they are meant for that project.
+    /// A later link, unlink or new project **replaces** the link that waits: it is taken now,
+    /// and the older one goes. Not for ever: a message older than `projectWait` holds none.
     public struct Order {
-        private var held: Set<String> = []
+        private var links: [String: [EventBridge.Message]] = [:]
+        private var heldTasks: Set<String> = []
+        private var heldAll: Set<String> = []
         public init() {}
-        public func mayTake(_ m: EventBridge.Message) -> Bool { !held.contains(m.event) }
+
+        public func mayTake(_ m: EventBridge.Message) -> Bool {
+            if heldAll.contains(m.event) { return false }
+            return m.known == .addTask || m.known == .setDue ? !heldTasks.contains(m.event) : true
+        }
+        /// The waiting links that this message, taken now, makes void.
+        public mutating func replaced(by m: EventBridge.Message) -> [EventBridge.Message] {
+            guard [.link, .unlink, .makeProject].contains(m.known), let old = links.removeValue(forKey: m.event) else { return [] }
+            heldTasks.remove(m.event)
+            return old
+        }
         /// This message could not be done now and stays.
         public mutating func stays(_ m: EventBridge.Message, now: Date = Date()) {
-            if m.known != nil, now.timeIntervalSince(m.sent) < projectWait { held.insert(m.event) }
+            if m.known == .link { links[m.event, default: []].append(m) }
+            guard now.timeIntervalSince(m.sent) < projectWait else { return }
+            switch m.known {
+            case .link, .addTask, .setDue: heldTasks.insert(m.event)
+            // Not written just now: nothing may pass it.
+            case .unlink, .makeProject: heldAll.insert(m.event)
+            default: break
+            }
         }
     }
 

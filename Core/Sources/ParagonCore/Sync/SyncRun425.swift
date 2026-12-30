@@ -128,16 +128,27 @@ public enum PutBackStamp {
 
     private static func formatter() -> ISO8601DateFormatter { ISO8601DateFormatter() }
 
-    /// The value to write.
-    public static func words(for moment: Date) -> String { formatter().string(from: moment) }
-
-    public static func moment(in note: Note?) -> Date? {
-        note?.frontmatter.string(key).flatMap { formatter().date(from: $0.trimmingCharacters(in: .whitespaces)) }
+    /// The value to write: the moment, and the hidden marks of the tasks it is about.
+    public static func words(for moment: Date, marks: [String] = []) -> String {
+        ([formatter().string(from: moment)] + marks.map { "^" + $0 }).joined(separator: " ")
     }
 
-    /// Whether the note was put back after `lastSynced` (when this device last settled the task).
-    public static func isNewer(in note: Note?, than lastSynced: Date) -> Bool {
-        moment(in: note).map { $0 > lastSynced } ?? false
+    private static func parts(_ note: Note?) -> [Substring] { (note?.frontmatter.string(key) ?? "").split(separator: " ") }
+
+    /// The tasks it is about. None named: every task in the note.
+    public static func marks(in note: Note?) -> Set<String> {
+        Set(parts(note).dropFirst().filter { $0.hasPrefix("^") }.map { String($0.dropFirst()) })
+    }
+
+    public static func moment(in note: Note?) -> Date? {
+        parts(note).first.flatMap { formatter().date(from: String($0)) }
+    }
+
+    /// Whether the task was put back after `lastSynced` (when this device last settled it).
+    public static func isNewer(in note: Note?, than lastSynced: Date, for taskID: String) -> Bool {
+        guard let moment = moment(in: note), moment > lastSynced else { return false }
+        let named = marks(in: note)
+        return named.isEmpty || named.contains(taskID)
     }
 }
 

@@ -106,6 +106,7 @@ extension AppModel {
         flushPendingEdits()
         var order = StewardLink.Order()
         for message in waiting where order.mayTake(message) {
+            for old in order.replaced(by: message) { store.done(old, in: .toParagon) }
             // Build 425: a project that is not here yet is waited for, a day; then the task's
             // words go into the Inbox.
             switch StewardLink.turn(of: message, notes: notes) {

@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// Build 425: **a box ticked on a project's map ticks its task by project and key**, never by
@@ -16,6 +17,15 @@ public extension SeedboardDone {
 
     /// The task's hidden mark, worked out from the key the way a hand-over's is.
     var taskMark: String? { CaptureItem(text: words, key: key).taskMark }
+    /// The line has no id of its own. This one is worked out from what it says, so it is the
+    /// same at every look: what is remembered about a waiting line is found again.
+    func steadyID(when: Date?) -> UUID {
+        let says = [words, board, place, path, targetID, key, when.map { String(Int($0.timeIntervalSince1970)) }]
+            .map { $0.map { "\($0.utf8.count):\($0)" } ?? "-" }.joined(separator: "|")
+        let b = Array(SHA256.hash(data: Data(says.utf8)))
+        return UUID(uuid: (b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]))
+    }
+
     /// True when this tick names its task by a key.
     var namesItsTask: Bool { place == Self.projectPlace }
 }
@@ -67,7 +77,8 @@ public extension Vault {
             return .ticked
         }
         if arriving { return .wait }
-        let age = now.timeIntervalSince(date)
+        // From the first look when that was earlier: a line that names no moment ages too.
+        let age = now.timeIntervalSince(min(date, firstMiss ?? date))
         // A day ahead of the clock is a wrong clock, not a new line.
         if age < SeedboardDone.wait, age > -SeedboardDone.wait { return .wait }
         guard let firstMiss else { return .wait }

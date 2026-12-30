@@ -87,17 +87,16 @@ extension AppModel {
             log("put back: Reminders could not be read, looked at again later: \(error.localizedDescription)")
             return nil
         }
-        let gone = PutBack.gone(ids, found: found, repeating: Set(note.openTasks.filter { $0.repeatRule != nil }.compactMap(\.id)))
+        let gone = PutBack.gone(ids, found: found)
         guard !gone.isEmpty else { return false }
         guard await waitWhileSyncing(), self.vault === vault, !notesBeingUpdated.contains(path) else { return nil }
         // As it is now: he may have typed in it while Reminders answered.
         flushPendingEdits()
         guard let now = try? vault.loadNote(relativePath: path) else { return nil }
         let fresh = now.withFreshMarks(for: gone, avoiding: index.taskMarks())
-        if fresh.text != now.text {
-            guard save(fresh.saysPutBack()) else { return nil }
-            log("put back: \(gone.count) task(s) of \(path) get new reminders")
-        }
+        // Always, also when every mark stayed (made from a key): the moment is what protects those.
+        guard save(fresh.saysPutBack(gone)) else { return nil }
+        log("put back: \(gone.count) task(s) of \(path) get new reminders")
         return true
     }
 }
