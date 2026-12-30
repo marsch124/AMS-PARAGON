@@ -22,14 +22,14 @@ extension AppModel {
                   let note = try? vault.loadNote(relativePath: path), note.frontmatter.string("sync") != "false" else { return }
             let ids = PutBack.toLookUp(in: note, only: only)
             guard !ids.isEmpty else { return }
-            let found: Set<String>
+            let found: [String: [ReminderRecord]]
             do {
-                found = Set(try await self.remindersStore.findReminders(ids.map { ReminderLookup(taskID: $0, identifier: "") }).keys)
+                found = try await self.remindersStore.remindersMarked(Set(ids))
             } catch {
                 self.log("put back: Reminders could not be read, the tasks keep their marks: \(error.localizedDescription)")
                 return
             }
-            let gone = Set(ids).subtracting(found)
+            let gone = PutBack.gone(ids, found: found, repeating: Set(note.openTasks.filter { $0.repeatRule != nil }.compactMap(\.id)))
             guard !gone.isEmpty, await self.waitWhileSyncing(), self.vault === vault else { return }
             // As it is now: he may have typed in it while Reminders answered.
             self.flushPendingEdits()

@@ -22,6 +22,18 @@ public enum PutBack {
         }
     }
 
+    /// The marks among `ids` whose task needs a new reminder. `found`: every reminder that
+    /// carries the mark, open or completed. A completed reminder is a tick he made in Apple
+    /// Reminders — but one that repeats leaves completed ones behind for the days before, and
+    /// those say nothing about the task that is open now.
+    public static func gone(_ ids: [String], found: [String: [ReminderRecord]], repeating: Set<String> = []) -> Set<String> {
+        Set(ids.filter { id in
+            let all = found[id] ?? []
+            if all.contains(where: { !$0.isCompleted }) { return false }
+            return all.isEmpty || all.count > 1 || all[0].repeats || repeating.contains(id)
+        })
+    }
+
     /// The open tasks that need a look at Reminders. `only`: just these ids (Undo).
     public static func toLookUp(in note: Note, only: Set<String>? = nil) -> [String] {
         note.openTasks.compactMap(\.id).filter { only?.contains($0) ?? true }

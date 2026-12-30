@@ -107,6 +107,15 @@ final class EventKitRemindersStore: RemindersStore {
         return found
     }
 
+    /// Build 425: every reminder, open or completed, that carries one of these marks.
+    func remindersMarked(_ taskIDs: Set<String>) async throws -> [String: [ReminderRecord]] {
+        var found: [String: [ReminderRecord]] = [:]
+        for reminder in try await fetch(in: nil, failure: "Apple Reminders could not be read. Nothing was changed.") {
+            if let id = SyncEngine.markerTaskID(in: reminder.notes), taskIDs.contains(id) { found[id, default: []].append(record(from: reminder)) }
+        }
+        return found
+    }
+
     func create(_ draft: ReminderRecord) async throws -> ReminderRecord {
         try await ensureList(named: draft.listName)
         guard let calendar = calendar(named: draft.listName, id: draft.listID) else {

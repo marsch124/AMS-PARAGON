@@ -180,7 +180,7 @@ final class Fix425HandoverTests: XCTestCase {
         let note = try vault.restore(deleted)
         let ids = PutBack.toLookUp(in: note)
         let found = try await store.findReminders(ids.map { ReminderLookup(taskID: $0, identifier: "") })
-        return try vault.save(note.withFreshMarks(for: Set(ids).subtracting(found.keys)))
+        return try vault.save(note.withFreshMarks(for: PutBack.gone(ids, found: found.mapValues { [$0] })))
     }
 
     // 10: a project removed with its reminders on the Mac and put back later; the phone slept meanwhile.
@@ -486,6 +486,23 @@ final class Fix425HandoverTests: XCTestCase {
         line.ask(trip); line.ask(boat)
         line.drop { PutBack.place(of: $0, among: [back]) != nil }
         XCTAssertEqual(line.current?.relativePath, boat.relativePath)
+    }
+
+    // Review 7: what a repeating reminder leaves behind is no tick for the open task.
+    func testACompletedReminderThatRepeatsIsNotStillThere() {
+        func r(_ done: Bool, repeats: Bool = false) -> ReminderRecord {
+            var one = ReminderRecord(identifier: "r", listName: "Trip", title: "Water the plants", isCompleted: done)
+            one.repeats = repeats
+            return one
+        }
+        func gone(_ all: [ReminderRecord], _ repeating: Set<String> = []) -> Bool { !PutBack.gone(["t1a2b3c"], found: ["t1a2b3c": all], repeating: repeating).isEmpty }
+        XCTAssertTrue(gone([]))
+        XCTAssertFalse(gone([r(false)]))
+        XCTAssertFalse(gone([r(true)]), "a tick he made in Reminders")
+        XCTAssertTrue(gone([r(true, repeats: true)]))
+        XCTAssertTrue(gone([r(true), r(true)]))
+        XCTAssertTrue(gone([r(true)], ["t1a2b3c"]))
+        XCTAssertFalse(gone([r(true, repeats: true), r(false, repeats: true)]))
     }
 
     // MARK: Make project and the template
