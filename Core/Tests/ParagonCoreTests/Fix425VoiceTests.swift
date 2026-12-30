@@ -70,10 +70,10 @@ final class Fix425VoiceTests: XCTestCase {
         try FileManager.default.moveItem(at: vault.url(for: filed.path), to: vault.url(for: to))
         XCTAssertFalse(try vault.addLateVoiceSummary(path: filed.path, summary: "A roof is needed.", tasks: [], intoDay: day))
         let moved = try vault.loadNote(relativePath: to)
-        let found = VoiceKeeping.waitingNote(for: t.transcript, in: [moved])
+        let found = VoiceKeeping.waitingNote(for: t.transcript, recordedAt: start, in: [moved])
         XCTAssertEqual(found?.relativePath, to)
         XCTAssertTrue(try vault.addLateVoiceSummary(path: to, summary: "A roof is needed.", tasks: [], intoDay: day))
-        XCTAssertNil(VoiceKeeping.waitingNote(for: t.transcript, in: [try vault.loadNote(relativePath: to)]))
+        XCTAssertNil(VoiceKeeping.waitingNote(for: t.transcript, recordedAt: start, in: [try vault.loadNote(relativePath: to)]))
     }
 
     func test7PausesDoNotCountInTheTwoHours() {
@@ -113,5 +113,31 @@ final class Fix425VoiceTests: XCTestCase {
         t.chapters = [VoiceChapter(heading: "Meeting", text: "We met Lars at the garden shed."),
                       VoiceChapter(heading: "Roof", text: "The roof is green. Mark this one.")]
         XCTAssertTrue(VoiceKeeping.holds(t.transcript, in: t.noteText(today: day, timeZone: zone)))
+    }
+
+    // MARK: The reviewer's findings of 30 Dec
+
+    func testTheSameWordsOfAnotherTimeAreAnotherNote() {
+        var older = thought("Buy milk.")
+        older.recordedAt = start.addingTimeInterval(-86_400)
+        older.summaryPending = true
+        let note = Note(relativePath: "Resources/Buy milk.md", kind: .resource, text: older.noteText(today: day, timeZone: zone))
+        XCTAssertFalse(VoiceKeeping.isNote(note.text, recordedAt: start, timeZone: zone))
+        XCTAssertTrue(VoiceKeeping.isNote(note.text, recordedAt: older.recordedAt, timeZone: zone))
+        XCTAssertFalse(VoiceKeeping.isNote("Buy milk.", recordedAt: start, timeZone: zone))
+        XCTAssertNil(VoiceKeeping.waitingNote(for: "Buy milk.", recordedAt: start, in: [note], timeZone: zone))
+        XCTAssertNotNil(VoiceKeeping.waitingNote(for: "Buy milk.", recordedAt: older.recordedAt, in: [note], timeZone: zone))
+        // An entry of an older build has no time: only a single match counts.
+        XCTAssertNotNil(VoiceKeeping.waitingNote(for: "Buy milk.", recordedAt: nil, in: [note], timeZone: zone))
+        XCTAssertNil(VoiceKeeping.waitingNote(for: "Buy milk.", recordedAt: nil, in: [note, note], timeZone: zone))
+    }
+
+    func testNothingWaitsForEver() {
+        let day: TimeInterval = 86_400
+        XCTAssertFalse(VoiceKeeping.summaryGivesUp(tries: 0, since: start, now: start.addingTimeInterval(13 * day)))
+        XCTAssertTrue(VoiceKeeping.summaryGivesUp(tries: 0, since: start, now: start.addingTimeInterval(15 * day)))
+        XCTAssertTrue(VoiceKeeping.summaryGivesUp(tries: 10, since: start, now: start))
+        XCTAssertTrue(VoiceKeeping.modelMayStillCome(recordedAt: start, now: start.addingTimeInterval(6 * day)))
+        XCTAssertFalse(VoiceKeeping.modelMayStillCome(recordedAt: start, now: start.addingTimeInterval(8 * day)))
     }
 }

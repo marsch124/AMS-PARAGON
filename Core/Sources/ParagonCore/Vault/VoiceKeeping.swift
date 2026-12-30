@@ -29,9 +29,24 @@ public enum VoiceKeeping {
     }
 
     /// The note that still waits for its summary and holds these words: found by what it says
-    /// when it was renamed or moved, here or on another device.
-    public static func waitingNote(for transcript: String, in notes: [Note]) -> Note? {
-        notes.first { $0.text.contains(VoiceThought.pendingLine) && holds(transcript, in: $0.text) }
+    /// when it was renamed or moved, here or on another device. The same words can stand in two
+    /// notes, so its time line must be this recording's too; without a time (an entry of an
+    /// older build) only a single match counts.
+    public static func waitingNote(for transcript: String, recordedAt: Date?, in notes: [Note],
+                                   timeZone: TimeZone = .current) -> Note? {
+        let found = notes.filter { $0.text.contains(VoiceThought.pendingLine) && holds(transcript, in: $0.text) }
+        guard let recordedAt else { return found.count == 1 ? found[0] : nil }
+        return found.first { isNote($0.text, recordedAt: recordedAt, timeZone: timeZone) }
+    }
+
+    /// The note's own time line ("Voice note \u{00B7} 2026-11-20 14:03 \u{00B7} 0:42") names this moment.
+    public static func isNote(_ text: String, recordedAt: Date, timeZone: TimeZone = .current) -> Bool {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.calendar = Calendar(identifier: .gregorian)
+        f.timeZone = timeZone
+        f.dateFormat = "yyyy-MM-dd HH:mm"
+        return VoiceNoteList.stamp(in: text).when == f.string(from: recordedAt)
     }
 
     /// A summary whose note is not found waits this long (the note may still be on its way from
@@ -39,6 +54,21 @@ public enum VoiceKeeping {
     public static let lostNoteDays = 14
     /// A summary that met a passing problem of Apple's model is tried this many times.
     public static let mostSummaryTries = 10
+    /// Whatever the reason (Apple's model never arrives), a summary is given up this many days
+    /// after the first catch-up that failed.
+    public static let mostSummaryDays = 14
+
+    /// Whether a late summary is given up: too many passing problems, or waiting too long.
+    public static func summaryGivesUp(tries: Int, since: Date, now: Date = Date()) -> Bool {
+        tries >= mostSummaryTries || now.timeIntervalSince(since) > Double(mostSummaryDays) * 86_400
+    }
+
+    /// Apple's speech model could not be fetched: for this many days after the recording that is
+    /// no try (no internet). Later it counts as one, so it does not wait for ever.
+    public static let modelDays = 7
+    public static func modelMayStillCome(recordedAt: Date, now: Date = Date()) -> Bool {
+        now.timeIntervalSince(recordedAt) < Double(modelDays) * 86_400
+    }
 
     /// Whether an error of Apple's model is final for these words. Everything else (busy, still
     /// being fetched, no answer in time) passes, and the summary is asked for again later.
