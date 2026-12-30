@@ -320,7 +320,7 @@ public struct Note: Equatable, Identifiable, Sendable {
             index = found
         }
         // Build 316: a repeat that build 315 cannot read is written together with its id.
-        let newLine = task.withIDForNewRepeat(avoiding: Set(tasks.compactMap(\.id))).serialized
+        let newLine = task.withIDForNewRepeat(avoiding: Set(tasks.compactMap(\.id)), in: relativePath).serialized
         guard current[index] != newLine else { return true }
         current[index] = newLine
         lines = current
@@ -331,7 +331,7 @@ public struct Note: Equatable, Identifiable, Sendable {
     /// Returns the task with its final `lineIndex`.
     @discardableResult
     public mutating func append(task: TaskItem, sectionHeading: String = "Tasks", fromLevel: Int = 1) -> TaskItem {
-        var inserted = task.withIDForNewRepeat(avoiding: Set(tasks.compactMap(\.id)))
+        var inserted = task.withIDForNewRepeat(avoiding: Set(tasks.compactMap(\.id)), in: relativePath)
         inserted.lineIndex = appendLine(inserted.serialized, under: sectionHeading, fromLevel: fromLevel)
         return inserted
     }
@@ -436,7 +436,7 @@ public struct Note: Equatable, Identifiable, Sendable {
                 j += 1
             }
         }
-        var child = subtask.withIDForNewRepeat(avoiding: Set(all.compactMap(\.id)))
+        var child = subtask.withIDForNewRepeat(avoiding: Set(all.compactMap(\.id)), in: relativePath)
         child.indent = parent.indent + "    "
         child.bullet = parent.bullet
         child.lineIndex = insertAt
@@ -460,7 +460,7 @@ public struct Note: Equatable, Identifiable, Sendable {
     @discardableResult
     public mutating func insert(task: TaskItem, afterLine lineIndex: Int) -> TaskItem {
         var current = lines
-        var inserted = task.withIDForNewRepeat(avoiding: Set(tasks.compactMap(\.id)))
+        var inserted = task.withIDForNewRepeat(avoiding: Set(tasks.compactMap(\.id)), in: relativePath)
         let at = min(max(lineIndex + 1, 0), current.count)
         inserted.lineIndex = at
         current.insert(inserted.serialized, at: at)
