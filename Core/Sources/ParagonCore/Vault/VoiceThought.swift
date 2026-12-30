@@ -573,7 +573,15 @@ public struct VoiceFiling: Equatable, Sendable {
 
 /// Build 415: a late summary is in its note, but its tasks could not be put into the Inbox.
 public struct VoiceTasksNotListed: Error {
+    /// Build 425: the tasks, when they only wait for a newer copy of `target` from iCloud
+    /// (`NewerCopyWait`). The caller puts them into the waiting list, which files them later.
+    public var waiting: [String] = []
+    public var target: String?
     public init() {}
+    public init(waiting: [String], target: String) {
+        self.waiting = waiting
+        self.target = target
+    }
 }
 
 public extension Vault {
@@ -676,8 +684,14 @@ public extension Vault {
             } else {
                 target = try intoDay.map { try dailyNote(for: $0) } ?? inboxNote()
             }
+            // Build 425: not into an older copy while iCloud brings a newer one.
+            do { try stopWhileNewerCopyComes(target.relativePath) } catch {
+                throw VoiceTasksNotListed(waiting: list, target: target.relativePath)
+            }
             for task in list { target.append(task: TaskParser.normalized(TaskItem(title: task))) }
             try save(target)
+            } catch let waits as VoiceTasksNotListed {
+                throw waits
             } catch {
                 throw VoiceTasksNotListed()
             }

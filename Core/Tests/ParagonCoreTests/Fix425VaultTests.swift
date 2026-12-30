@@ -12,16 +12,21 @@ final class Fix425VaultTests: XCTestCase {
 
     func testTheRuleWaitsOnlyForANewerCopyAndNeverForEver() {
         let start = Date(timeIntervalSince1970: 1_800_000_000)
-        XCTAssertFalse(NewerCopyWait.waits(presence: .here, firstSeen: nil, now: start))
-        XCTAssertFalse(NewerCopyWait.waits(presence: .away, firstSeen: nil, now: start), "a note not here has its own rule")
-        XCTAssertTrue(NewerCopyWait.waits(presence: .stale, firstSeen: nil, now: start))
-        XCTAssertTrue(NewerCopyWait.waits(presence: .stale, firstSeen: start, now: start.addingTimeInterval(119)))
-        XCTAssertFalse(NewerCopyWait.waits(presence: .stale, firstSeen: start, now: start.addingTimeInterval(120)))
-        XCTAssertFalse(NewerCopyWait.waits(presence: .stale, firstSeen: start, now: start.addingTimeInterval(-5)), "a clock set back")
+        XCTAssertFalse(NewerCopyWait.waits(presence: .here, waited: 0))
+        XCTAssertFalse(NewerCopyWait.waits(presence: .away, waited: 0), "a note not here has its own rule")
+        XCTAssertTrue(NewerCopyWait.waits(presence: .stale, waited: 0))
+        XCTAssertTrue(NewerCopyWait.waits(presence: .stale, waited: 119))
+        XCTAssertFalse(NewerCopyWait.waits(presence: .stale, waited: 120))
+        // Only time at work counts: a long gap (the background) counts as one step.
+        XCTAssertEqual(NewerCopyWait.step(since: nil, now: start), 0)
+        XCTAssertEqual(NewerCopyWait.step(since: start, now: start.addingTimeInterval(10)), 10)
+        XCTAssertEqual(NewerCopyWait.step(since: start, now: start.addingTimeInterval(3600)), NewerCopyWait.longestStep)
+        XCTAssertEqual(NewerCopyWait.step(since: start, now: start.addingTimeInterval(-5)), 0, "a clock set back")
         XCTAssertEqual(NewerCopyWait.pause(awayFor: nil, inCloud: true), 0)
         XCTAssertEqual(NewerCopyWait.pause(awayFor: 10, inCloud: true), 0)
         XCTAssertEqual(NewerCopyWait.pause(awayFor: 300, inCloud: false), 0)
         XCTAssertEqual(NewerCopyWait.pause(awayFor: 300, inCloud: true), NewerCopyWait.pauseAtFront)
+        XCTAssertEqual(NewerCopyWait.pause(awayFor: .infinity, inCloud: true), NewerCopyWait.pauseAtFront, "a start, a wake")
     }
 
     func testACapturedLineWaitsWhileANewerInboxIsComingAndIsFiledAfterwards() throws {
@@ -42,18 +47,72 @@ final class Fix425VaultTests: XCTestCase {
     }
 
     func testOfflineTheLineIsFiledAfterTheLimitAsBefore() throws {
+        var presence = CloudFiles.Presence.stale
+        vault.presenceForNewerCopy = { _ in presence }
+        var now = Date(timeIntervalSince1970: 1_800_000_000)
+        XCTAssertThrowsError(try vault.stopWhileNewerCopyComes("Inbox.md", now: now))
+        // The looks, every ten seconds: 110 s are not enough, 120 are.
+        for _ in 0..<11 {
+            now.addTimeInterval(10)
+            XCTAssertFalse(vault.takeEndedNewerCopyWaits(now: now))
+        }
+        now.addTimeInterval(10)
+        XCTAssertTrue(vault.takeEndedNewerCopyWaits(now: now))
+        XCTAssertNoThrow(try vault.stopWhileNewerCopyComes("Inbox.md", now: now))
+        // Still offline hours later: no second wait for the same newer copy.
+        XCTAssertNoThrow(try vault.stopWhileNewerCopyComes("Inbox.md", now: now.addingTimeInterval(7200)))
+        // The newer copy came; the next one gets a wait of its own.
+        presence = .here
+        XCTAssertFalse(vault.takeEndedNewerCopyWaits(now: now.addingTimeInterval(7210)))
+        presence = .stale
+        XCTAssertThrowsError(try vault.stopWhileNewerCopyComes("Inbox.md", now: now.addingTimeInterval(7220)))
+    }
+
+    func testTimeInTheBackgroundDoesNotCountAndShortVisitsAddUp() throws {
+        let memory = vault.rootURL.deletingLastPathComponent().appendingPathComponent("newer-copy-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: memory) }
         vault.presenceForNewerCopy = { _ in .stale }
-        let start = Date(timeIntervalSince1970: 1_800_000_000)
-        XCTAssertThrowsError(try vault.stopWhileNewerCopyComes("Inbox.md", now: start))
-        XCTAssertThrowsError(try vault.stopWhileNewerCopyComes("Inbox.md", now: start.addingTimeInterval(60)))
-        XCTAssertFalse(vault.takeEndedNewerCopyWaits(now: start.addingTimeInterval(60)))
-        XCTAssertTrue(vault.takeEndedNewerCopyWaits(now: start.addingTimeInterval(121)))
-        XCTAssertNoThrow(try vault.stopWhileNewerCopyComes("Inbox.md", now: start.addingTimeInterval(121)))
-        // Still offline a little later: no second wait.
-        XCTAssertNoThrow(try vault.stopWhileNewerCopyComes("Inbox.md", now: start.addingTimeInterval(300)))
-        // Much later it is another newer copy: one more wait, again with an end.
-        XCTAssertThrowsError(try vault.stopWhileNewerCopyComes("Inbox.md", now: start.addingTimeInterval(1000)))
-        XCTAssertNoThrow(try vault.stopWhileNewerCopyComes("Inbox.md", now: start.addingTimeInterval(1121)))
+        vault.newerCopyMemory = memory
+        var now = Date(timeIntervalSince1970: 1_800_000_000)
+        XCTAssertThrowsError(try vault.stopWhileNewerCopyComes("Inbox.md", now: now))
+        // An hour in the background is not an hour waited: the line still waits.
+        now.addTimeInterval(3600)
+        XCTAssertFalse(vault.takeEndedNewerCopyWaits(now: now))
+        XCTAssertThrowsError(try vault.stopWhileNewerCopyComes("Inbox.md", now: now))
+        // Many short visits, the app closed in between: what was waited is kept on the device.
+        var visits = 0
+        var filed = false
+        while !filed, visits < 40 {
+            visits += 1
+            let again = try Vault(rootURL: vault.rootURL, config: vault.config)
+            again.presenceForNewerCopy = { _ in .stale }
+            again.newerCopyMemory = memory
+            now.addTimeInterval(86_400)
+            filed = (try? again.stopWhileNewerCopyComes("Inbox.md", now: now)) != nil
+        }
+        XCTAssertTrue(filed, "a line must not wait without end")
+        XCTAssertLessThanOrEqual(visits, 9)
+    }
+
+    func testALineHandedToAProjectAndLateVoiceTasksWaitToo() throws {
+        let roof = try vault.createNote(kind: .project, title: "Roof")
+        vault.presenceForNewerCopy = { $0 == roof.relativePath || $0 == "Inbox.md" ? .stale : .here }
+        XCTAssertThrowsError(try vault.hand(CaptureItem(text: "Order tiles"), intoProjectAt: roof.relativePath)) {
+            XCTAssertEqual($0 as? VaultError, .notDownloadedYet(roof.relativePath))
+        }
+        XCTAssertFalse(try vault.loadNote(relativePath: roof.relativePath).text.contains("Order tiles"))
+        // A late summary: the summary goes into its note, the tasks are handed back to wait.
+        var thought = VoiceThought(transcript: "About the shed", tasks: [], recordedAt: Date(timeIntervalSince1970: 1_800_000_000), duration: 12)
+        thought.summaryPending = true
+        let filed = try vault.fileVoiceThoughtNote(thought, today: DateOnly(year: 2026, month: 12, day: 30))
+        let before = try vault.loadNote(relativePath: "Inbox.md").text
+        XCTAssertThrowsError(try vault.addLateVoiceSummary(path: filed.path, summary: "The shed needs paint.", tasks: ["Buy paint"])) { error in
+            let waits = error as? VoiceTasksNotListed
+            XCTAssertEqual(waits?.waiting, ["Buy paint"])
+            XCTAssertEqual(waits?.target, "Inbox.md")
+        }
+        XCTAssertEqual(try vault.loadNote(relativePath: "Inbox.md").text, before)
+        XCTAssertTrue(try vault.loadNote(relativePath: filed.path).text.contains("The shed needs paint."))
     }
 
     func testASeedboardTickAndAVoiceLineWaitToo() throws {
@@ -131,10 +190,71 @@ final class Fix425VaultTests: XCTestCase {
         XCTAssertEqual(CopyCheck.marking(skipped: [], in: list), list)
         // Tried again, but not at every look: after six hours.
         let made = Date(timeIntervalSince1970: 1_800_000_000)
-        XCTAssertTrue(CopyCheck.saysUnchanged(last: list, now: list, lastMade: made, at: made.addingTimeInterval(86_400)))
-        XCTAssertTrue(CopyCheck.saysUnchanged(last: marked, now: list, lastMade: made, at: made.addingTimeInterval(600)))
-        XCTAssertFalse(CopyCheck.saysUnchanged(last: marked, now: list, lastMade: made, at: made.addingTimeInterval(7 * 3600)))
-        XCTAssertFalse(CopyCheck.saysUnchanged(last: marked, now: list + "\nAreas/New.md@1800000003.0@5", lastMade: made, at: made.addingTimeInterval(600)))
+        XCTAssertTrue(CopyCheck.saysUnchanged(last: list, now: list, lastMade: made, at: made.addingTimeInterval(86_400), reason: "manual"))
+        XCTAssertTrue(CopyCheck.saysUnchanged(last: marked, now: list, lastMade: made, at: made.addingTimeInterval(600), reason: "daily"))
+        XCTAssertFalse(CopyCheck.saysUnchanged(last: marked, now: list, lastMade: made, at: made.addingTimeInterval(7 * 3600), reason: "daily"))
+        XCTAssertFalse(CopyCheck.saysUnchanged(last: marked, now: list + "\nAreas/New.md@1800000003.0@5", lastMade: made, at: made.addingTimeInterval(600), reason: "sync"))
+    }
+
+    func testACopyHeAsksForIsNeverHeldBackByTheSixHours() {
+        let list = "Areas/Home.md@1800000000.0@10\nProjects/Roof.md@1800000000.5@120"
+        let marked = CopyCheck.marking(skipped: ["Projects/Roof.md"], in: list)
+        let made = Date(timeIntervalSince1970: 1_800_000_000)
+        for reason in ["manual", "before restore", "rename", "before move"] {
+            XCTAssertFalse(CopyCheck.saysUnchanged(last: marked, now: list, lastMade: made, at: made.addingTimeInterval(60), reason: reason), reason)
+        }
+    }
+
+    func testARestoreFromACopyThatLeftNotesOutSaysSo() throws {
+        let roof = try vault.createNote(kind: .project, title: "Roof")
+        let garden = try vault.createNote(kind: .project, title: "Garden")
+        let made = try XCTUnwrap(try vault.makeBackup(reason: "manual"))
+        // The copy as a full disk (or a note still in iCloud) leaves it: the note is not in
+        // it, and its list says so.
+        let folder = vault.backupsURL.appendingPathComponent(made.folderName)
+        try FileManager.default.removeItem(at: folder.appendingPathComponent(garden.relativePath))
+        let listURL = folder.appendingPathComponent("signature.txt")
+        let list = try String(contentsOf: listURL, encoding: .utf8)
+        XCTAssertEqual(CopyCheck.pathsLeftOut(in: CopyCheck.marking(skipped: [garden.relativePath], in: list)), [garden.relativePath])
+        XCTAssertEqual(CopyCheck.pathsLeftOut(in: "Areas/Gone.md@0.0@0@away\nAreas/Home.md@1.0@2"), ["Areas/Gone.md"])
+        try CopyCheck.marking(skipped: [garden.relativePath], in: list).write(to: listURL, atomically: true, encoding: .utf8)
+        let copy = VaultBackup(folderName: "2026-12-29 0900~daily", date: Date(timeIntervalSince1970: 1_798_534_800), noteCount: 0, reason: "daily")
+        try FileManager.default.moveItem(at: folder, to: vault.backupsURL.appendingPathComponent(copy.folderName))
+        let listed = try XCTUnwrap(vault.backups().first { $0.folderName == copy.folderName })
+        XCTAssertEqual(listed.missingNotes, 1)
+        XCTAssertFalse(listed.stillArriving, "left out when it was made: nothing more is coming")
+        let result = try vault.restore(listed)
+        XCTAssertEqual(result.failed, [garden.relativePath])
+        XCTAssertFalse(result.isComplete)
+        XCTAssertTrue(CloudFiles.exists(vault.url(for: roof.relativePath)))
+    }
+
+    // MARK: A copy that is still arriving is never cleared out
+
+    func testACopyStillArrivingIsNeverClearedOut() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        var copies: [VaultBackup] = []
+        // Twenty before-sync copies of one hour, far more than are kept; three still arriving.
+        for index in 0..<20 {
+            var copy = VaultBackup(folderName: "copy \(index)~sync", date: now.addingTimeInterval(Double(-3600 - index * 60)), noteCount: 5, reason: "sync")
+            if index % 7 == 6 {
+                copy.stillArriving = true
+                copy.missingNotes = index == 6 ? nil : 2
+            }
+            copies.append(copy)
+        }
+        let gone = VaultBackup.toRemove(from: copies, now: now)
+        XCTAssertFalse(gone.isEmpty)
+        XCTAssertTrue(gone.allSatisfy { !$0.stillArriving })
+        // And in the list: a copy with files not here yet is marked so; a whole one is not.
+        _ = try vault.createNote(kind: .project, title: "Roof")
+        let garden = try vault.createNote(kind: .project, title: "Garden")
+        let made = try XCTUnwrap(try vault.makeBackup(reason: "daily"))
+        XCTAssertEqual(vault.backups().first?.stillArriving, false)
+        let other = vault.backupsURL.appendingPathComponent("2026-12-29 0900~daily")
+        try FileManager.default.copyItem(at: vault.backupsURL.appendingPathComponent(made.folderName), to: other)
+        try FileManager.default.removeItem(at: other.appendingPathComponent(garden.relativePath))
+        XCTAssertEqual(vault.backups().first { $0.folderName == "2026-12-29 0900~daily" }?.stillArriving, true)
     }
 
     // MARK: VAULT-8 — a whole copy is not walked again
@@ -208,10 +328,58 @@ final class Fix425VaultTests: XCTestCase {
         XCTAssertTrue(slips.all().isEmpty)
     }
 
+    func testAStopBetweenTheMoveAndTheTitleIsPutRight() throws {
+        let slips = slips()
+        defer { try? FileManager.default.removeItem(at: slips.fileURL) }
+        let roof = try vault.createNote(kind: .project, title: "Roof")
+        var garden = try vault.createNote(kind: .project, title: "Garden")
+        garden.text += "\nSee [[Roof]] first.\n"
+        garden = try vault.save(garden)
+        // Closed after the file got its new name and before its new title was written.
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        let newPath = "Projects/New roof.md"
+        slips.add(RenameSlip(oldTitle: "Roof", newTitle: "New roof", oldPath: roof.relativePath, at: start, newPath: newPath))
+        try FileManager.default.moveItem(at: vault.url(for: roof.relativePath), to: vault.url(for: newPath))
+        XCTAssertEqual(try vault.loadNote(relativePath: newPath).displayTitle, "Roof")
+        let done = vault.finishRenames(slips, notes: try vault.allNotes(), now: start.addingTimeInterval(60))
+        XCTAssertEqual(try vault.loadNote(relativePath: newPath).displayTitle, "New roof")
+        XCTAssertTrue(try vault.loadNote(relativePath: garden.relativePath).text.contains("[[New roof]]"))
+        XCTAssertEqual(done.first?.rewritten, 1)
+        XCTAssertTrue(slips.all().isEmpty)
+    }
+
+    func testARenameFinishedElsewhereUnderAnotherNameIsFollowedOrSaid() throws {
+        let slips = slips()
+        defer { try? FileManager.default.removeItem(at: slips.fileURL) }
+        let roof = try vault.createNote(kind: .project, title: "Roof")
+        var garden = try vault.createNote(kind: .project, title: "Garden")
+        garden.text += "\nSee [[Roof]] first.\n"
+        garden = try vault.save(garden)
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        // Cut off here; another device then called it "Tin roof".
+        let id = try XCTUnwrap(roof.ownProjectID)
+        _ = try vault.rename(try vault.rename(roof, to: "New roof", idToWrite: id), to: "Tin roof")
+        slips.add(RenameSlip(oldTitle: "Roof", newTitle: "New roof", oldPath: roof.relativePath, at: start, projectID: id))
+        let done = vault.finishRenames(slips, notes: try vault.allNotes(), now: start.addingTimeInterval(60))
+        XCTAssertEqual(done.first?.title, "Tin roof")
+        XCTAssertTrue(try vault.loadNote(relativePath: garden.relativePath).text.contains("[[Tin roof]]"))
+        // Without an id nothing is guessed, and it is said.
+        var shed = try vault.createNote(kind: .project, title: "Shed")
+        shed.text += "\nNext to [[Boat]].\n"
+        shed = try vault.save(shed)
+        slips.add(RenameSlip(oldTitle: "Boat", newTitle: "Big boat", oldPath: "Projects/Boat.md", at: start))
+        let unclear = vault.finishRenames(slips, notes: try vault.allNotes(), now: start.addingTimeInterval(60))
+        XCTAssertEqual(unclear.first?.letGo, true)
+        XCTAssertTrue(try vault.loadNote(relativePath: shed.relativePath).text.contains("[[Boat]]"))
+        XCTAssertTrue(slips.all().isEmpty)
+    }
+
     func testASlipIsLetGoWhenItIsNotClearAnyMore() {
         let start = Date(timeIntervalSince1970: 1_800_000_000)
         let slip = RenameSlip(oldTitle: "Roof", newTitle: "New roof", oldPath: "Projects/Roof.md", at: start)
-        XCTAssertEqual(slip.standing(titles: ["New roof", "Garden"], oldPathIsThere: false, now: start.addingTimeInterval(60)), .finish)
+        XCTAssertEqual(slip.standing(titles: ["New roof", "Garden"], oldPathIsThere: false, now: start.addingTimeInterval(60)), .finish(to: "New roof"))
+        // Renamed once more on another device: found by its id, the links get the present name.
+        XCTAssertEqual(slip.standing(titles: ["Tin roof", "Garden"], oldPathIsThere: false, presentTitle: "Tin roof", now: start.addingTimeInterval(60)), .finish(to: "Tin roof"))
         XCTAssertEqual(slip.standing(titles: ["Roof", "Garden"], oldPathIsThere: true, now: start.addingTimeInterval(60)), .neverHappened)
         // A note goes by the old name again (made on another device): its links are its own.
         XCTAssertEqual(slip.standing(titles: ["Roof", "New roof"], oldPathIsThere: true, now: start.addingTimeInterval(60)), .letGo)
