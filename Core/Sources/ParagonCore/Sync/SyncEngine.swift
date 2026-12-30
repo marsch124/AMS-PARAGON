@@ -1102,6 +1102,7 @@ public final class SyncEngine {
                 guard !location.task.isDone else { continue }
                 guard state.waitingForReminder.contains(taskID) else {
                     state.waitingForReminder.insert(taskID)
+                    report.tasksNotedForNextRun += 1
                     continue
                 }
                 guard !listsNotMade.contains(listName) else { continue }

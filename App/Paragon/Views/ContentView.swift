@@ -317,6 +317,8 @@ struct ContentView: View {
                     // Build 425: the look for changes, then the waiting list — a few seconds
                     // later after a time in the background.
                     model.drainOutboxAtFront(lookFirst: true)
+                    // Build 425: a sync that iOS stopped when PARAGON was left.
+                    model.syncAgainIfIOSStoppedOne()
                     // Build 317: tasks ticked on a widget, and the focus timer's Live Activity.
                     model.applyWidgetTicks()
                     model.syncFocusActivity()
