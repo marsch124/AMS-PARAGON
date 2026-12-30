@@ -6316,6 +6316,9 @@ final class AppModel: ObservableObject {
             // its project (`targetID`), which goes straight in.
             if CaptureItem.asksForProjectChooser(url), item.targetID == nil {
                 askForProject(item)
+            } else if frontPausePending, keepForLater(item) {
+                // Build 425: with the waiting list, a few seconds later (`drainOutboxAtFront`).
+                lastCaptureMessage = "Saved. It goes into its note in a moment."
             } else {
                 capture(item)
             }
@@ -7425,6 +7428,7 @@ final class AppModel: ObservableObject {
         fetchCloudFiles()
         let root: URL = vault.rootURL
         let config: VaultConfig = vault.config
+        let asked = Date().addingTimeInterval(-60)  // a copy's date is its minute
         Task { [weak self] in
             let outcome: Result<VaultBackup?, Error> = await AppModel.offMain {
                 Result { try Vault(rootURL: root, config: config).makeBackup(reason: "daily") }
@@ -7443,7 +7447,9 @@ final class AppModel: ObservableObject {
                     self.insidePartDay = today
                 }
                 self.dailyBackupFailed = nil
-                if let made { self.log("backup saved: \(made.folderName)") }
+                // Build 425: only a copy made now; one handed back because it is tried again
+                // later (`CopyCheck.saysUnchanged`) was saved before.
+                if let made, made.date >= asked { self.log("backup saved: \(made.folderName)") }
                 self.refreshBackups()
             case .failure(let error):
                 // Build 414: a copy that failed leaves the day open and is tried again in a

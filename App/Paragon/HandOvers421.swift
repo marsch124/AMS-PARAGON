@@ -261,6 +261,7 @@ extension AppModel {
     private static var wentAwayAt: Date?
     /// Until when the waiting list is left alone (`NewerCopyWait.pauseAtFront`).
     private static var frontPauseUntil: Date?
+    private static var frontPauseNumber = 0
 
     func noteWentAway() { Self.wentAwayAt = Date() }
 
@@ -289,10 +290,14 @@ extension AppModel {
         }
         // Set before the look: a wait that seems over at this moment must not file the line now.
         if pause > 0 { Self.frontPauseUntil = Date().addingTimeInterval(pause) }
+        // Numbered: an older pause that ends must not end a newer one.
+        Self.frontPauseNumber += 1
+        let number = Self.frontPauseNumber
         if lookFirst { checkForExternalChanges() }
         guard pause > 0, let root = vault?.rootURL else { _ = drainOutbox(); return }
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(pause))
+            guard Self.frontPauseNumber == number else { return }
             Self.frontPauseUntil = nil
             guard let self, self.vault?.rootURL == root else { return }
             self.checkForExternalChanges()
@@ -333,6 +338,7 @@ extension AppModel {
         let done = vault.finishRenames(slips, notes: notes)
         guard !done.isEmpty else { return }
         for one in done {
+            if one.titlePutRight { log("rename finished after a stop: the note now carries its title \u{201C}\(one.title)\u{201D}") }
             if one.letGo {
                 log("rename after a stop not finished: no note is called \u{201C}\(one.slip.newTitle)\u{201D} now; links to \u{201C}\(one.slip.oldTitle)\u{201D} were left as they are")
             } else {

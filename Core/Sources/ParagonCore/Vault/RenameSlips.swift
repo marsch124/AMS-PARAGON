@@ -66,6 +66,8 @@ public struct RenameFinished: Equatable, Sendable {
     public var failed: [String] = []
     /// Nothing was touched, because it was not clear any more what the note is called.
     public var letGo = false
+    /// The note's own title was written (the stop came between the file's move and that write).
+    public var titlePutRight = false
 }
 
 /// The slips of renames under way, on this device only: one small file, written whole.
@@ -133,9 +135,15 @@ public extension Vault {
         var notes = notes
         for slip in slips.all() {
             let oldThere = CloudFiles.exists(url(for: slip.oldPath))
+            var repaired = false
             if !oldThere, let newPath = slip.newPath, newPath != slip.oldPath, now.timeIntervalSince(slip.at) <= RenameSlip.keptFor,
                let index = notes.firstIndex(where: { $0.relativePath == newPath }),
-               notes[index].displayTitle.caseInsensitiveCompare(slip.oldTitle) == .orderedSame {
+               notes[index].displayTitle.caseInsensitiveCompare(slip.oldTitle) == .orderedSame,
+               // Only when the write really never happened: the file is as old as before the
+               // rename (a move keeps its date) and does not remember its old place yet. A
+               // note changed since, here or elsewhere, was given its old title on purpose.
+               (notes[index].modifiedAt ?? .distantFuture) <= slip.at,
+               !notes[index].formerPaths.contains(slip.oldPath) {
                 // The file has its new name and its old words: the write that was cut off.
                 var titled = notes[index].headingRenamed(from: slip.oldTitle, to: slip.newTitle)
                 titled.frontmatter.set("title", slip.newTitle)
@@ -143,14 +151,16 @@ public extension Vault {
                 // Not written now (still coming, changed meanwhile): the slip waits.
                 guard let saved = try? save(titled) else { continue }
                 notes[index] = saved
+                repaired = true
             }
             let titles = notes.filter { !$0.isConflictCopy }.map(\.displayTitle)
             let present = slip.projectID.flatMap { id in notes.first { !$0.isConflictCopy && $0.ownProjectID == id } }?.displayTitle
             switch slip.standing(titles: titles, oldPathIsThere: oldThere, presentTitle: present, now: now) {
             case .finish(let title):
                 let result = saveEach(notes) { $0.retargeting(slip.oldTitle, to: title) }
-                if !result.saved.isEmpty || !result.failed.isEmpty {
-                    done.append(RenameFinished(slip: slip, title: title, rewritten: result.saved.count, failed: result.failed))
+                if repaired || !result.saved.isEmpty || !result.failed.isEmpty {
+                    done.append(RenameFinished(slip: slip, title: title, rewritten: result.saved.count, failed: result.failed,
+                                               titlePutRight: repaired))
                 }
             case .letGo:
                 // Said only when a link still names the old title: otherwise nothing is amiss.
