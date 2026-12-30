@@ -367,4 +367,34 @@ final class Fix425SyncTests: XCTestCase {
         for _ in 1...2 { try await phone.run() }
         XCTAssertEqual(try vault.loadNote(relativePath: "Projects/Trip.md").tasks.map { $0.status == .cancelled }, [false, true])
     }
+
+    // Review 1: held still AFTER the last write to Reminders, before the notes are written.
+    func testARunHeldStillBeforeItWritesTheNotesWritesNoOldTick() async throws {
+        try note("Trip", "- [ ] Call Ann >2027-01-12\n")
+        try await engine.run()
+        store.simulateUserEdit(identifier: try reminder("Call Ann").identifier) { $0.isCompleted = true; $0.completedAt = self.clock }
+        try await store.ensureList(named: "Errands")
+        _ = try await store.create(ReminderRecord(listName: "Trip", title: "Buy map"))
+        // A tick and a new line come from Reminders: no write to Reminders is needed before
+        // the notes. The clock jumps an hour once the notes and Reminders have been read.
+        var held = false
+        let start = Date()
+        engine.wallClock = { held ? start.addingTimeInterval(3600) : start }
+        store.beforeFetch = { held = true }
+        do {
+            try await engine.run()
+            XCTFail("the run went on")
+        } catch SyncEngineError.stopped(let reason) {
+            XCTAssertEqual(reason, .tookTooLong)
+        }
+        let text = try vault.loadNote(relativePath: "Projects/Trip.md").text
+        XCTAssertFalse(text.contains("[x]"), "an old tick was written")
+        XCTAssertFalse(text.contains("Buy map"), "an old line was written")
+        engine.wallClock = { Date() }
+        store.beforeFetch = nil
+        try await engine.run()
+        let tasks = try vault.loadNote(relativePath: "Projects/Trip.md").tasks
+        XCTAssertEqual(tasks.map(\.title), ["Call Ann", "Buy map"])
+        XCTAssertEqual(tasks.map(\.isDone), [true, false])
+    }
 }

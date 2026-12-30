@@ -1155,6 +1155,8 @@ public final class SyncEngine {
                 var appended = task
                 let toAppend = task
                 updateNote(path) { note in
+                    // On a newer copy of the note that already has the line: not a second time.
+                    if note.tasks.contains(where: { $0.id == toAppend.id }) { return false }
                     appended = note.append(task: toAppend)
                     return true
                 }
@@ -1208,6 +1210,13 @@ public final class SyncEngine {
         }
 
         // 6. Persist notes and state first, then the marker writes that depend on them.
+        // Build 425 (review 1): a run that was held still writes no note either. Its ticks and
+        // the lines it took in were read long ago; the links go back and the next run does it.
+        do { try checkMayWrite() } catch {
+            persistNotesOrForget(writing: false)
+            try? vault.save(syncState: state, deviceID: deviceID)
+            throw error
+        }
         persistNotesOrForget()
         if report.writesFailed > 10 { report.warnings.append("\(report.writesFailed) changes in all could not be written this time.") }
         state.lastRun = now()
@@ -1255,6 +1264,8 @@ public final class SyncEngine {
             do {
                 try await write.update(updated)
             } catch {
+                // Stopped: none of the others would be written either, and it is no fault.
+                if case SyncEngineError.stopped = error { break }
                 // The link exists; the next run puts the marker on the reminder through reconcile.
                 report.warnings.append("Could not tag the reminder \"\(updated.title)\"; it will be retried.")
             }
