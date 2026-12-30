@@ -7806,6 +7806,15 @@ final class AppModel: ObservableObject {
         // while it is being made must not start a second sync.
         isSyncing = true
         defer { isSyncing = false }
+        // Build 425 (SYNC-10): a sync that has not ended after five minutes says so. It is
+        // not ended by force: it may still be alive, and two at once are worse than a wait.
+        let stillRunning = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(SyncRunLimit.saysStillRunningAfter))
+            guard !Task.isCancelled, let self, self.isSyncing else { return }
+            self.log("sync: " + SyncRunLimit.stillRunningWords)
+            self.flash(SyncRunLimit.stillRunningWords)
+        }
+        defer { stillRunning.cancel() }
         // Review round 8: with the settings as the file holds them now (the other device may
         // have set a list apart since this one last read them).
         if vault.reloadConfigIfChanged() { objectWillChange.send() }
@@ -7813,7 +7822,7 @@ final class AppModel: ObservableObject {
         guard self.vault === vault else { return }
         do {
             guard try await remindersStore.requestAccess() else {
-                errorMessage = "PARAGON needs full access to Reminders. You can grant it in \(DeviceWords.systemSettings) › Privacy & Security › Reminders."
+                sayQuietSyncProblem("PARAGON needs full access to Reminders. You can grant it in \(DeviceWords.systemSettings) › Privacy & Security › Reminders.", quietly: quietly)
                 return
             }
             // The sync works off the main thread, so it gets a vault object of its own (hardening-19);
@@ -7823,7 +7832,8 @@ final class AppModel: ObservableObject {
             let engine = SyncEngine(vault: engineVault, store: remindersStore,
                                     deviceID: deviceID, config: vault.config)
             // Build 332: what was deleted on this device goes without the two-minute wait.
-            let toldRemoved = removedHere
+            // Build 425 (SYNC-9): not one removed a moment ago, while its Undo is still offered.
+            let toldRemoved = RemovedHere.handedToSync(removedHereDates, wait: QuietSyncAfterRemoval.waitAfterDelete - 1)
             engine.removedHere = toldRemoved
             // Build 425: the changed dates this sync reads; one changed while it runs is not among them.
             let changesRead = changeSyncCount
@@ -7832,6 +7842,8 @@ final class AppModel: ObservableObject {
             case .finished(let finished):
                 report = finished
                 syncStoppedToAsk = false
+                quietSyncProblemSaid = nil
+                restartedAfterStop = false
                 // Handled, whatever became of each: the reminder is gone, or the task was
                 // in a note after all. What he removed while the sync ran stays for the next,
                 // and so does a removal Reminders refused: it is still his own.
@@ -7898,13 +7910,38 @@ final class AppModel: ObservableObject {
             refreshSafety()
             refreshAlarms()
             await forgetDeletedListsKeptApart(in: vault)
+        } catch SyncEngineError.stopped(let reason) {
+            // Build 425 (SYNC-5): the run was held still for long (or told to end) and stopped
+            // before its next write. Nothing is wrong; one fresh run follows when the app is
+            // awake again, never a second one in a row.
+            log("sync stopped half-way (\(reason.rawValue)); nothing was written from the old reading")
+            guard self.vault === vault else { return }
+            reload()
+            refreshAlarms()
+            if SyncRunLimit.startsAfresh(after: reason), !restartedAfterStop {
+                restartedAfterStop = true
+                afterUpdate { [weak self] in Task { await self?.syncNow(quietly: true) } }
+            }
         } catch {
-            errorMessage = error.localizedDescription
+            sayQuietSyncProblem(error.localizedDescription, quietly: quietly)
             if self.vault === vault {
                 reload()
                 refreshAlarms()
             }
         }
+    }
+
+    /// Build 425 (SYNC-8): what a sync could not do. A sync he pressed always says it; a timed
+    /// one says the same thing once, not every 15 minutes, until a sync has finished again.
+    private var quietSyncProblemSaid: String?
+    /// Build 425 (SYNC-5): one fresh run was already started after a run that stopped half-way.
+    private var restartedAfterStop = false
+
+    private func sayQuietSyncProblem(_ words: String, quietly: Bool) {
+        log("sync problem\(quietly ? " (timed)" : ""): \(words)")
+        guard !quietly || QuietSyncProblem.says(words, lastSaid: quietSyncProblemSaid) else { return }
+        quietSyncProblemSaid = quietly ? words : nil
+        errorMessage = words
     }
 
     /// Review round 8: a list this device set apart that is no longer in Reminders is forgotten,
