@@ -122,14 +122,39 @@ final class Fix425VoiceTests: XCTestCase {
         older.recordedAt = start.addingTimeInterval(-86_400)
         older.summaryPending = true
         let note = Note(relativePath: "Resources/Buy milk.md", kind: .resource, text: older.noteText(today: day, timeZone: zone))
-        XCTAssertFalse(VoiceKeeping.isNote(note.text, recordedAt: start, timeZone: zone))
-        XCTAssertTrue(VoiceKeeping.isNote(note.text, recordedAt: older.recordedAt, timeZone: zone))
-        XCTAssertFalse(VoiceKeeping.isNote("Buy milk.", recordedAt: start, timeZone: zone))
         XCTAssertNil(VoiceKeeping.waitingNote(for: "Buy milk.", recordedAt: start, in: [note], timeZone: zone))
         XCTAssertNotNil(VoiceKeeping.waitingNote(for: "Buy milk.", recordedAt: older.recordedAt, in: [note], timeZone: zone))
         // An entry of an older build has no time: only a single match counts.
         XCTAssertNotNil(VoiceKeeping.waitingNote(for: "Buy milk.", recordedAt: nil, in: [note], timeZone: zone))
         XCTAssertNil(VoiceKeeping.waitingNote(for: "Buy milk.", recordedAt: nil, in: [note, note], timeZone: zone))
+    }
+
+    func testANoteFiledInAnotherTimeZoneIsStillFound() throws {
+        func note(_ at: Date, _ place: TimeZone, _ name: String) -> Note {
+            var t = thought("Buy milk.")
+            t.recordedAt = at
+            t.summaryPending = true
+            return Note(relativePath: name, kind: .resource, text: t.noteText(today: day, timeZone: place))
+        }
+        func found(_ notes: [Note]) -> String? {
+            VoiceKeeping.waitingNote(for: "Buy milk.", recordedAt: start, in: notes, timeZone: zone)?.relativePath
+        }
+        let tokyo = TimeZone(identifier: "Asia/Tokyo")!, nepal = TimeZone(identifier: "Asia/Kathmandu")!
+        XCTAssertEqual(found([note(start, tokyo, "A.md")]), "A.md")
+        XCTAssertEqual(found([note(start, nepal, "A.md")]), "A.md")
+        // The clock has changed: written in summer time (+2), the present zone is winter time (+1).
+        XCTAssertEqual(found([note(start, TimeZone(secondsFromGMT: 7200)!, "A.md")]), "A.md")
+        // An hour apart: the exact one wins, in any order; without an exact one, none.
+        let hour = note(start.addingTimeInterval(-3600), zone, "B.md")
+        XCTAssertEqual(found([hour, note(start, zone, "A.md")]), "A.md")
+        XCTAssertNil(found([hour, note(start, tokyo, "A.md")]))
+        XCTAssertNil(found([note(start, zone, "A.md"), note(start, zone, "C.md")]))
+        // Its own note has its summary already: the other one does not get it.
+        var done = note(start, zone, "A.md")
+        done.text = done.text.replacingOccurrences(of: VoiceThought.pendingLine, with: "Milk is needed.")
+        XCTAssertNil(found([hour, done]))
+        // Seven minutes later is no time zone.
+        XCTAssertNil(found([note(start.addingTimeInterval(420), zone, "A.md")]))
     }
 
     func testNothingWaitsForEver() {

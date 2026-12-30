@@ -322,7 +322,7 @@ extension VoiceRecorder {
         }
         if reading == work { reading = nil }
         if answer == .late, fetching.now, mayCome { return .notNow }
-        if away.wasAway, answer == .late || answer == .failed { return .notNow }
+        if away.wasAway, mayCome, answer == .late || answer == .failed { return .notNow }
         return answer
     }
 
@@ -559,8 +559,7 @@ extension VoiceRecorder {
             let here = CloudFiles.exists(vault.url(for: path)) ? path
                 : (model.notes.first { ($0.relativePath as NSString).lastPathComponent == name }
                     // Build 425: renamed since: found by the words it holds and its time.
-                    ?? model.notes.first { $0.text.contains("\nsource: voice") && VoiceKeeping.isNote($0.text, recordedAt: kept.recordedAt)
-                        && VoiceKeeping.holds(kept.words ?? "", in: $0.text) })?.relativePath
+                    ?? VoiceKeeping.noteOf(recordedAt: kept.recordedAt, words: kept.words ?? "", in: model.notes))?.relativePath
             guard let here else {
                 Self.update(kept) { $0.state = .wordsFiled; $0.stateSince = Date() }
                 model.flash("The note of this recording was not found, so nothing was changed. Its sound is still here.", seconds: 8)
