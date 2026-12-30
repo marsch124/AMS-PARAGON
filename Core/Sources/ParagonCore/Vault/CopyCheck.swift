@@ -36,6 +36,21 @@ enum CopyCheck {
         }.joined(separator: "\n")
     }
 
+    /// A copy with files left out is tried again, but not at every look: a file that can never
+    /// be read would otherwise make a new copy each time.
+    static let triesAgainAfter: TimeInterval = 6 * 3600
+
+    /// Whether the last copy says the notes are as they are now, so no new copy is needed.
+    static func saysUnchanged(last: String, now current: String, lastMade: Date, at now: Date) -> Bool {
+        if last == current { return true }
+        guard last.contains(skippedMark) else { return false }
+        let plain = last.split(separator: "\n", omittingEmptySubsequences: false)
+            .map { $0.hasSuffix(skippedMark) ? String($0.dropLast(skippedMark.count)) : String($0) }
+            .joined(separator: "\n")
+        let age = now.timeIntervalSince(lastMade)
+        return plain == current && age >= 0 && age < triesAgainAfter
+    }
+
     /// The list of a copy, when it is on this device. Never waits for iCloud.
     static func list(of copy: URL) -> String? {
         let url = copy.appendingPathComponent(listName)

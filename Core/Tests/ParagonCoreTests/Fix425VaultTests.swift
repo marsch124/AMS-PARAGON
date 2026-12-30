@@ -129,6 +129,12 @@ final class Fix425VaultTests: XCTestCase {
         XCTAssertEqual(marked, "Areas/Home.md@1800000000.0@10\nProjects/Roof.md@1800000000.5@120@skipped\nAreas/Gone.md@0.0@0@away")
         XCTAssertNotEqual(marked, list, "the next copy must not take the notes for unchanged")
         XCTAssertEqual(CopyCheck.marking(skipped: [], in: list), list)
+        // Tried again, but not at every look: after six hours.
+        let made = Date(timeIntervalSince1970: 1_800_000_000)
+        XCTAssertTrue(CopyCheck.saysUnchanged(last: list, now: list, lastMade: made, at: made.addingTimeInterval(86_400)))
+        XCTAssertTrue(CopyCheck.saysUnchanged(last: marked, now: list, lastMade: made, at: made.addingTimeInterval(600)))
+        XCTAssertFalse(CopyCheck.saysUnchanged(last: marked, now: list, lastMade: made, at: made.addingTimeInterval(7 * 3600)))
+        XCTAssertFalse(CopyCheck.saysUnchanged(last: marked, now: list + "\nAreas/New.md@1800000003.0@5", lastMade: made, at: made.addingTimeInterval(600)))
     }
 
     // MARK: VAULT-8 — a whole copy is not walked again

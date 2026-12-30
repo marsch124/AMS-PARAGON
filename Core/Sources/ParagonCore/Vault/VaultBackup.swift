@@ -252,10 +252,11 @@ public extension Vault {
                 .compactMap { $0 as? URL }
                 .filter { $0.pathExtension.lowercased() == "md" }
                 .count) ?? 0
+            // Whichever says more: a note the copy left out is named in both by older builds.
             let skipped = Self.missingNotes(in: url)
             return VaultBackup(folderName: name, date: date, noteCount: count,
                                reason: parts.count > 1 ? parts[1] : "manual", subfolder: subfolder,
-                               missingNotes: facts.flatMap { found in skipped.map { $0 + found.notesNotThere } })
+                               missingNotes: facts.flatMap { found in skipped.map { max($0, found.notesNotThere) } })
         }
         .sorted { $0.date > $1.date }
     }
@@ -556,7 +557,7 @@ public extension Vault {
         }
         if let last,
            let lastSignature = try? String(contentsOf: last.url.appendingPathComponent("signature.txt"), encoding: .utf8),
-           lastSignature == signature {
+           CopyCheck.saysUnchanged(last: lastSignature, now: signature, lastMade: last.backup.date, at: now) {
             return nil
         }
         // The last copy's folder, to take unchanged pictures from (outside copies only).
