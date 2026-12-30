@@ -238,7 +238,7 @@ extension AppModel {
             flash("Writing the meeting up again\u{2026} This can take a few minutes.", seconds: 12)
             switch await VoiceRecorder.writeUpMeeting(said, locale: locale, within: 600) {
             case .done(let title, let summary, _, let actions): answer = .done(title: title, summary: summary, tasks: actions)
-            case .late: answer = .late
+            case .late: answer = .late()
             case .none: answer = .none
             }
         } else {

@@ -295,14 +295,20 @@ extension VoiceRecorder {
     /// file. It says what happened (`VoiceWaiting.Read`) instead of "nil": words, nothing heard,
     /// a file that cannot be opened, a model that is not here, or not done within `seconds`.
     /// When the time runs out the work is stopped, so it never runs on beside the next read.
-    static func read(sound url: URL, wanted: Locale, within seconds: Double) async -> VoiceWaiting.Read {
+    static func read(sound url: URL, wanted: Locale, within seconds: Double, recordedAt: Date) async -> VoiceWaiting.Read {
         guard let file = try? AVAudioFile(forReading: url) else {
             VoiceLog.note("Words from the kept sound: the file cannot be opened.")
             return .unreadable
         }
         // Empty although the file is there: cut off, not silent.
         guard file.length > 0 else { return .unreadable }
-        let work = Task { @MainActor () -> VoiceWaiting.Read in await readNow(file, wanted: wanted) }
+        // Build 425: fetching Apple's speech model is no try, but only for the first days.
+        let mayCome = VoiceKeeping.modelMayStillCome(recordedAt: recordedAt)
+        let fetching = Fetching()
+        let work = Task { @MainActor () -> VoiceWaiting.Read in
+            let answer = await readNow(file, wanted: wanted, fetching: fetching)
+            return answer == .notNow && !mayCome ? .failed : answer
+        }
         reading = work
         // Build 425: time in which PARAGON was put away (or the Mac slept) is no reading time.
         let away = AwayWatch()
@@ -315,11 +321,15 @@ extension VoiceRecorder {
             VoiceLog.note("Words from the kept sound: not done within \(Int(seconds)) seconds.")
         }
         if reading == work { reading = nil }
+        if answer == .late, fetching.now, mayCome { return .notNow }
         if away.wasAway, answer == .late || answer == .failed { return .notNow }
         return answer
     }
 
-    private static func readNow(_ file: AVAudioFile, wanted: Locale) async -> VoiceWaiting.Read {
+    /// Whether a read is fetching the speech model at this moment.
+    @MainActor private final class Fetching { var now = false }
+
+    private static func readNow(_ file: AVAudioFile, wanted: Locale, fetching: Fetching) async -> VoiceWaiting.Read {
         // Build 386: Swedish on his iPhone has no speech model, only the dictation model.
         // Build 415 (finding 28): only a model of the SAME language reads it. Apple's "nearest"
         // language would write Swedish as English nonsense.
@@ -353,7 +363,9 @@ extension VoiceRecorder {
             // Build 425: the model is not here and cannot be fetched now (no internet): no try.
             do {
                 if let install = try await AssetInventory.assetInstallationRequest(supporting: [module]) {
+                    fetching.now = true
                     try await install.downloadAndInstall()
+                    fetching.now = false
                 }
             } catch {
                 VoiceLog.note("Words from the kept sound: the speech model is not here yet: \(error.localizedDescription)")
@@ -404,7 +416,8 @@ extension VoiceRecorder {
     /// Kept sounds whose words could not be written at Stop: written and filed now, as if just
     /// recorded (their own time stays in the note). Called with the late summaries.
     @MainActor static var filingKept = false
-    /// Build 425: asked for again while a run was on (Try again, or PARAGON came to the front).
+    /// Build 425: **Try again** pressed while a run was on. Only that: coming to the front must not use
+    /// up the tries of a recording.
     @MainActor static var filingWantedAgain = false
     /// Build 425: said once per opening that a recording waits for Apple's speech model.
     @MainActor static var saidModelMissing = false
@@ -459,10 +472,7 @@ extension VoiceRecorder {
         if !isRecording && !isWriting { Self.adoptUnfinishedSounds(except: sound?.url) }
         // Build 375 (review): one run at a time, and never during a recording.
         guard !Self.keptSounds.isEmpty, !isRecording, !isWriting else { return }
-        guard !Self.filingKept else {
-            Self.filingWantedAgain = true
-            return
-        }
+        guard !Self.filingKept else { return }
         Self.filingKept = true
         defer {
             Self.filingKept = false
@@ -474,6 +484,7 @@ extension VoiceRecorder {
         }
         let model = AppModel.shared
         await model.vaultOnceOpen()
+        var saidTry = false
         for listed in Self.keptSounds {
             if isRecording || isWriting { return }
             guard var kept = Self.current(listed) else { continue }
@@ -496,7 +507,7 @@ extension VoiceRecorder {
             var step = VoiceWaiting.next(kept, soundThere: there)
             if step == .readSound, let url {
                 let read = await Self.read(sound: url, wanted: Locale(identifier: kept.locale),
-                                           within: VoiceWaiting.readLimit(duration: kept.duration))
+                                           within: VoiceWaiting.readLimit(duration: kept.duration), recordedAt: kept.recordedAt)
                 // A recording that started meanwhile stopped the read: nothing is decided from it.
                 if isRecording || isWriting || round != before { return }
                 step = VoiceWaiting.next(kept, soundThere: true, read: read)
@@ -509,8 +520,10 @@ extension VoiceRecorder {
                 // still holds them.
                 if there, let path = kept.note { Self.letGo(kept, words: kept.words ?? "", note: path) } else { Self.forget(kept) }
             case .wait(let tries):
-                if tries == (kept.tries ?? 0), !Self.saidModelMissing, Self.onScreen {
-                    Self.saidModelMissing = true
+                // A failed try is said once per run; one that could not run, once until PARAGON is closed.
+                let failed = tries > (kept.tries ?? 0)
+                if failed ? !saidTry : !Self.saidModelMissing, Self.onScreen {
+                    if failed { saidTry = true } else { Self.saidModelMissing = true }
                     model.flash("A recording could not be written yet. PARAGON tries again by itself. \(Self.whereKept)", seconds: 8)
                 }
                 Self.update(kept) { $0.tries = tries }
@@ -545,8 +558,9 @@ extension VoiceRecorder {
             let name = (path as NSString).lastPathComponent
             let here = CloudFiles.exists(vault.url(for: path)) ? path
                 : (model.notes.first { ($0.relativePath as NSString).lastPathComponent == name }
-                    // Build 425: renamed since: found by the words it holds.
-                    ?? model.notes.first { $0.text.contains("\nsource: voice") && VoiceKeeping.holds(kept.words ?? "", in: $0.text) })?.relativePath
+                    // Build 425: renamed since: found by the words it holds and its time.
+                    ?? model.notes.first { $0.text.contains("\nsource: voice") && VoiceKeeping.isNote($0.text, recordedAt: kept.recordedAt)
+                        && VoiceKeeping.holds(kept.words ?? "", in: $0.text) })?.relativePath
             guard let here else {
                 Self.update(kept) { $0.state = .wordsFiled; $0.stateSince = Date() }
                 model.flash("The note of this recording was not found, so nothing was changed. Its sound is still here.", seconds: 8)
@@ -628,7 +642,7 @@ extension VoiceRecorder {
         if thought.summaryPending {
             Self.remember(LateSummary(path: filed.path, transcript: thought.transcript, locale: kept.locale,
                                       day: kept.day, english: english, meeting: thought.isMeeting ? true : nil,
-                                      project: project))
+                                      project: project, recordedAt: thought.recordedAt))
         }
         if keepSound {
             VoiceLog.note("A kept recording was filed from the words heard; its sound could not be read and stays in Recordings waiting.")
@@ -647,6 +661,7 @@ extension VoiceRecorder {
             $0.stateSince = nil
             $0.tries = 0
         }
+        if Self.filingKept { Self.filingWantedAgain = true }
         await fileKeptSounds()
         // Words already in a note and a sound that still cannot be read: back to how it stood.
         if !Self.filingKept, let now = Self.current(kept), now.note != nil, VoiceWaiting.isAutomatic(now) {

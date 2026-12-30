@@ -157,7 +157,7 @@ final class CaptureDictation: ObservableObject {
 
         // Review of build 350: while a thought is being recorded the microphone is his
         // recording's; dictation would take the audio session away from it. Build 365: the Mac too.
-        if #available(iOS 26.0, macOS 26.0, *), VoiceRecorder.shared.isRecording {
+        if #available(iOS 26.0, macOS 26.0, *), VoiceRecorder.shared.isRecording || VoiceRecorder.shared.isStarting {
             problem = "A thought is being recorded. Stop it first."
             return
         }
