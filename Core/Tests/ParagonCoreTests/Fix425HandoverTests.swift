@@ -27,6 +27,23 @@ final class Fix425HandoverTests: XCTestCase {
         XCTAssertEqual(try index().project(withID: "p-0123456789ab")?.relativePath, renamed.relativePath)
     }
 
+    // Review 3: link, then unlink, while the project is not here yet.
+    func testALaterStewardMessageNeverOvertakesAnEarlierOne() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let link = EventBridge.Message(.link, event: "e1", path: "Projects/Shed.md", id: "a", sent: now - 60)
+        let unlink = EventBridge.Message(.unlink, event: "e1", id: "b", sent: now - 30)
+        let other = EventBridge.Message(.unlink, event: "e2", id: "c", sent: now - 20)
+        XCTAssertEqual(StewardLink.turn(of: link, notes: [], now: now), .wait)
+        var order = StewardLink.Order()
+        order.stays(link, now: now)
+        XCTAssertFalse(order.mayTake(unlink))
+        XCTAssertTrue(order.mayTake(other))
+        // After a day nothing is held up by it any more.
+        var later = StewardLink.Order()
+        later.stays(link, now: now + 25 * 3600)
+        XCTAssertTrue(later.mayTake(unlink))
+    }
+
     // HAND-2
     func testAStewardMessageWaitsADayForItsProjectAndThenGoesToTheInbox() throws {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
