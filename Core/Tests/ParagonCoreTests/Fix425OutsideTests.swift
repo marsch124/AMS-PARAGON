@@ -125,6 +125,30 @@ final class Fix425OutsideTests: XCTestCase {
         XCTAssertEqual(snapshot.settled([snapshot.items[0].tick(at: Date())!]).dueToday, 0)
     }
 
+    // MARK: The share sheet
+
+    /// Two links, one the beginning of the other: each is kept whole, the words with the first.
+    func testSeveralSharedLinksAreAnItemEach() throws {
+        let links = ["https://example.com/a", "https://example.com/a/b", "https://example.com/a"].compactMap(URL.init(string:))
+        let shared = CaptureItem(text: "For the shed", url: links[0], files: ["x/1.jpg"], targetID: "p-3fa2c19b07de", as: .material)
+        let items = shared.split(over: links)
+        XCTAssertEqual(items.map { $0.url?.absoluteString }, ["https://example.com/a", "https://example.com/a/b"])
+        XCTAssertEqual(items[0], shared)
+        XCTAssertNil(items[1].files)
+        XCTAssertEqual(items[1].targetID, shared.targetID)
+        XCTAssertTrue(items[1].lineText.contains("(https://example.com/a/b)"))
+        XCTAssertEqual(Material.line(text: items[1].text, url: items[1].url).address, "https://example.com/a/b")
+        XCTAssertNotEqual(items[0].id, items[1].id)
+        // One link, or none: the item as it was.
+        XCTAssertEqual(CaptureItem(id: shared.id, text: "Milk", createdAt: shared.createdAt).split(over: []).count, 1)
+
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("fix425-\(UUID().uuidString)")
+        folders.append(folder)
+        let outbox = CaptureOutbox(fileURL: folder.appendingPathComponent("capture-outbox.jsonl"))
+        try outbox.append(items)
+        XCTAssertEqual(Set(outbox.peek().map(\.id)), Set(items.map(\.id)))
+    }
+
     // MARK: Calendars
 
     func testSwitchingEveryCalendarOffShowsNone() {

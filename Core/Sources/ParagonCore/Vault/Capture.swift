@@ -82,6 +82,19 @@ public struct CaptureItem: Codable, Equatable, Identifiable, Sendable {
         self.createdAt = createdAt
     }
 
+    /// Build 425: one share with several links becomes one item for each link, since an item (and
+    /// a line of a project's material) holds one. The words and the files stay with the first.
+    public func split(over links: [URL]) -> [CaptureItem] {
+        var seen = Set<String>()
+        let links = links.filter { seen.insert($0.absoluteString).inserted }
+        var first = self
+        first.url = links.first
+        return [first] + links.dropFirst().map { link in
+            CaptureItem(text: "", url: link, target: target, asTask: asTask, createdAt: createdAt,
+                        targetID: targetID, as: targetID == nil ? nil : .material)
+        }
+    }
+
     public static let urlScheme = "amspara"
 
     private enum Keys: String, CodingKey {
@@ -296,7 +309,13 @@ public struct CaptureOutbox: Sendable {
     }()
 
     public func append(_ item: CaptureItem) throws {
-        try append(raw: try Self.encoder.encode(item))
+        try append([item])
+    }
+
+    /// Several lines in one write (build 425): all of them are there, or none.
+    public func append(_ items: [CaptureItem]) throws {
+        guard !items.isEmpty else { return }
+        try append(raw: Data(try items.map { try Self.encoder.encode($0) }.joined(separator: [0x0A])))
     }
 
     /// Items waiting in the outbox, oldest first. Lines that fail to decode are skipped
