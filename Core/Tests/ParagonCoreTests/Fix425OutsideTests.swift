@@ -94,6 +94,18 @@ final class Fix425OutsideTests: XCTestCase {
         XCTAssertEqual(press.moment(now: pressed.addingTimeInterval(-60)), pressed.addingTimeInterval(-60))
     }
 
+    /// While iCloud still lists the notes: what is here is ticked at once, what is not waits.
+    func testATickIsMadeAtOnceWhenItsTaskIsHereAndWaitsWhenItIsNot() {
+        let note = home("- [ ] Water the plants\n- [x] Paint the door\n")
+        guard case .tick = tick("Water the plants").outcome(in: note, notesStillArriving: false, listStillComing: true)
+        else { return XCTFail("its task is here") }
+        XCTAssertEqual(tick("Sand the bench").outcome(in: note, notesStillArriving: false, listStillComing: true), .wait)
+        XCTAssertEqual(tick("Sand the bench").outcome(in: nil, notesStillArriving: false, listStillComing: true), .wait)
+        XCTAssertEqual(tick("Paint the door").outcome(in: note, notesStillArriving: false, listStillComing: true), .gone)
+        XCTAssertEqual(tick("Water the plants").outcome(in: note, notesStillArriving: false, noteBeingUpdated: true,
+                                                        listStillComing: true), .wait)
+    }
+
     // MARK: The numbers
 
     func testATaskDueByItsDeadlineLeavesTheCountWhenTicked() {

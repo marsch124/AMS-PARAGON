@@ -66,8 +66,17 @@ public struct WidgetTick: Codable, Equatable, Sendable {
     /// `noteUnreadable`: the note's file is here but cannot be read. That may pass, so the tick
     /// waits, but for a day at most from the first time it was seen (`markingUnreadable`); a
     /// file that stays broken would keep it waiting for ever without a word.
+    ///
+    /// `listStillComing` (build 425): iCloud is still telling this device which notes there are.
+    /// A tick whose open task is here is made at once; a task that is not here may stand in a
+    /// note not listed yet, so its tick waits instead of being dropped.
     public func outcome(in note: Note?, notesStillArriving: Bool, noteBeingUpdated: Bool = false,
-                        noteUnreadable: Bool = false, now: Date = Date()) -> Outcome {
+                        noteUnreadable: Bool = false, listStillComing: Bool = false, now: Date = Date()) -> Outcome {
+        if listStillComing {
+            let found = outcome(in: note, notesStillArriving: true, noteBeingUpdated: noteBeingUpdated,
+                                noteUnreadable: noteUnreadable, now: now)
+            return found == .gone && !isDone(in: note) ? .wait : found
+        }
         guard let note else {
             if noteUnreadable {
                 guard let since = unreadableSince else { return .wait }

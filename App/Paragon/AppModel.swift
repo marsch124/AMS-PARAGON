@@ -1669,6 +1669,8 @@ final class AppModel: ObservableObject {
                 // At once: the Inbox and the folders just made are on screen, not in ten seconds.
                 self.reload()
                 self.drainOutbox()
+                // Build 425: the ticks that waited for a note not listed yet.
+                self.applyWidgetTicks()
                 self.updateHealthLine()
                 return
             }
