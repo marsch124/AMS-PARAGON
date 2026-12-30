@@ -10,6 +10,12 @@ import Foundation
 ///   in 422's order: after the part that comes before it, or above the template's first part.
 ///   Material goes to the foot of the note, where the app adds it to any project.
 /// - **Done when** goes under the template's **Outcome** when it has no "Done when" (`otherNames`).
+/// - **The template's sample tasks stay out** (build 425, his yes of 29 Dec): every open task
+///   line that stands in the template itself. A ticked or called-off line stays, and so does
+///   everything that is not a task. + New › Project still starts with them.
+/// - **A question that got its answer is not repeated** (build 425): under a heading that gets
+///   an answer to Done when, Why, First step or What could stop it, the template's own plain
+///   lines that end in a question mark go. Everything else under it stays.
 /// - A heading of the template that gets no answer stays as the template has it.
 /// - The template's facts (the lines between the `---` rules) are taken; the project's own
 ///   always win: a new id, the title, the deadline, who it is shared with, the idea it was
@@ -84,14 +90,15 @@ public extension MakeProject {
         // At the front of a line a name like "# Roof" or "- [ ] list" would be a heading or a
         // task: there it goes in as plain words.
         let plainTitle = plain(title).joined(separator: " ")
-        let own = note.lines.map { line -> String in
+        let own = withoutSampleTasks(note).map { line -> String in
             guard line.contains(mark) else { return line }
             let atFront = line.trimmingCharacters(in: .whitespaces).hasPrefix(mark)
             return line.replacingOccurrences(of: mark, with: atFront ? plainTitle : title)
         }
         let parts = chapters(answers: answers, words: words, voiceTitle: voiceTitle, taskLines: taskLines, mapLine: mapLine)
-        let templateTasks = note.tasks.count
-        note.lines = fitting(parts, into: own)
+        // The tasks that stay in from the template: the ticked and called-off ones.
+        let templateTasks = note.tasks.count - sampleTaskLines(note).count
+        note.lines = fitting(parts, into: withoutAnsweredQuestions(own, parts: parts))
 
         // The project's own facts always win.
         note.frontmatter.set("type", ParaKind.project.frontmatterType)
@@ -111,6 +118,57 @@ public extension MakeProject {
         let found = note.tasks.map(\.title)
         guard found.count >= templateTasks + wanted.count, wanted.allSatisfy(found.contains) else { return nil }
         return note
+    }
+
+    /// **A sample task**: a line of the template that the app reads as an open task, step or
+    /// not, dated or not. By line number. (Not a line inside a code block: that is no task.)
+    internal static func sampleTaskLines(_ template: Note) -> Set<Int> {
+        Set(template.tasks.filter { $0.status == .open }.map(\.lineIndex))
+    }
+
+    /// The template's lines without its sample tasks. Of two empty lines that then meet, one goes.
+    internal static func withoutSampleTasks(_ template: Note) -> [String] {
+        dropping(sampleTaskLines(template), from: template.lines)
+    }
+
+    private static func dropping(_ gone: Set<Int>, from lines: [String]) -> [String] {
+        guard !gone.isEmpty else { return lines }
+        func blank(_ line: String) -> Bool { line.trimmingCharacters(in: .whitespaces).isEmpty }
+        var kept: [String] = []
+        var justDropped = false
+        for (index, line) in lines.enumerated() {
+            if gone.contains(index) {
+                justDropped = true
+                continue
+            }
+            if justDropped, blank(line), let last = kept.last, blank(last) { continue }
+            justDropped = false
+            kept.append(line)
+        }
+        return kept
+    }
+
+    /// The lines without the questions he answered (see the top of this file). Only between
+    /// the heading and the next heading of any level.
+    internal static func withoutAnsweredQuestions(_ lines: [String], parts: [Chapter]) -> [String] {
+        let all = headings(in: lines)
+        var gone = Set<Int>()
+        for part in parts where [doneWhenHeading, whyHeading, firstStepHeading, obstaclesHeading].contains(part.heading) && !part.lines.isEmpty {
+            let names = [part.heading] + (otherNames[part.heading] ?? [])
+            guard let own = names.lazy.compactMap({ name in
+                all.first { $0.level >= 2 && Note.isHeading(lines[$0.index], titled: name) }
+            }).first else { continue }
+            let stop = all.first { $0.index > own.index }?.index ?? lines.count
+            // A code block under the heading is left whole.
+            var fenced = false
+            for index in (own.index + 1)..<max(stop, own.index + 1) {
+                let words = lines[index].trimmingCharacters(in: .whitespaces)
+                if words.hasPrefix("```") || words.hasPrefix("~~~") { fenced.toggle(); continue }
+                let isPlain = !["- ", "* ", "+ ", ">", "|"].contains { words.hasPrefix($0) }
+                if !fenced, isPlain, words.hasSuffix("?") { gone.insert(index) }
+            }
+        }
+        return dropping(gone, from: lines)
     }
 
     /// A part of the template that is the same thing under another name: the standard Project

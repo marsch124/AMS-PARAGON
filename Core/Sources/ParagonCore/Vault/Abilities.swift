@@ -35,13 +35,15 @@ public struct Abilities: Codable, Equatable, Sendable {
     /// What this PARAGON understands. A word goes in here in the same commit as the code that
     /// keeps its promise. **Build 421:** `targetID` (a line goes straight into the project with
     /// that id), `key` (the same key is never added twice), `pickProject` (the project chooser:
-    /// `amspara://capture?…&pick=project`). Still to come: `filemateGroup`, `worked`.
+    /// `amspara://capture?…&pick=project`).
+    /// **Build 425:** `doneByKey` (a tick on a project's map finds its task by `targetID` and `key`,
+    /// `SeedboardTick425.swift`). Still to come: `filemateGroup`, `worked`.
     ///
     /// **For a reader:** this file is never taken back when PARAGON is removed from a device,
     /// so the file alone does not prove PARAGON is there. An app in the group asks the system
     /// as well whether a link name of PARAGON's opens (`amspara-pick`) before it offers a
     /// button; an app outside the group can only ask that.
-    public static let paragon: [String] = ["targetID", "key", "pickProject"]
+    public static let paragon: [String] = ["targetID", "key", "pickProject", "doneByKey"]
 
     private enum Keys: String, CodingKey { case build, can }
 

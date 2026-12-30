@@ -379,6 +379,9 @@ public enum MakeProject {
         /// captured twice, and only one of them became the project.
         public var sameBefore: Int
         public var at: Date
+        /// Build 425: `sameBefore` counted a line with and without its hidden mark as the same.
+        /// Nil in a slip of an older build: then only the very line counts.
+        public var marksPassedOver: Bool?
 
         public init(key: String, projectPath: String, projectID: String, title: String, inboxPath: String?,
                     noteWords: String? = nil, taskBlock: [String]? = nil, sameBefore: Int = 1, at: Date = Date()) {
@@ -391,6 +394,7 @@ public enum MakeProject {
             self.taskBlock = taskBlock
             self.sameBefore = sameBefore
             self.at = at
+            self.marksPassedOver = true
         }
     }
 
@@ -400,9 +404,23 @@ public enum MakeProject {
             return InboxNotes.lines(in: inbox.text).filter { $0.text == words }.count
         }
         if let block = slip.taskBlock {
-            return inbox.tasks.filter { inbox.taskBlock(for: $0) == block }.count
+            return inbox.tasks.filter { says(inbox.taskBlock(for: $0), block, slip) }.count
         }
         return 0
+    }
+
+    /// Whether these lines are the idea's. A sync (of another device) can give a line its
+    /// hidden `^t` mark between the project and this look: a mark the slip did not know is
+    /// passed over (build 425). Every other letter has to be the same.
+    static func says(_ lines: [String]?, _ block: [String], _ slip: Slip) -> Bool {
+        guard let lines else { return false }
+        if lines == block { return true }
+        guard slip.marksPassedOver == true, lines.count == block.count else { return false }
+        return zip(lines, block).allSatisfy { now, was in
+            if now == was { return true }
+            guard TaskParser.parse(line: was)?.id == nil, let id = TaskParser.parse(line: now)?.id else { return false }
+            return now.replacingOccurrences(of: " ^" + id, with: "") == was
+        }
     }
 
     /// The Inbox note without the idea's line; nil when the line is out already (fewer lines
@@ -417,7 +435,9 @@ public enum MakeProject {
                   InboxNotes.remove(line, from: &changed) != nil else { return nil }
             return changed
         }
-        if let block = slip.taskBlock, let task = inbox.tasks.first(where: { inbox.taskBlock(for: $0) == block }),
+        if let block = slip.taskBlock,
+           let task = inbox.tasks.first(where: { inbox.taskBlock(for: $0) == block })
+               ?? inbox.tasks.first(where: { says(inbox.taskBlock(for: $0), block, slip) }),
            changed.removeTaskBlock(for: task) != nil {
             return changed
         }

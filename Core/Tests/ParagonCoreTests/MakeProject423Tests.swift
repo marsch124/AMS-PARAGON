@@ -84,7 +84,8 @@ final class MakeProject423Tests: XCTestCase {
     /// template's own name) when the template has no "Done when".
     /// An answer goes under the template's heading of that name (any case), below what the
     /// template has there; a part with no heading of its own is added in 422's order; a
-    /// heading with no answer stays; the first task stands below the template's sample task.
+    /// heading with no answer stays. Build 425: the template's sample task and the questions he
+    /// answered are left out.
     func testAnswersGoUnderTheTemplatesHeadingsAndTheRestIsAdded() throws {
         let vault = try newVault()
         let made = try vault.projectToMake(answers: answers, key: "n-1", words: "Build a shed for the bikes",
@@ -98,8 +99,8 @@ final class MakeProject423Tests: XCTestCase {
         XCTAssertEqual(read.lines.filter { Note.headingLevel($0) > 0 },
                        ["# Bike shed", "## Idea", "## Outcome", "## why", "## First step",
                         "## What could stop it", "## Tasks", "## Notes", "## Log", "## Material"])
-        XCTAssertTrue(read.body.contains("# Bike shed\n\nStarted 2026-12-29.\n\n## Idea\n\nBuild a shed for the bikes\n\n## Outcome\n\nWhat does \"done\" look like?\n\nFour bikes stand dry.\n\n## why\n\nWhat changes when this is done?\n\nThe hall is full.\n\n## First step\n\nMeasure the yard\n\n## What could stop it\n\nFrost in January\n\n## Tasks\n\n- [ ] Define the outcome\n- [ ] Measure the yard\n\n## Notes\n\n## Log\n\n- 2026-12-29: Project created\n\n## Material\n\n"), read.body)
-        XCTAssertEqual(read.tasks.map(\.title), ["Define the outcome", "Measure the yard"])
+        XCTAssertTrue(read.body.contains("# Bike shed\n\nStarted 2026-12-29.\n\n## Idea\n\nBuild a shed for the bikes\n\n## Outcome\n\nFour bikes stand dry.\n\n## why\n\nThe hall is full.\n\n## First step\n\nMeasure the yard\n\n## What could stop it\n\nFrost in January\n\n## Tasks\n\n- [ ] Measure the yard\n\n## Notes\n\n## Log\n\n- 2026-12-29: Project created\n\n## Material\n\n"), read.body)
+        XCTAssertEqual(read.tasks.map(\.title), ["Measure the yard"])
         XCTAssertEqual(Material.lines(in: read).map(\.title), ["Mind map"])
         // The mind map's outline still finds each answer.
         let outline = MakeProject.outline(of: read)
@@ -172,7 +173,7 @@ final class MakeProject423Tests: XCTestCase {
         XCTAssertEqual(read.displayTitle, "- [ ] Roof #2 {{date}}")
         // The name at the front of a template line is plain words, not a task.
         XCTAssertEqual(read.lines.first, "- Roof #2 {{date}}")
-        XCTAssertEqual(read.tasks.map(\.title), ["Sample", "Call roofer #3 t9f9f9f and ask for a price"])
+        XCTAssertEqual(read.tasks.map(\.title), ["Call roofer #3 t9f9f9f and ask for a price"])
         XCTAssertEqual(read.lines.filter { Note.headingLevel($0) > 0 }, ["## Idea", "## Done when", "## Why", "## First step", "## Tasks"])
         XCTAssertTrue(Material.lines(in: read).isEmpty)
         for words in ["fix the roof", "[Bad](http://x)", "no rain comes in", "issue #14 is closed on {{date}}", "it leaks",

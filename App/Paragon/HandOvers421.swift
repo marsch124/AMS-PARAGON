@@ -44,7 +44,9 @@ extension AppModel {
             guard let inboxBefore else { return false }
             return inboxBefore.relativePath == note.relativePath && inboxBefore.text == note.text
         }
-        switch index.place(for: item, arriving: vault.isArriving, firstMiss: handOverFirstMiss[item.id]) {
+        // Build 425: a project whose file is only not downloaded is on its way too.
+        let arriving = NoteIndex.projectMayArrive(for: item, arriving: vault.isArriving, notesWaiting: notesWaitingForCloud.count)
+        switch index.place(for: item, arriving: arriving, firstMiss: handOverFirstMiss[item.id]) {
         case .asItSays:
             let note = try vault.capture(item, today: DateOnly(item.createdAt), filesRoot: filesRoot)
             if let mark, makesTask { handOverMarksFiled.insert(mark) }
@@ -61,7 +63,7 @@ extension AppModel {
             }
         case .wait:
             // Not while the folder's list is still coming: that is no look for the project yet.
-            if handOverFirstMiss[item.id] == nil, !vault.isArriving { handOverFirstMiss[item.id] = Date() }
+            if handOverFirstMiss[item.id] == nil, !arriving { handOverFirstMiss[item.id] = Date() }
             handOverWaitingNow.insert(item.id)
             log("capture: the project \(item.targetID ?? "?") is not on this device yet; the line waits")
             throw VaultError.notDownloadedYet("Its project")
@@ -72,6 +74,25 @@ extension AppModel {
             handOverFirstMiss[item.id] = nil
             log("capture: filed in the Inbox instead of its project (\(detour))")
             return HandOverFiling(note: note, wasThere: wasThere(note), detour: detour)
+        }
+    }
+
+    /// Build 425: a box ticked on a Seedboard board. By project and key when the line names
+    /// them, else by its words in the note it names. True when a task was ticked; throws when
+    /// the line has to wait (said to nobody: the tick is not lost, its task is on its way).
+    func tickFromSeedboard(_ item: CaptureItem, _ done: SeedboardDone, in vault: Vault) throws -> Bool {
+        guard done.namesItsTask else { return try vault.tickSeedboardDone(done, at: item.createdAt, among: notes) }
+        switch try vault.tickByKey(done, in: index, at: item.createdAt,
+                                   arriving: vault.isArriving || !notesBeingUpdated.isEmpty) {
+        case .ticked: return true
+        case .doneAlready: return false
+        case .notThere:
+            log("capture: a tick from Seedboard found no task with its key (\(done.key ?? "none"))")
+            return false
+        case .wait:
+            handOverWaitingNow.insert(item.id)
+            handOverWaitSaid.insert(item.id)
+            throw VaultError.notDownloadedYet("Its task")
         }
     }
 
@@ -128,7 +149,9 @@ extension AppModel {
         guard let vault, !vault.isArriving, !notes.isEmpty else { return }
         let group = Self.outboxURL.deletingLastPathComponent()
         do {
-            let list = ShareProjects(build: BuildStamp.number, projects: ShareProjects.projects(in: index))
+            let before = notesWaitingForCloud.isEmpty ? [] : ShareProjects.read(inGroup: group)?.projects ?? []
+            let list = ShareProjects(build: BuildStamp.number,
+                                     projects: ShareProjects.projects(in: index, before: before, waiting: notesWaitingForCloud.count))
             if try list.write(inGroup: group) { log("share sheet: \(list.projects.count) projects listed") }
         } catch {
             log("share sheet: the project list could not be written: \(error.localizedDescription)")

@@ -94,6 +94,15 @@ public extension NoteIndex {
     /// project made on another device a minute ago is on its way.
     static let handOverSecondLook: TimeInterval = 5 * 60
 
+    /// Build 425: how long a line waits while some notes are listed and not downloaded: its
+    /// project may be one of them. Not for ever, for a file may never come.
+    static let handOverCloudWait: TimeInterval = 7 * 24 * 3600
+
+    /// Whether a project that is "not here" may still be on its way.
+    static func projectMayArrive(for item: CaptureItem, arriving: Bool, notesWaiting: Int, now: Date = Date()) -> Bool {
+        arriving || (notesWaiting > 0 && now.timeIntervalSince(item.createdAt) < handOverCloudWait)
+    }
+
     /// Where the line goes.
     /// - `arriving`: the folder is still coming from iCloud; a project that is "not here" may
     ///   only be not listed yet, so the line waits.

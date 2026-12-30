@@ -92,7 +92,7 @@ extension AppModel {
         state.busy = true
         defer { state.busy = false }
         // A project still coming from iCloud is not "missing": wait, and every message waits with it.
-        if notesWaitingForCloud.isEmpty, notesBeingUpdated.isEmpty { handleStewardMessages() }
+        if vault?.isArriving == false, notesWaitingForCloud.isEmpty, notesBeingUpdated.isEmpty { handleStewardMessages() }
         refreshStewardEvents()
         writeStewardList(force: true)
         askStewardDone()
@@ -105,6 +105,19 @@ extension AppModel {
         guard !waiting.isEmpty else { return }
         flushPendingEdits()
         for message in waiting {
+            // Build 425: a project that is not here yet is waited for, a day; then the task's
+            // words go into the Inbox.
+            switch StewardLink.turn(of: message, notes: notes) {
+            case .now: break
+            case .wait: continue
+            case .inbox(let item):
+                guard let vault, (try? vault.capture(item)) != nil else { continue }
+                store.done(message, in: .toParagon)
+                log("Steward: a task's project is not here; filed in the Inbox")
+                reload()
+                flash("A task from Steward is in the Inbox: its project is not on this device.", seconds: 8)
+                continue
+            }
             switch StewardLink.apply(message, to: notes) {
             case .leave:
                 continue
@@ -166,9 +179,12 @@ extension AppModel {
     /// The project list for Steward. `force` writes even when nothing changed (start, coming to the front);
     /// without it nothing is written unless the list differs from the last one.
     func writeStewardList(force: Bool = false) {
-        guard vault != nil else { return }
-        let projects = StewardLink.projectList(from: notes)
+        // Build 425: never a short list while the notes are still arriving.
+        guard let vault, !vault.isArriving else { return }
         let state = stewardState
+        let waiting = notesWaitingForCloud
+        let before = waiting.isEmpty ? [] : state.lastWritten ?? state.store.list(EventBridge.ProjectList.self, .projects)?.projects ?? []
+        let projects = StewardLink.keeping(before, in: StewardLink.projectList(from: notes), waiting: waiting)
         guard force || !StewardLink.sameProjects(projects, state.lastWritten) else { return }
         state.store.put(EventBridge.ProjectList(written: Date(), projects: projects), .projects)
         state.lastWritten = projects

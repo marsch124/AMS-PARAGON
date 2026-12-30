@@ -108,13 +108,18 @@ public struct CaptureItem: Codable, Equatable, Identifiable, Sendable {
             let done = SeedboardDone(words: try c.decode(String.self, forKey: .words),
                                      board: try c.decodeIfPresent(String.self, forKey: .board) ?? "",
                                      place: try c.decodeIfPresent(String.self, forKey: .place) ?? "inbox",
-                                     path: try c.decodeIfPresent(String.self, forKey: .path))
+                                     path: try c.decodeIfPresent(String.self, forKey: .path),
+                                     targetID: (try? c.decodeIfPresent(String.self, forKey: .targetID)) ?? nil,
+                                     key: (try? c.decodeIfPresent(String.self, forKey: .key)) ?? nil)
             self.init(id: UUID(), text: done.words, target: .inbox, asTask: false,
                       createdAt: try c.decodeIfPresent(Date.self, forKey: .when) ?? Date(), seedboardDone: done)
             return
         }
         self.init(id: try c.decode(UUID.self, forKey: .id), text: try c.decode(String.self, forKey: .text),
-                  url: try c.decodeIfPresent(URL.self, forKey: .url), target: try c.decode(CaptureTarget.self, forKey: .target),
+                  url: try c.decodeIfPresent(URL.self, forKey: .url),
+                  // Build 425: also as a plain word (`"target":"inbox"`), as a link says it.
+                  target: try (try? c.decode(String.self, forKey: .target)).map { CaptureTarget(queryValue: $0) }
+                      ?? c.decode(CaptureTarget.self, forKey: .target),
                   asTask: try c.decode(Bool.self, forKey: .asTask), createdAt: try c.decode(Date.self, forKey: .createdAt),
                   files: try c.decodeIfPresent([String].self, forKey: .files))
         // Build 421: the three optional fields. A field of another shape than a word (a
@@ -132,6 +137,8 @@ public struct CaptureItem: Codable, Equatable, Identifiable, Sendable {
             try c.encode(done.board, forKey: .board)
             try c.encode(done.place, forKey: .place)
             try c.encodeIfPresent(done.path, forKey: .path)
+            try c.encodeIfPresent(done.targetID, forKey: .targetID)
+            try c.encodeIfPresent(done.key, forKey: .key)
             try c.encode(createdAt, forKey: .when)
             return
         }
@@ -216,12 +223,17 @@ public struct SeedboardDone: Equatable, Sendable {
     public var words: String
     /// The board's title, for the log only.
     public var board: String
-    /// "inbox" or "note".
+    /// "inbox", "note", or since build 425 "project" (by `targetID` and `key`).
     public var place: String
     /// For "note": the note's place in the folder, e.g. "Projects/Summer cabin.md".
     public var path: String?
+    /// Build 425, for "project": the project's id and the task's key (`SeedboardTick425.swift`).
+    public var targetID: String?
+    public var key: String?
 
-    public init(words: String, board: String, place: String, path: String? = nil) {
+    public init(words: String, board: String, place: String, path: String? = nil, targetID: String? = nil, key: String? = nil) {
+        self.targetID = targetID
+        self.key = key
         self.words = words
         self.board = board
         self.place = place
@@ -236,13 +248,21 @@ public extension Vault {
     /// comes back. It never creates a task. Throws only `notDownloadedYet` (the note is still coming
     /// from iCloud), so the line waits for a later try.
     @discardableResult
-    func tickSeedboardDone(_ done: SeedboardDone, at date: Date = Date()) throws -> Bool {
+    /// Build 425: `notes`: when the named note is not at its place any more, the project that
+    /// was there before it was renamed or moved (`former-paths`).
+    func tickSeedboardDone(_ done: SeedboardDone, at date: Date = Date(), among notes: [Note] = []) throws -> Bool {
         var note: Note
         if done.place == "inbox" {
             guard CloudFiles.exists(url(for: config.inboxFile)) else { return false }
             note = try loadNote(relativePath: config.inboxFile)
         } else {
-            guard let path = done.path, isNotePath(path), CloudFiles.exists(url(for: path)) else { return false }
+            guard done.place != SeedboardDone.projectPlace, var path = done.path, isNotePath(path) else { return false }
+            if !CloudFiles.exists(url(for: path)) {
+                // "Not there" may be "not listed yet": the line waits.
+                if isArriving { throw VaultError.notDownloadedYet(path) }
+                guard let now = notes.projectOnce(at: path)?.relativePath, CloudFiles.exists(url(for: now)) else { return false }
+                path = now
+            }
             note = try loadNote(relativePath: path)
         }
         func key(_ task: TaskItem) -> String {
@@ -437,11 +457,35 @@ public struct CaptureOutbox: Sendable {
             guard !raw.isEmpty else { continue }
             if let item = try? decoder.decode(CaptureItem.self, from: raw) {
                 read.append(Line(item: item, raw: raw))
+            } else if let (half, line) = gluedLine(in: raw) {
+                // Build 425: another app's whole line, glued onto one that was cut off.
+                unread.append(half)
+                read.append(line)
             } else {
                 unread.append(raw)
             }
         }
         return (read, unread)
+    }
+
+    /// A whole line at the end of a damaged one: a writer was stopped half-way, and the next
+    /// app added its line without a line break. The cut-off half, and the line. Nil when what
+    /// follows is not a line this build reads from its first letter to the last.
+    private static func gluedLine(in raw: Data) -> (half: Data, line: Line)? {
+        // A whole object is a newer app's line, not two glued together.
+        guard raw.first == 0x7B, (try? JSONSerialization.jsonObject(with: raw)) == nil else { return nil }
+        let bytes = [UInt8](raw)
+        guard bytes.count > 3 else { return nil }
+        var tries = 0
+        for at in stride(from: bytes.count - 2, to: 0, by: -1) where bytes[at] == 0x7B && bytes[at + 1] == 0x22 {
+            tries += 1
+            guard tries <= 20 else { return nil }
+            let rest = Data(bytes[at...])
+            if let item = try? decoder.decode(CaptureItem.self, from: rest) {
+                return (Data(bytes[..<at]), Line(item: item, raw: rest))
+            }
+        }
+        return nil
     }
 
     /// Puts lines into the unread file, each only once however often it is handed in (a run
