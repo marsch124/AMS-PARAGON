@@ -416,7 +416,10 @@ public struct Note: Equatable, Identifiable, Sendable {
         open.markOpen()
         guard replace(task: open) else { return nil }
         var current = lines
-        let below = live.lineIndex + 1
+        // Build 425: the line for next time stands after the task's steps and the text under it
+        // (`lastLineOfBlock`). One a build before 425 wrote stands right under the task: its
+        // steps then read as the new line's, so the task's own block ends at itself.
+        let below = lastLineOfBlock(ofTaskAt: live.lineIndex) + 1
         guard below < current.count, live.madeNextTime(current[below], calendar: calendar) else { return false }
         current.remove(at: below)
         lines = current
@@ -456,12 +459,17 @@ public struct Note: Equatable, Identifiable, Sendable {
     /// The tag that marks a project's next action.
     public static let nextActionTag = "next"
 
-    /// Inserts a task line right after another line, keeping the indent of the given task.
+    /// Inserts a task line after another line, keeping the indent of the given task.
+    ///
+    /// Build 425: when that line is a task, **after everything that belongs to it** — its small
+    /// steps and the text under it. Every caller puts a repeat's line for next time here; right
+    /// under the ticked line it stood between the task and its steps, and the finished steps
+    /// became the new copy's.
     @discardableResult
     public mutating func insert(task: TaskItem, afterLine lineIndex: Int) -> TaskItem {
         var current = lines
         var inserted = task.withIDForNewRepeat(avoiding: Set(tasks.compactMap(\.id)), in: relativePath)
-        let at = min(max(lineIndex + 1, 0), current.count)
+        let at = min(max(lastLineOfBlock(ofTaskAt: lineIndex) + 1, 0), current.count)
         inserted.lineIndex = at
         current.insert(inserted.serialized, at: at)
         lines = current

@@ -37,6 +37,20 @@ public enum TaskIDMasking {
         }
         guard !candidates.isEmpty else { return edited }
 
+        // Build 425: first, a line whose words are unchanged and stand only once on each side
+        // keeps its own marker wherever it stands now. Going only in order (below), a task
+        // moved above another lost its marker, and a new line typed there could take it.
+        var moved: [Int: String] = [:]   // line in the edited text -> marker
+        let carrierCount = Dictionary(carriers.map { ($0.line, 1) }, uniquingKeysWith: +)
+        let candidateCount = Dictionary(candidates.map { (editedLines[$0], 1) }, uniquingKeysWith: +)
+        let own = Dictionary(carriers.filter { carrierCount[$0.line] == 1 && candidateCount[$0.line] == 1 }
+            .map { ($0.line, $0.id) }, uniquingKeysWith: { a, _ in a })
+        if !own.isEmpty {
+            for i in candidates { if let id = own[editedLines[i]] { moved[i] = id } }
+            carriers.removeAll { own[$0.line] != nil }
+            candidates.removeAll { moved[$0] != nil }
+        }
+
         // Anchors: carriers whose text is unchanged, matched to candidates in order so the
         // sequence never crosses itself.
         var anchors: [(carrier: Int, candidate: Int)] = []
@@ -73,6 +87,7 @@ public enum TaskIDMasking {
             candidateCursor = boundary.candidate + 1
         }
 
+        for (line, id) in moved { assignment[line] = id }
         for (line, id) in assignment {
             editedLines[line] = editedLines[line] + " ^" + id
         }
