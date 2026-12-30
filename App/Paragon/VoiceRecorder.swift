@@ -760,7 +760,7 @@ final class VoiceRecorder {
         thought.remark = why
         guard !thought.isEmpty else {
             // Build 425: only a sound without any words goes; in doubt it stays, and is listed.
-            if VoiceThought.clean(said).isEmpty || keptSound == nil { Self.forget(waiting) }
+            if VoiceKeeping.saysNothing(said) || keptSound == nil { Self.forget(waiting) }
             await showActivity(.init(stage: .nothing, words: soundProblem == nil ? "Nothing heard — nothing saved"
                                         : "The sound could not be kept and no words were heard. Is the \(Self.device) full?", title: "", tasksFound: 0, length: length, intoToday: intoToday),
                                endAfter: 60)
@@ -964,7 +964,7 @@ final class VoiceRecorder {
         for old in Activity<VoiceActivityAttributes>.activities where old.activityState == .active || old.activityState == .stale {
             if let words {
                 let state = VoiceCardState(stage: .nothing, words: words, title: "", tasksFound: 0, length: "", kept: true)
-                await old.end(ActivityContent(state: state, staleDate: nil), dismissalPolicy: .after(Date().addingTimeInterval(VoiceLiveSummary.cardStays)))
+                await old.end(ActivityContent(state: state, staleDate: nil), dismissalPolicy: .after(Date().addingTimeInterval(600)))
             } else {
                 await old.end(nil, dismissalPolicy: .immediate)
             }
@@ -2113,8 +2113,11 @@ extension VoiceRecorder {
     /// the note said "still being written" for ever.
     private static func withItsNote(_ late: LateSummary, model: AppModel, vault: Vault) -> LateSummary? {
         guard waiting.contains(late) else { return nil }
-        if CloudFiles.exists(vault.url(for: late.path)) { return late }
         guard let at = waiting.firstIndex(of: late) else { return nil }
+        if CloudFiles.exists(vault.url(for: late.path)) {
+            if late.lostSince != nil { waiting[at].lostSince = nil }
+            return late
+        }
         if let found = VoiceKeeping.waitingNote(for: late.transcript, in: model.notes) {
             waiting[at].path = found.relativePath
             waiting[at].lostSince = nil

@@ -546,7 +546,7 @@ extension VoiceRecorder {
             let here = CloudFiles.exists(vault.url(for: path)) ? path
                 : (model.notes.first { ($0.relativePath as NSString).lastPathComponent == name }
                     // Build 425: renamed since: found by the words it holds.
-                    ?? model.notes.first { VoiceKeeping.holds(kept.words ?? "", in: $0.text) })?.relativePath
+                    ?? model.notes.first { $0.text.contains("\nsource: voice") && VoiceKeeping.holds(kept.words ?? "", in: $0.text) })?.relativePath
             guard let here else {
                 Self.update(kept) { $0.state = .wordsFiled; $0.stateSince = Date() }
                 model.flash("The note of this recording was not found, so nothing was changed. Its sound is still here.", seconds: 8)
@@ -576,7 +576,9 @@ extension VoiceRecorder {
         thought.readWords(replacements: Self.savedWords(), linkTitles: model.voiceLinkTitles())
         guard !thought.isEmpty else {
             // Build 425: in doubt the sound stays.
-            Self.update(kept) { $0.state = .stuck; $0.stateSince = Date() }
+            if VoiceKeeping.saysNothing(words) { Self.forget(kept) } else {
+                Self.update(kept) { $0.state = .stuck; $0.stateSince = Date() }
+            }
             return
         }
         let locale = Locale(identifier: kept.locale)

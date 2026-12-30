@@ -14,6 +14,11 @@ public enum VoiceKeeping {
         return (" " + VoiceThought.looseKey(plain(noteText)) + " ").contains(" " + wanted + " ")
     }
 
+    /// No words at all, or only "stop recording": there is nothing to keep.
+    public static func saysNothing(_ said: String) -> Bool {
+        VoiceThought.clean(VoiceWords.removingStopPhrase(from: said) ?? said).isEmpty
+    }
+
     /// The words without `[[links]]` ("[[Title|as said]]" reads "as said"), without bold marks
     /// and without the small headings of a long thought.
     static func plain(_ text: String) -> String {

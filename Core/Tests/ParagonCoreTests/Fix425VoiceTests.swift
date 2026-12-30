@@ -24,6 +24,8 @@ final class Fix425VoiceTests: XCTestCase {
             XCTAssertTrue(VoiceKeeping.holds(said, in: thought(said).noteText(today: day, timeZone: zone)), said)
         }
         XCTAssertTrue(thought("Stop recording.").isEmpty)
+        XCTAssertTrue(VoiceKeeping.saysNothing("Stop recording."))
+        XCTAssertFalse(VoiceKeeping.saysNothing("Tag garden."))
         XCTAssertEqual(thought("Title shed. It needs a roof.").transcript, "It needs a roof.")
     }
 
