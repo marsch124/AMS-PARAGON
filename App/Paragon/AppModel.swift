@@ -515,6 +515,7 @@ final class AppModel: ObservableObject {
             // The screen a reminder is waiting for is on screen, by whatever route: the kept
             // press is answered (build 267).
             if let waiting = waitingScreen, activeSheet == waiting { waitingScreen = nil }
+            if let asked = askedPage, activeSheet == asked.sheet { askedPage = nil }
             // Build 317: the Live Activity says "stopped" while the stop question is open.
             if activeSheet == .focusStop || oldValue == .focusStop { syncFocusActivity() }
             askWaitingStopQuestion()
@@ -5428,6 +5429,9 @@ final class AppModel: ObservableObject {
     /// the screen now, because the morning reminder asks for **Start the day** through the same
     /// path (`ContentView.answerReminder(opening:)`).
     private var waitingScreen: AppSheet?
+    /// Build 425: the page he asked for himself while another was open (`openAsked`). A slot of
+    /// its own, so it never takes the place of a waiting reminder; it opens after that one.
+    private var askedPage: (sheet: AppSheet, preset: NewNotePreset?)?
 
     /// Build 375: a press of Record a Thought puts a waiting check card away; it comes back
     /// after the recording.
@@ -5448,30 +5452,39 @@ final class AppModel: ObservableObject {
         // Not while the question "What is next for this goal?" is up either (build 271): it
         // is a dialog at the window's root, and a sheet opened over it is two presentations at
         // once. Closing the question calls this again (`whatNext`'s `didSet`).
-        guard activeSheet == nil, whatNext == nil, stewardDone == nil, waitingScreen != nil else { return }
+        guard activeSheet == nil, whatNext == nil, stewardDone == nil,
+              waitingScreen != nil || askedPage != nil else { return }
         afterUpdate {
-            guard self.activeSheet == nil, self.whatNext == nil, self.stewardDone == nil, let sheet = self.waitingScreen else { return }
+            guard self.activeSheet == nil, self.whatNext == nil, self.stewardDone == nil else { return }
+            guard let sheet = self.waitingScreen else {
+                guard let asked = self.askedPage else { return }
+                self.askedPage = nil
+                // Quick capture works without a folder: its words are kept until one is open.
+                guard self.vault != nil || asked.sheet == .quickCapture else { return }
+                if let preset = asked.preset { self.newNotePreset = preset }
+                self.activeSheet = asked.sheet
+                return
+            }
             // Cleared before the vault check: a press that can no longer be answered (the vault
             // was closed meanwhile) is dropped, never left to open a screen hours later.
             self.waitingScreen = nil
-            // Quick capture works without a folder: its words are kept until one is open.
-            guard self.vault != nil || sheet == .quickCapture else { return }
+            guard self.vault != nil else { return self.openWaitingScreen() }
             self.activeSheet = sheet
         }
     }
 
     /// Build 425: a page asked for from outside the open one (⌘N, ⇧⌘N, the capture button of
     /// Control Center). It never takes the place of an open page, whose words would be lost: it
-    /// opens when that one closes. `preset` is kept for it, never given to a New page that is
-    /// open already.
+    /// opens when that one closes. `preset` is handed over only when it opens.
     func openAsked(_ sheet: AppSheet, preset: NewNotePreset? = nil) {
         if activeSheet == sheet { return }
-        if let preset { newNotePreset = preset }
         guard activeSheet != nil || focusQuestionPending || whatNext != nil || stewardDone != nil else {
+            if let preset { newNotePreset = preset }
             activeSheet = sheet
             return
         }
-        openWhenFree(sheet)
+        askedPage = (sheet, preset)
+        openWaitingScreen()
         flash("It opens when this page is closed.")
     }
 

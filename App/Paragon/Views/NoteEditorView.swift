@@ -3178,17 +3178,29 @@ struct SketchSheet: View {
     @State private var loaded = false
     /// A picture made elsewhere, without its drawing: shown, not drawn on.
     @State private var pictureOnly: Image?
-    /// Build 425: neither the drawing nor its picture is on this device yet. Never an empty
-    /// page: Done on that would write over the sketch.
-    @State private var waiting = false
+    /// Build 425: why neither the drawing nor its picture can be shown. Never an empty page:
+    /// Done on that would write over the sketch.
+    enum Missing: Equatable {
+        case coming, absent, unreadable
+
+        var words: String {
+            switch self {
+            case .coming: return "This sketch is still on its way from iCloud. It opens here when it has arrived."
+            case .absent: return "This sketch is not in your notes folder. If you drew it on another device just now, it opens here when it has arrived."
+            case .unreadable: return "This sketch cannot be opened. Its file is damaged."
+            }
+        }
+    }
+    @State private var missing: Missing?
+    private var waiting: Bool { missing == .coming || missing == .absent }
 
     var body: some View {
         NavigationStack {
             Group {
                 if pictureOnly != nil, let path = request.picturePath {
                     PictureZoom(path: path, tint: tint)
-                } else if waiting {
-                    Text("This sketch is not on this device yet. It opens here when iCloud has brought it.")
+                } else if let missing {
+                    Text(missing.words)
                         .font(Txt.value)
                         .foregroundStyle(Color.black.opacity(0.65))
                         .multilineTextAlignment(.center)
@@ -3208,12 +3220,12 @@ struct SketchSheet: View {
                     Button(pictureOnly == nil ? "Cancel" : "Done") { dismiss() }
                         .accessibilityIdentifier("sketch.cancel")
                 }
-                if let path = request.picturePath, !waiting {
+                if let path = request.picturePath, missing == nil {
                     ToolbarItem(placement: pictureOnly == nil ? .topBarTrailing : .cancellationAction) {
                         CopyWordsButton(path: path, tint: tint)
                     }
                 }
-                if pictureOnly == nil, !waiting {
+                if pictureOnly == nil, missing == nil {
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Done") {
                             if let png = picture() {
@@ -3242,15 +3254,30 @@ struct SketchSheet: View {
 
     private func load() {
         defer { loaded = true }
-        waiting = false
         guard let picture = request.picturePath, let vault = model.vault else { return }
-        if Pictures.isSketch(picture), let data = vault.fileData(at: Sketches.drawingPath(for: picture)),
+        var coming = false, damaged = false
+        // Read only when it is here: this looks again every 2 seconds, and reading a file that
+        // is not here makes the app stand still.
+        func data(at path: String) -> Data? {
+            let url = vault.url(for: path)
+            guard CloudFiles.exists(url) else { return nil }
+            guard !CloudFiles.isOnItsWay(url) else {
+                coming = true
+                CloudFiles.startDownload(url)
+                return nil
+            }
+            damaged = true
+            return vault.fileData(at: path)
+        }
+        if Pictures.isSketch(picture), let data = data(at: Sketches.drawingPath(for: picture)),
            let old = try? PKDrawing(data: data) {
             drawing = old
-        } else if let data = vault.fileData(at: picture), let image = UIImage(data: data) {
+            missing = nil
+        } else if let data = data(at: picture), let image = UIImage(data: data) {
             pictureOnly = Image(uiImage: image)
+            missing = nil
         } else {
-            waiting = true
+            missing = coming ? .coming : (damaged ? .unreadable : .absent)
         }
     }
 

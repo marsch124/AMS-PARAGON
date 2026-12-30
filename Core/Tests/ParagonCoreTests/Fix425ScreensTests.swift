@@ -65,6 +65,54 @@ final class Fix425ScreensTests: XCTestCase {
         XCTAssertEqual(flag, 4)
     }
 
+    /// The place marked `|` in `old` must be the one marked `|` in `new`.
+    private func checkPlace(_ old: String, _ new: String, line: UInt = #line) {
+        func split(_ text: String) -> (String, Int) {
+            let at = (text as NSString).range(of: "|").location
+            return (text.replacingOccurrences(of: "|", with: ""), at)
+        }
+        let (a, from) = split(old), (b, to) = split(new)
+        XCTAssertEqual(TextPlace.moved(from, from: a, to: b), to, line: line)
+    }
+
+    /// Two devices put together, or a repeating tick: changes above AND below the cursor.
+    func testTheCursorStaysAtItsWordsWhenSeveralPlacesChanged() {
+        checkPlace("A1 mid| B1", "A2xx mid| B2yy")
+        checkPlace("- [ ] Swim\nMy wo|rds\n- [ ] Run", "- [x] Swim @done(2027-01-05)\n- [ ] Swim >2027-01-12\nMy wo|rds\n- [x] Run")
+        // The same line three times: the middle one stays the middle one.
+        checkPlace("a\nsame\nb\nsa|me\nc\nsame\nd", "a, longer\nnew\nsame\nb\nsa|me\nc\nsame\nd, longer")
+        // Its line is gone: where it stood.
+        checkPlace("a\nb\nmi|ne\nc\nd", "a2\nb\n|c\nd2")
+        // Too long to compare: still its own line.
+        let many = (0..<900).map { "old \($0)" }.joined(separator: "\n"), fresh = (0..<900).map { "new \($0)" }.joined(separator: "\n")
+        checkPlace(many + "\nmy wo|rds\n" + many, fresh + "\nmy wo|rds\n" + fresh)
+        // The most that is compared, with nothing alike, is still quick.
+        let half = (0..<740).map { "old \($0)" }, other = (0..<740).map { "new \($0)" }
+        let began = Date()
+        _ = TextPlace.moved(3000, from: half.joined(separator: "\n"), to: other.joined(separator: "\n"))
+        XCTAssertLessThan(Date().timeIntervalSince(began), 2)
+        // Nothing alike at all: a place inside the new text.
+        XCTAssertLessThanOrEqual(TextPlace.moved(6, from: "abc\ndef\nghi", to: "x\ny"), 3)
+    }
+
+    /// Only the line breaks of a note count; other separators in an old title stay as they are.
+    func testOnlyRealLineBreaksAreTakenOut() {
+        XCTAssertEqual(TaskItem(title: "Buy\r\npaint").serialized, "- [ ] Buy paint")
+        XCTAssertEqual(TaskItem(title: "Buy\u{2028}paint\u{85}now").serialized, "- [ ] Buy\u{2028}paint\u{85}now")
+    }
+
+    func testAFileOnItsWayIsKnownWithoutReadingIt() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("fix425-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let sketch = folder.appendingPathComponent("Sketch.png")
+        XCTAssertFalse(CloudFiles.isOnItsWay(sketch), "Not there at all.")
+        try Data().write(to: CloudFiles.placeholderURL(for: sketch))
+        XCTAssertTrue(CloudFiles.isOnItsWay(sketch))
+        try Data([1]).write(to: sketch)
+        XCTAssertFalse(CloudFiles.isOnItsWay(sketch))
+    }
+
     /// Show words / Make tasks: the offset of the picture is taken before the words are read,
     /// used after (`NoteEditorView.makeTasks`). He typed a line above meanwhile.
     func testMakeTasksAfterTypingAboveLandsUnderThePicture() {
