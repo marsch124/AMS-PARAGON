@@ -284,3 +284,32 @@ extension AppModel {
         }
     }
 }
+
+// MARK: A rename that was cut off (build 425)
+
+extension AppModel {
+    /// The slips of renames under way (`RenameSlips`), on this device only, one file per notes
+    /// folder, beside the slips of Make project.
+    var renameSlips: RenameSlips? {
+        guard let file = makeProjectSlips?.fileURL else { return nil }
+        let name = file.lastPathComponent.replacingOccurrences(of: "make-project-", with: "rename-")
+        return RenameSlips(fileURL: file.deletingLastPathComponent().appendingPathComponent(name))
+    }
+
+    /// Finishes a rename PARAGON was closed in the middle of: the notes that still name the old
+    /// title are rewritten. Not while notes are still coming, or during a sync.
+    func finishRenames() {
+        guard let vault, !vault.isArriving, !isSyncing, notesWaitingForCloud.isEmpty, notesBeingUpdated.isEmpty,
+              let slips = renameSlips, !slips.all().isEmpty else { return }
+        let done = vault.finishRenames(slips, notes: notes)
+        guard !done.isEmpty else { return }
+        for one in done {
+            log("rename finished after a stop: \(one.rewritten) note(s) now say \u{201C}\(one.slip.newTitle)\u{201D}; \(one.failed.count) could not be written")
+        }
+        reload()
+        if let one = done.first(where: { !$0.failed.isEmpty }) {
+            let count = one.failed.count
+            errorMessage = "\(count == 1 ? "One note" : "\(count) notes") could not be written, so \(count == 1 ? "it still says" : "they still say") \u{201C}\(one.slip.oldTitle)\u{201D} instead of \u{201C}\(one.slip.newTitle)\u{201D}. Search for the old name to put them right."
+        }
+    }
+}

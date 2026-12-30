@@ -3316,7 +3316,7 @@ final class AppModel: ObservableObject {
         do {
             // Build 421: the project's hidden id goes into the file with the rename (a copy
             // that claims another project's id gets one of its own: `idToWrite`).
-            let result = try vault.rename(note.withProjectIDWritten(taking: index.idToWrite(for: note)), to: clean, updating: notes)
+            let result = try vault.rename(note.withProjectIDWritten(taking: index.idToWrite(for: note)), to: clean, updating: notes, slips: renameSlips)
             noteMoves.record(from: note.relativePath, to: result.renamed.relativePath)
             reload()
             if selectedNotePath == note.relativePath { selectedNotePath = result.renamed.relativePath }
@@ -6178,6 +6178,8 @@ final class AppModel: ObservableObject {
         finishMakeProjects()
         // Build 423: the same for an Undo of Make project that was closed in the middle.
         finishMakeProjectUndos()
+        // Build 425: a rename the app was closed in the middle of gets its last links.
+        finishRenames()
         // Build 368: the same moments — the vault has opened, the app came to the front — are when
         // Finance Steward's messages are read and the project list is written again.
         defer { syncSteward() }

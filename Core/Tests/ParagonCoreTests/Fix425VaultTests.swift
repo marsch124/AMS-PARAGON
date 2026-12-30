@@ -154,4 +154,60 @@ final class Fix425VaultTests: XCTestCase {
         try FileManager.default.moveItem(at: parked, to: other.appendingPathComponent(garden.relativePath))
         XCTAssertEqual(CopyCheck.facts(of: other)?.notesNotThere, 0)
     }
+
+    // MARK: VAULT-7 — a rename that was cut off is finished at the next start
+
+    private func slips() -> RenameSlips {
+        RenameSlips(fileURL: vault.rootURL.deletingLastPathComponent().appendingPathComponent("rename-\(UUID().uuidString).json"))
+    }
+
+    func testARenameCutOffBeforeItsLinksIsFinishedAtTheNextStart() throws {
+        let slips = slips()
+        defer { try? FileManager.default.removeItem(at: slips.fileURL) }
+        let roof = try vault.createNote(kind: .project, title: "Roof")
+        var garden = try vault.createNote(kind: .project, title: "Garden")
+        garden.text += "\nSee [[Roof]] first.\n"
+        garden = try vault.save(garden)
+        // The app was closed after the note got its new name and before any link was rewritten.
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        slips.add(RenameSlip(oldTitle: "Roof", newTitle: "New roof", oldPath: roof.relativePath, at: start))
+        _ = try vault.rename(roof, to: "New roof")
+        XCTAssertTrue(try vault.loadNote(relativePath: garden.relativePath).text.contains("[[Roof]]"))
+        // The next start.
+        let done = vault.finishRenames(slips, notes: try vault.allNotes(), now: start.addingTimeInterval(60))
+        XCTAssertEqual(done.count, 1)
+        XCTAssertEqual(done.first?.rewritten, 1)
+        XCTAssertTrue(try vault.loadNote(relativePath: garden.relativePath).text.contains("[[New roof]]"))
+        XCTAssertTrue(slips.all().isEmpty)
+    }
+
+    func testAWholeRenameLeavesNoSlipAndASlipThatNeverHappenedTouchesNothing() throws {
+        let slips = slips()
+        defer { try? FileManager.default.removeItem(at: slips.fileURL) }
+        let roof = try vault.createNote(kind: .project, title: "Roof")
+        var garden = try vault.createNote(kind: .project, title: "Garden")
+        garden.text += "\nSee [[Shed]] and [[Roof]].\n"
+        garden = try vault.save(garden)
+        _ = try vault.rename(roof, to: "New roof", updating: try vault.allNotes(), slips: slips)
+        XCTAssertTrue(slips.all().isEmpty)
+        XCTAssertTrue(try vault.loadNote(relativePath: garden.relativePath).text.contains("[[New roof]]"))
+        // Closed before the rename itself: the note still has its old name.
+        let shed = try vault.createNote(kind: .project, title: "Shed")
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        slips.add(RenameSlip(oldTitle: "Shed", newTitle: "Boat house", oldPath: shed.relativePath, at: start))
+        XCTAssertTrue(vault.finishRenames(slips, notes: try vault.allNotes(), now: start.addingTimeInterval(60)).isEmpty)
+        XCTAssertTrue(try vault.loadNote(relativePath: garden.relativePath).text.contains("[[Shed]]"))
+        XCTAssertTrue(slips.all().isEmpty)
+    }
+
+    func testASlipIsLetGoWhenItIsNotClearAnyMore() {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        let slip = RenameSlip(oldTitle: "Roof", newTitle: "New roof", oldPath: "Projects/Roof.md", at: start)
+        XCTAssertEqual(slip.standing(titles: ["New roof", "Garden"], oldPathIsThere: false, now: start.addingTimeInterval(60)), .finish)
+        XCTAssertEqual(slip.standing(titles: ["Roof", "Garden"], oldPathIsThere: true, now: start.addingTimeInterval(60)), .neverHappened)
+        // A note goes by the old name again (made on another device): its links are its own.
+        XCTAssertEqual(slip.standing(titles: ["Roof", "New roof"], oldPathIsThere: true, now: start.addingTimeInterval(60)), .letGo)
+        XCTAssertEqual(slip.standing(titles: ["Garden"], oldPathIsThere: false, now: start.addingTimeInterval(60)), .letGo)
+        XCTAssertEqual(slip.standing(titles: ["New roof"], oldPathIsThere: false, now: start.addingTimeInterval(8 * 86_400)), .letGo)
+    }
 }
