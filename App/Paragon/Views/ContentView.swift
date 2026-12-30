@@ -315,7 +315,8 @@ struct ContentView: View {
             case .active:
                 model.afterUpdate {
                     model.checkForExternalChanges()
-                    model.drainOutbox()
+                    // Build 425: a few seconds later after a time in the background.
+                    model.drainOutboxAtFront()
                     // Build 317: tasks ticked on a widget, and the focus timer's Live Activity.
                     model.applyWidgetTicks()
                     model.syncFocusActivity()
@@ -350,6 +351,8 @@ struct ContentView: View {
                 #if os(iOS)
                 // Build 366: the live page comes back after Hide only when PARAGON was away.
                 if phase == .background { VoiceLiveCenter.shared.wentAway() }
+                // Build 425: how long PARAGON was away decides the pause at the next return.
+                if phase == .background { model.noteWentAway() }
                 #endif
                 // Going to the background (or being quit on iOS): write what is being typed.
                 model.fileWaitingCaptures()

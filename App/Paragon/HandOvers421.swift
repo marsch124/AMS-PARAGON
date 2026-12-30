@@ -253,3 +253,34 @@ extension AppModel {
         return index.note(matching: host)
     }
 }
+
+// MARK: Coming to the front (build 425)
+
+extension AppModel {
+    /// When PARAGON last went to the background on this device.
+    private static var wentAwayAt: Date?
+
+    func noteWentAway() { Self.wentAwayAt = Date() }
+
+    /// The look at the waiting list when PARAGON comes to the front. After a time in the
+    /// background iCloud is behind, so the look comes a few seconds later (`NewerCopyWait`):
+    /// iCloud is asked for the Inbox at once, the screen is not held up, and a line written
+    /// then goes into the newer Inbox instead of making a second version of the old one.
+    func drainOutboxAtFront() {
+        let away = Self.wentAwayAt.map { Date().timeIntervalSince($0) }
+        Self.wentAwayAt = nil
+        guard let vault else { _ = drainOutbox(); return }
+        let inbox = vault.url(for: vault.config.inboxFile)
+        let inCloud = (try? inbox.resourceValues(forKeys: [.isUbiquitousItemKey]))?.isUbiquitousItem == true
+        let pause = NewerCopyWait.pause(awayFor: away, inCloud: inCloud)
+        guard pause > 0 else { _ = drainOutbox(); return }
+        CloudFiles.startDownload(inbox)
+        let root = vault.rootURL
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(pause))
+            guard let self, self.vault?.rootURL == root else { return }
+            self.checkForExternalChanges()
+            _ = self.drainOutbox()
+        }
+    }
+}

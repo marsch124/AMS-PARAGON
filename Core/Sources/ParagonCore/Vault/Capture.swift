@@ -245,6 +245,8 @@ public extension Vault {
             guard let path = done.path, isNotePath(path), CloudFiles.exists(url(for: path)) else { return false }
             note = try loadNote(relativePath: path)
         }
+        // Build 425: never into an older copy while iCloud brings a newer one (`NewerCopyWait`).
+        try stopWhileNewerCopyComes(note.relativePath)
         func key(_ task: TaskItem) -> String {
             var copy = task
             copy.id = nil
@@ -558,6 +560,9 @@ public extension Vault {
                 note = try inboxNote()
             }
         }
+        // Build 425: never into an older copy while iCloud brings a newer one (`NewerCopyWait`):
+        // the line stays in the waiting list, as for a note that is not here yet.
+        try stopWhileNewerCopyComes(note.relativePath)
         // Build 318: a share with pictures or PDFs (`SharedFiles`).
         if let files = item.files, !files.isEmpty {
             return try fileShared(item, into: note, filesRoot: filesRoot)

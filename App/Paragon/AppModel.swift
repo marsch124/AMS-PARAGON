@@ -2042,6 +2042,9 @@ final class AppModel: ObservableObject {
         guard vault != nil, !isSyncing else { return }
         // Build 317: tasks ticked on a widget while PARAGON is open (the Mac's desktop).
         applyWidgetTicks()
+        // Build 425: a line that waited for a newer copy of its note is filed once that copy is
+        // here, or the wait is over (`NewerCopyWait`).
+        if vault?.takeEndedNewerCopyWaits() == true { drainOutbox() }
         // Words a closed editor could not save: tried again here, every ten seconds.
         saveUnsavedWords()
         retryOpenEditors()

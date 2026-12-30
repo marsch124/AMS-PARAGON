@@ -83,6 +83,10 @@ public final class Vault {
         get { RestoreHold.isHeld(rootURL.path) }
         set { RestoreHold.set(newValue, rootURL.path) }
     }
+    /// Build 425: the notes a newer copy is coming for, and since when (`NewerCopyWait`).
+    var newerCopyWaits = NewerCopyWaits()
+    /// For the tests: what iCloud says of a note. Nil in the app.
+    var presenceForNewerCopy: ((String) -> CloudFiles.Presence)?
     private let fm = FileManager.default
 
     /// The one question every write asks first.
