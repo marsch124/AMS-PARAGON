@@ -162,7 +162,8 @@ extension AppModel {
         do {
             let before = notesWaitingForCloud.isEmpty ? [] : ShareProjects.read(inGroup: group)?.projects ?? []
             let list = ShareProjects(build: BuildStamp.number,
-                                     projects: ShareProjects.projects(in: index, before: before, waiting: notesWaitingForCloud.count))
+                                     projects: ShareProjects.projects(in: index, before: before, waiting: notesWaitingForCloud.count,
+                                                                      removed: vault.deletedProjectIDs))
             if try list.write(inGroup: group) { log("share sheet: \(list.projects.count) projects listed") }
         } catch {
             log("share sheet: the project list could not be written: \(error.localizedDescription)")

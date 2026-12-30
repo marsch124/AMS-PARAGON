@@ -333,6 +333,11 @@ final class Fix425HandoverTests: XCTestCase {
         let old = [ShareProjects.Project(id: "p-0123456789ab", title: "Shed")]
         XCTAssertEqual(ShareProjects.projects(in: try index(), before: old, waiting: 1), old)
         XCTAssertEqual(ShareProjects.projects(in: try index(), before: old, waiting: 0), [])
+        // Review 9: one that is in Removed is not on its way.
+        try write("---\ntitle: Shed\ntype: project\nid: p-0123456789ab\n---\n# Shed\n", "Projects/Shed.md")
+        try vault.trash(try vault.loadNote(relativePath: "Projects/Shed.md"))
+        XCTAssertEqual(vault.deletedProjectIDs(), ["p-0123456789ab"])
+        XCTAssertEqual(ShareProjects.projects(in: try index(), before: old, waiting: 1, removed: vault.deletedProjectIDs), [])
     }
 
     // Found by the storage lane: a share is filed exactly once, wherever PARAGON was stopped.

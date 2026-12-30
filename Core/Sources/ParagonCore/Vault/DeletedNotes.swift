@@ -67,6 +67,15 @@ public extension Vault {
         return formatter.date(from: String(name.prefix(15)))
     }
 
+    /// Build 425: the ids of the projects in Deleted, of the files whose words are here.
+    func deletedProjectIDs() -> Set<String> {
+        Set(deletedNotes().filter { $0.kind == .project }.compactMap { deleted -> String? in
+            let file = deletedFolderURL.appendingPathComponent(deleted.fileName)
+            guard !Vault.contentsNotHere(file), let data = try? Data(contentsOf: file), let (text, _) = Vault.decode(data) else { return nil }
+            return Note(relativePath: deleted.originalPath, kind: .project, text: text).ownProjectID
+        })
+    }
+
     /// Deleted notes, most recently deleted first.
     func deletedNotes() -> [DeletedNote] {
         let formatter = Vault.deletedStampFormatter

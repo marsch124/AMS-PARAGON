@@ -46,12 +46,17 @@ public struct ShareProjects: Codable, Equatable, Sendable {
     }
 
     /// Build 425: the list while some notes are still in iCloud only (`waiting`): a project of
-    /// the last list that is not among the notes at all may be one of those, and stays.
-    public static func projects(in index: NoteIndex, before: [Project], waiting: Int) -> [Project] {
+    /// the last list that is not among the notes at all may be one of those, and stays —
+    /// unless it is in Removed (`removed`, its ids; asked for only when there is such a one).
+    public static func projects(in index: NoteIndex, before: [Project], waiting: Int,
+                                removed: () -> Set<String> = { [] }) -> [Project] {
         let now = projects(in: index)
         guard waiting > 0 else { return now }
         let here = Set(now.map(\.id))
-        return now + before.filter { !here.contains($0.id) && index.project(withID: $0.id) == nil }
+        let missing = before.filter { !here.contains($0.id) && index.project(withID: $0.id) == nil }
+        guard !missing.isEmpty else { return now }
+        let gone = removed()
+        return now + missing.filter { !gone.contains($0.id) }
     }
 
     /// The projects whose title holds every word typed, in the list's order. Nothing typed: all.
