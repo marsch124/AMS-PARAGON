@@ -323,7 +323,9 @@ public struct TaskItem: Equatable, Sendable {
         var copy = self
         if let place {
             let day = (dueDate ?? deadline)?.description ?? ""
-            copy.id = TaskItem.steadyID(for: "\(place)\n\(title)\n\(day)\nrepeat", avoiding: used)
+            // One Unicode form: a Mac and an iPhone may spell "é" in a path in two ways.
+            let key = "\(place)\n\(title)\n\(day)\nrepeat".precomposedStringWithCanonicalMapping
+            copy.id = TaskItem.steadyID(for: key, avoiding: used)
             return copy
         }
         var fresh = TaskItem.makeID()

@@ -65,14 +65,47 @@ public final class SyncEngine {
 
     /// SYNC-3: a change to one task line that is made only while the line still reads as the
     /// sync read it. The first time (on the run's own copy) it always does.
-    private func whileAsRead(_ read: TaskItem, at path: String, _ mutate: @escaping (inout Note) -> Bool) -> (inout Note) -> Bool {
+    /// `tick`: the sync's change ticks the task (done in Reminders at that moment). A tick is
+    /// never lost: on a line he changed meanwhile it is set on the line as it reads now, and
+    /// nothing else of the sync's change is.
+    private func whileAsRead(_ read: TaskItem, at path: String, tick: Date? = nil, _ mutate: @escaping (inout Note) -> Bool) -> (inout Note) -> Bool {
         { [unowned self] note in
             guard SyncLineGuard.isAsRead(read, in: note) else {
                 if let id = read.id { self.changedMeanwhile[path, default: []].insert(id) }
-                return false
+                guard let tick, let id = read.id, let fresh = note.tasks.first(where: { $0.id == id }), !fresh.isDone,
+                      fresh.status != .cancelled else { return false }
+                var ticked = fresh
+                ticked.markDone(at: tick)
+                ticked = TaskParser.normalized(ticked)
+                guard note.replace(task: ticked) else { return false }
+                if let next = fresh.nextOccurrence(completedOn: DateOnly(tick)) {
+                    let line = note.tasks.first { $0.id == id }?.lineIndex ?? ticked.lineIndex
+                    if let made = note.insert(task: next, afterLine: line).id { self.insertedNow.insert(made) }
+                }
+                return true
             }
             return mutate(&note)
         }
+    }
+
+    /// Build 425 (FUZZ-5, FUZZ-6): the tasks some OTHER device has already seen ticked in
+    /// Reminders, read once per run from their sync memories; and whether one of those
+    /// memories could not be read (then nothing is known, and no tick is carried over).
+    private var ticksSeenElsewhere: (ids: Set<String>, unsure: Bool)?
+    private func tickSeenElsewhere(_ taskID: String?) -> Bool {
+        if ticksSeenElsewhere == nil {
+            var ids = Set<String>(), unsure = false
+            for file in vault.otherSyncStateFiles(currentDeviceID: deviceID) {
+                guard let other = try? vault.loadSyncState(deviceID: file.deviceName) else {
+                    if (file.modifiedAt ?? .distantPast) > now().addingTimeInterval(-30 * 86_400) { unsure = true }
+                    continue
+                }
+                for (id, link) in other.links where TickCarry.wasOpen(link.lastReminderFingerprint) == false { ids.insert(id) }
+            }
+            ticksSeenElsewhere = (ids, unsure)
+        }
+        guard let seen = ticksSeenElsewhere, !seen.unsure, let taskID else { return true }
+        return seen.ids.contains(taskID)
     }
 
     /// Build 331: true when an earlier sync already found this task's line gone, at least
@@ -1155,6 +1188,8 @@ public final class SyncEngine {
                 var appended = task
                 let toAppend = task
                 updateNote(path) { note in
+                    // On a newer copy of the note that already has the line: not a second time.
+                    if note.tasks.contains(where: { $0.id == toAppend.id }) { return false }
                     appended = note.append(task: toAppend)
                     return true
                 }
@@ -1198,6 +1233,36 @@ public final class SyncEngine {
                 report.warnings.append("The Reminders list \"\(item.oldList)\" is now called \"\(item.newList)\", like its note.")
             }
 
+            // 5b2. Build 425 (review 3): the open, dated tasks of archived notes do not ring,
+            // whichever device archived them and whatever this device remembers. Their
+            // reminders are found by the mark, and PARAGON's own alarm comes off (another
+            // device that has not got the archive yet may have put it back). Looked at when
+            // the set of such tasks changes and once an hour, at most a few writes a run.
+            let quiet = ArchivedAlarms.tasks(in: allNotes, synced: Set(taskLocations.keys), now: now(), zone: timeZone)
+            if quiet.isEmpty {
+                state.archivedQuietSeen = []
+                state.archivedQuietAt = nil
+            } else if vault.notesWaitingForCloud.isEmpty,
+                      ArchivedAlarms.looksNow(Set(quiet.keys), seen: state.archivedQuietSeen, lastLooked: state.archivedQuietAt, now: now()),
+                      let found = try? await store.findReminders(quiet.keys.sorted().map { ReminderLookup(taskID: $0, identifier: "") }) {
+                var taken = 0, settled = true
+                for (taskID, reminder) in found.sorted(by: { $0.key < $1.key }) where !reminder.isCompleted {
+                    guard let task = quiet[taskID],
+                          let quieter = ArchivedAlarms.without(own: Alarms.own(in: reminder.alarms, for: task, zone: timeZone), in: reminder) else { continue }
+                    guard taken < ArchivedAlarms.mostPerRun else { settled = false; break }
+                    do {
+                        try await write.update(quieter)
+                        taken += 1
+                        report.alarmsTakenOff += 1
+                    } catch {
+                        try couldNotWrite(reminder.title, error)
+                        settled = false
+                    }
+                }
+                state.archivedQuietSeen = settled ? Set(quiet.keys) : []
+                state.archivedQuietAt = settled ? now() : nil
+            }
+
             // 5c. Build 423: the alarms 7 days and 1 day before each project's deadline.
             try await settleDeadlineAlarms(notes: allNotes, holdsList: holdsLists && otherDevicesSynced, state: &state, report: &report)
         } catch {
@@ -1208,6 +1273,13 @@ public final class SyncEngine {
         }
 
         // 6. Persist notes and state first, then the marker writes that depend on them.
+        // Build 425 (review 1): a run that was held still writes no note either. Its ticks and
+        // the lines it took in were read long ago; the links go back and the next run does it.
+        do { try checkMayWrite() } catch {
+            persistNotesOrForget(writing: false)
+            try? vault.save(syncState: state, deviceID: deviceID)
+            throw error
+        }
         persistNotesOrForget()
         if report.writesFailed > 10 { report.warnings.append("\(report.writesFailed) changes in all could not be written this time.") }
         state.lastRun = now()
@@ -1255,6 +1327,8 @@ public final class SyncEngine {
             do {
                 try await write.update(updated)
             } catch {
+                // Stopped: none of the others would be written either, and it is no fault.
+                if case SyncEngineError.stopped = error { break }
                 // The link exists; the next run puts the marker on the reminder through reconcile.
                 report.warnings.append("Could not tag the reminder \"\(updated.title)\"; it will be retried.")
             }
@@ -1321,14 +1395,29 @@ public final class SyncEngine {
         // After a restore the note is what counts: an old tick or an old title in Reminders is
         // not taken over. What he changed in Reminders since the restore is his, as ever.
         let restoredNoteWins = restoredAt.map { (reminder.lastModified ?? .distantPast) <= $0 } ?? false
-        if firstLink, !remindersIsNewer, !restoredNoteWins, reminder.isCompleted, !task.isDone {
+        // Build 425 (FUZZ-5, FUZZ-6): a tick made in Reminders since this device last looked is
+        // carried over on its own before words and dates are compared: it is ticked there,
+        // open here, this device remembers it open there, and no other device has seen the
+        // tick (else the open line is his own doing: he took the tick off again). Before, a
+        // date or words changed in PARAGON meanwhile made "the note wins" take the tick off.
+        var onlyTheTickCame = false
+        let carriesTick = !firstLink && !restoredNoteWins && reminder.isCompleted && !task.isDone
+            && Self.fingerprint(task, parentPrefix: parentPrefix) != link.lastTaskFingerprint
+            && TickCarry.wasOpen(link.lastReminderFingerprint) == true
+            && !tickSeenElsewhere(task.id)
+        if carriesTick {
+            var unticked = reminder
+            unticked.isCompleted = false
+            onlyTheTickCame = Self.fingerprint(unticked) == link.lastReminderFingerprint
+        }
+        if (firstLink && !remindersIsNewer && !restoredNoteWins && reminder.isCompleted && !task.isDone) || carriesTick {
             // A tick on either side is kept, whichever words win below.
             let open = task
             task.markDone(at: reminder.completedAt ?? now())
             task = TaskParser.normalized(task)
             let ticked = task
             let next = open.nextOccurrence(completedOn: DateOnly(reminder.completedAt ?? now()))
-            updateNote(path, whileAsRead(open, at: path) { [unowned self] note in
+            updateNote(path, whileAsRead(open, at: path, tick: reminder.completedAt ?? now()) { [unowned self] note in
                 guard note.replace(task: ticked) else { return false }
                 if let next {
                     let line = note.tasks.first { $0.id != nil && $0.id == ticked.id }?.lineIndex ?? ticked.lineIndex
@@ -1341,7 +1430,8 @@ public final class SyncEngine {
         let taskFP = Self.fingerprint(task, parentPrefix: parentPrefix)
         let reminderFP = Self.fingerprint(reminder)
         let taskChanged = taskFP != link.lastTaskFingerprint
-        let reminderChanged = reminderFP != link.lastReminderFingerprint
+        // Nothing but the tick came from Reminders, and it is in the note now: no conflict.
+        let reminderChanged = reminderFP != link.lastReminderFingerprint && !onlyTheTickCame
         let listChanged = reminder.listName != listName
         var newLink = link
         newLink.notePath = path
@@ -1405,7 +1495,7 @@ public final class SyncEngine {
             let replacement = t
             let completedNow = replacement.isDone && !task.isDone
             let completedOn = DateOnly(reminder.completedAt ?? now())
-            updateNote(path, whileAsRead(task, at: path) { [unowned self] note in
+            updateNote(path, whileAsRead(task, at: path, tick: completedNow ? (reminder.completedAt ?? now()) : nil) { [unowned self] note in
                 guard note.replace(task: replacement) else { return false }
                 if completedNow, let next = replacement.nextOccurrence(completedOn: completedOn) {
                     let line = note.tasks.first { $0.id != nil && $0.id == replacement.id }?.lineIndex ?? replacement.lineIndex
@@ -1518,7 +1608,17 @@ public final class SyncEngine {
         // Build 425 (SYNC-6): the list is known by its identity too. When he gave it another
         // name in Apple Reminders, PARAGON goes on using it under that name, and makes no
         // second list with a second set of alarms.
-        let deadlineListName = DeadlineListHome.name(in: lists, known: state.deadlineAlarms.values.compactMap(\.listID))
+        var deadlineListName = DeadlineListHome.name(in: lists, known: state.deadlineAlarms.values.compactMap(\.listID))
+        // Review 7: a device that remembers nothing (a new phone) knows a renamed list by
+        // what is in it. Only looked for when a list would otherwise be made.
+        if deadlineListName == nil, !wanted.isEmpty {
+            for list in lists.sorted(by: { ($0.name, $0.id) < ($1.name, $1.id) }) {
+                guard let held = try? await store.reminders(inList: list.name),
+                      held.contains(where: { Alarms.deadlineKey(inNotes: $0.notes) != nil }) else { continue }
+                deadlineListName = list.name
+                break
+            }
+        }
         let listIsThere = deadlineListName != nil
         if let deadlineListName, deadlineListName != Alarms.deadlineList {
             report.warnings.append("The Reminders list \"\(Alarms.deadlineList)\" is called \"\(deadlineListName)\" now; the alarms before a deadline stay in it.")
@@ -1710,7 +1810,10 @@ public final class SyncEngine {
                 // its copy of the project is the newer of the two: the note was written after
                 // the reminder was last changed. Until then the alarm rang for a deadline
                 // that was gone, and no device ever tidied it.
+                // Not while the deadline stands and the alarm's day is still to come: that is
+                // one he moved on himself in Reminders ("remind me tomorrow").
                 if !mayTick, known == nil, allArrived, vault.skippedFiles.isEmpty,
+                   !DeadlineListHome.isHisToKeep(deadlineStands: standing[key] != nil, alarmDay: record.dueDate, today: today),
                    let path = ids.path(for: Alarms.projectID(ofKey: key)),
                    let note = notes.first(where: { $0.relativePath == path }),
                    DeadlineListHome.noteIsNewer(noteWritten: note.modifiedAt, reminderChanged: record.lastModified) {

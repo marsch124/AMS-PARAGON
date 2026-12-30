@@ -367,4 +367,211 @@ final class Fix425SyncTests: XCTestCase {
         for _ in 1...2 { try await phone.run() }
         XCTAssertEqual(try vault.loadNote(relativePath: "Projects/Trip.md").tasks.map { $0.status == .cancelled }, [false, true])
     }
+
+    // Review 1: held still AFTER the last write to Reminders, before the notes are written.
+    func testARunHeldStillBeforeItWritesTheNotesWritesNoOldTick() async throws {
+        try note("Trip", "- [ ] Call Ann >2027-01-12\n")
+        try await engine.run()
+        store.simulateUserEdit(identifier: try reminder("Call Ann").identifier) { $0.isCompleted = true; $0.completedAt = self.clock }
+        try await store.ensureList(named: "Errands")
+        _ = try await store.create(ReminderRecord(listName: "Trip", title: "Buy map"))
+        // A tick and a new line come from Reminders: no write to Reminders is needed before
+        // the notes. The run looks at the clock when it has read the notes and before it
+        // writes marks; the third look is the one before the notes. There an hour has passed.
+        var looks = 0
+        let start = Date()
+        engine.wallClock = { looks += 1; return looks >= 3 ? start.addingTimeInterval(3600) : start }
+        do {
+            try await engine.run()
+            XCTFail("the run went on")
+        } catch SyncEngineError.stopped(let reason) {
+            XCTAssertEqual(reason, .tookTooLong)
+        }
+        let text = try vault.loadNote(relativePath: "Projects/Trip.md").text
+        XCTAssertFalse(text.contains("[x]"), "an old tick was written")
+        XCTAssertFalse(text.contains("Buy map"), "an old line was written")
+        engine.wallClock = { Date() }
+        try await engine.run()
+        let tasks = try vault.loadNote(relativePath: "Projects/Trip.md").tasks
+        XCTAssertEqual(tasks.map(\.title), ["Call Ann", "Buy map"])
+        XCTAssertEqual(tasks.map(\.isDone), [true, false])
+    }
+
+    // FUZZ-5: ticked on the watch, then the date moved in PARAGON before the next sync.
+    func testATickInRemindersSurvivesADateChangeInTheNote() async throws {
+        try note("Trip", "- [ ] Pay the bill >2027-01-11\n")
+        try await engine.run()
+        store.simulateUserEdit(identifier: try reminder("Pay the bill").identifier) { $0.isCompleted = true; $0.completedAt = self.clock }
+        var trip = try vault.loadNote(relativePath: "Projects/Trip.md")
+        trip.replace(task: trip.tasks[0].settingDueDate(DateOnly("2027-01-12")))
+        try vault.save(trip, force: true)
+        let report = try await engine.run()
+        XCTAssertTrue(try reminder("Pay the bill").isCompleted, "the tick was taken off in Reminders")
+        XCTAssertEqual(try reminder("Pay the bill").dueDate, DateOnly("2027-01-12"), "the new date goes to Reminders as before")
+        XCTAssertTrue(try XCTUnwrap(vault.loadNote(relativePath: "Projects/Trip.md").tasks.first).isDone)
+        XCTAssertEqual(report.conflicts, [], "a tick and a new date are no conflict")
+    }
+
+    // FUZZ-6: the other device changed the date and synced; then the tick; this device syncs first.
+    func testATickInRemindersSurvivesADeviceWithAnOlderMemory() async throws {
+        try note("Trip", "- [ ] Call the bank >2027-01-11\n")
+        try await engine.run()
+        let phone = device("phone", vault)
+        try await phone.run()
+        var trip = try vault.loadNote(relativePath: "Projects/Trip.md")
+        trip.replace(task: trip.tasks[0].settingDueDate(DateOnly("2027-01-12")))
+        try vault.save(trip, force: true)
+        try await phone.run()
+        store.simulateUserEdit(identifier: try reminder("Call the bank").identifier) { $0.isCompleted = true; $0.completedAt = self.clock }
+        let report = try await engine.run()
+        XCTAssertTrue(try reminder("Call the bank").isCompleted)
+        XCTAssertTrue(try XCTUnwrap(vault.loadNote(relativePath: "Projects/Trip.md").tasks.first).isDone)
+        XCTAssertEqual(report.conflicts, [])
+        try await phone.run()
+        XCTAssertTrue(try XCTUnwrap(vault.loadNote(relativePath: "Projects/Trip.md").tasks.first).isDone)
+    }
+
+    // A tick he took off again in PARAGON stays off: on this device, and on one with an older memory.
+    func testATickHeTookOffOnPurposeIsNotBroughtBack() async throws {
+        try note("Trip", "- [ ] Call the bank >2027-01-11\n")
+        try await engine.run()
+        let phone = device("phone", vault)
+        try await phone.run()
+        store.simulateUserEdit(identifier: try reminder("Call the bank").identifier) { $0.isCompleted = true; $0.completedAt = self.clock }
+        try await phone.run()
+        XCTAssertTrue(try XCTUnwrap(vault.loadNote(relativePath: "Projects/Trip.md").tasks.first).isDone)
+        // On the phone: not done after all, and other words. The Mac syncs before the phone.
+        var trip = try vault.loadNote(relativePath: "Projects/Trip.md")
+        var task = try XCTUnwrap(trip.tasks.first)
+        task.markOpen()
+        task.title = "Call the bank about the card"
+        XCTAssertTrue(trip.replace(task: task))
+        try vault.save(trip, force: true)
+        XCTAssertFalse(try XCTUnwrap(vault.loadNote(relativePath: "Projects/Trip.md").tasks.first).isDone)
+        try await engine.run()
+        XCTAssertFalse(try XCTUnwrap(vault.loadNote(relativePath: "Projects/Trip.md").tasks.first).isDone, "the Mac ticked it again")
+        try await phone.run()
+        XCTAssertFalse(try XCTUnwrap(vault.loadNote(relativePath: "Projects/Trip.md").tasks.first).isDone, "the phone ticked it again")
+        XCTAssertFalse(try reminder("Call the bank about the card").isCompleted)
+    }
+
+    func testATickInRemindersOnARepeatWhoseWordsChangedMakesOneNextLine() async throws {
+        try note("Home", "- [ ] Water plants >2027-01-11 @repeat(weekdays)\n")
+        try await engine.run()
+        store.simulateUserEdit(identifier: try reminder("Water plants").identifier) { $0.isCompleted = true; $0.completedAt = self.clock }
+        var home = try vault.loadNote(relativePath: "Projects/Home.md")
+        home.body = home.body.replacingOccurrences(of: "Water plants", with: "Water the plants")
+        try vault.save(home, force: true)
+        for _ in 1...3 { try await engine.run() }
+        let tasks = try vault.loadNote(relativePath: "Projects/Home.md").tasks
+        XCTAssertEqual(tasks.map(\.isDone), [true, false])
+        XCTAssertEqual(tasks.last?.dueDate, DateOnly("2027-01-12"))
+        XCTAssertEqual(store.records.values.filter { !$0.isCompleted }.count, 1)
+    }
+
+    // Review 6: he changed the line while the sync ran, and the sync's change was a tick.
+    func testATickFromRemindersIsSetOnALineHeChangedWhileTheSyncRan() async throws {
+        try note("Trip", "- [ ] Call Ann >2027-01-12\n")
+        try await engine.run()
+        store.simulateUserEdit(identifier: try reminder("Call Ann").identifier) { $0.isCompleted = true; $0.completedAt = self.clock }
+        let url = vault.url(for: "Projects/Trip.md")
+        store.beforeFetch = {
+            let text = try String(contentsOf: url, encoding: .utf8).replacingOccurrences(of: "Call Ann", with: "Call Ann about the ferry tickets")
+            try text.write(to: url, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(10)], ofItemAtPath: url.path)
+        }
+        try await engine.run()
+        store.beforeFetch = nil
+        for _ in 1...2 { try await engine.run() }
+        let task = try XCTUnwrap(vault.loadNote(relativePath: "Projects/Trip.md").tasks.first)
+        XCTAssertTrue(task.isDone, "the tick was lost")
+        XCTAssertEqual(task.title, "Call Ann about the ferry tickets")
+        XCTAssertTrue(try reminder("Call Ann about the ferry tickets").isCompleted)
+    }
+
+    func testReadingTheTickOutOfARememberedState() throws {
+        let open = SyncEngine.fingerprint(try XCTUnwrap(TaskParser.parse(line: "- [ ] Pay | the bill|1|x >2027-01-11 10:30")))
+        let done = SyncEngine.fingerprint(try XCTUnwrap(TaskParser.parse(line: "- [x] Pay the bill")))
+        XCTAssertEqual(TickCarry.wasOpen(open), true)
+        XCTAssertEqual(TickCarry.wasOpen(done), false)
+        XCTAssertNil(TickCarry.wasOpen(""))
+    }
+
+    // Review 3: the archive is quiet whatever a device remembers, also after another device
+    // (which has not got the archive yet) put the alarm back.
+    func testAnArchivedTaskIsQuietedByADeviceThatNeverSyncedIt() async throws {
+        try note("Trip", "- [ ] Book hotel >2027-01-12\n- [ ] Pack bags >2027-01-13\n- [ ] Long ago >2026-11-02\n")
+        for _ in 1...2 { try await engine.run() }
+        let his = try XCTUnwrap(moment("2027-01-13", "07:30"))
+        store.simulateUserEdit(identifier: try reminder("Pack bags").identifier) { $0.alarms = [his] }
+        _ = try vault.archive(try vault.loadNote(relativePath: "Projects/Trip.md"))
+        let phone = device("phone", vault)
+        let report = try await phone.run()
+        XCTAssertEqual(report.alarmsTakenOff, 1)
+        XCTAssertEqual(try reminder("Book hotel").alarms, [])
+        XCTAssertEqual(try reminder("Pack bags").alarms, [his])
+        XCTAssertFalse(try reminder("Book hotel").isCompleted)
+        // The Mac, still without the archive, puts it back. Within the hour the phone does
+        // not look again; after it, the alarm comes off again.
+        let nine = try XCTUnwrap(moment("2027-01-12", "09:00"))
+        store.simulateUserEdit(identifier: try reminder("Book hotel").identifier) { $0.alarms = [nine] }
+        clock = clock.addingTimeInterval(600)
+        let taken1 = try await phone.run().alarmsTakenOff
+        XCTAssertEqual(taken1, 0)
+        clock = clock.addingTimeInterval(3600)
+        let taken2 = try await phone.run().alarmsTakenOff
+        XCTAssertEqual(taken2, 1)
+        XCTAssertEqual(try reminder("Book hotel").alarms, [])
+    }
+
+    func testWhenTheRemindersOfArchivedTasksAreLookedAt() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        XCTAssertFalse(ArchivedAlarms.looksNow([], seen: [], lastLooked: nil, now: now))
+        XCTAssertTrue(ArchivedAlarms.looksNow(["t111111"], seen: [], lastLooked: nil, now: now))
+        XCTAssertFalse(ArchivedAlarms.looksNow(["t111111"], seen: ["t111111", "t222222"], lastLooked: now.addingTimeInterval(-600), now: now))
+        XCTAssertTrue(ArchivedAlarms.looksNow(["t111111", "t333333"], seen: ["t111111"], lastLooked: now.addingTimeInterval(-600), now: now))
+        XCTAssertTrue(ArchivedAlarms.looksNow(["t111111"], seen: ["t111111"], lastLooked: now.addingTimeInterval(-3601), now: now))
+    }
+
+    func testAFirstRunOnManyOldArchivesChangesAFewRemindersATime() async throws {
+        let lines = (1...25).map { "- [ ] Step \($0) >2027-02-\(String(format: "%02d", $0))" }.joined(separator: "\n")
+        try note("Big", lines + "\n")
+        for _ in 1...2 { try await engine.run() }
+        _ = try vault.archive(try vault.loadNote(relativePath: "Projects/Big.md"))
+        let phone = device("phone", vault)
+        let taken3 = try await phone.run().alarmsTakenOff
+        XCTAssertEqual(taken3, ArchivedAlarms.mostPerRun)
+        let taken4 = try await phone.run().alarmsTakenOff
+        XCTAssertEqual(taken4, 5)
+        let taken5 = try await phone.run().alarmsTakenOff
+        XCTAssertEqual(taken5, 0)
+        XCTAssertTrue(store.records.values.allSatisfy { $0.alarms.isEmpty && !$0.isCompleted })
+    }
+
+    // Review 7: the list was renamed, and this device remembers nothing of it.
+    func testANewDeviceFindsTheRenamedDeadlineListByWhatIsInIt() async throws {
+        try note("Shed", "- [ ] Buy wood\n", due: "2027-02-20")
+        for _ in 1...2 { try await engine.run() }
+        store.simulateUserRenameList(Alarms.deadlineList, to: "Deadlines")
+        let phone = device("new-phone", vault)
+        for _ in 1...3 { try await phone.run() }
+        XCTAssertFalse(store.lists.contains(Alarms.deadlineList), "a second list was made")
+        XCTAssertEqual(store.records.values.filter { Alarms.deadlineKey(inNotes: $0.notes) != nil && !$0.isCompleted }.count, 2)
+    }
+
+    // Review 8.
+    func testAnAlarmHeMovedOnIsLeftByADeviceWithoutMemory() {
+        let today = DateOnly("2027-02-13")!
+        XCTAssertTrue(DeadlineListHome.isHisToKeep(deadlineStands: true, alarmDay: DateOnly("2027-02-14"), today: today))
+        XCTAssertTrue(DeadlineListHome.isHisToKeep(deadlineStands: true, alarmDay: today, today: today))
+        XCTAssertFalse(DeadlineListHome.isHisToKeep(deadlineStands: false, alarmDay: DateOnly("2027-02-14"), today: today))
+        XCTAssertFalse(DeadlineListHome.isHisToKeep(deadlineStands: true, alarmDay: DateOnly("2027-02-12"), today: today))
+    }
+
+    // Review 10: one mark, however the device spells the path.
+    func testTheMarkOfANewRepeatIsTheSameForBothSpellingsOfAPath() throws {
+        let task = try XCTUnwrap(TaskParser.parse(line: "- [ ] Water plants >2027-01-12 @repeat(weekdays)"))
+        let one = "Projects/Caf\u{E9}.md", two = "Projects/Cafe\u{301}.md"
+        XCTAssertEqual(task.withIDForNewRepeat(avoiding: [], in: one).id, task.withIDForNewRepeat(avoiding: [], in: two).id)
+    }
 }
