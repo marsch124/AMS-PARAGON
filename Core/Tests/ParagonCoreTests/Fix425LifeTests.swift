@@ -123,40 +123,95 @@ final class Fix425LifeTests: XCTestCase {
         func next(_ end: QuietSyncAfterChange.End, due: Date? = due, changes: Int = 3, atStart: Int = 3,
                   used: Bool = false) -> QuietSyncAfterChange.Next {
             QuietSyncAfterChange.next(after: end, due: due, notBefore: nil, changes: changes, changesAtStart: atStart,
-                                      secondRunUsed: used, now: now)
+                                      followUpUsed: used, now: now)
         }
         // Finished, and it had read the last change: settled.
-        XCTAssertNil(next(.finished(changesRead: 3, newLines: 0)).due)
+        XCTAssertNil(next(.finished(changesRead: 3, notedForNextRun: 0)).due)
         // A change made while it ran keeps its own quiet sync.
-        XCTAssertEqual(next(.finished(changesRead: 3, newLines: 0), changes: 4).due, due)
-        // It noted a new task line: one second run shortly, so the reminder is made. Once.
-        let second = next(.finished(changesRead: 3, newLines: 1))
-        XCTAssertEqual(second, .init(due: now.addingTimeInterval(3), notBefore: nil, secondRunUsed: true))
-        XCTAssertNil(next(.finished(changesRead: 3, newLines: 1), used: true).due)
-        XCTAssertFalse(next(.finished(changesRead: 3, newLines: 1), used: true).secondRunUsed)
-        // A timed sync with no change waiting plans nothing, new lines or not.
-        XCTAssertNil(next(.finished(changesRead: 3, newLines: 2), due: nil).due)
-        // It failed, or stopped to ask: never again by itself, so it cannot follow itself...
-        XCTAssertEqual(next(.failed), .init(due: nil, notBefore: gap, secondRunUsed: false))
-        XCTAssertEqual(next(.askedFirst), .init(due: nil, notBefore: gap, secondRunUsed: false))
-        // ...except for a change made since, and then not before the gap is over.
-        XCTAssertEqual(next(.failed, changes: 4), .init(due: due, notBefore: gap, secondRunUsed: false))
-        // Told to stop (iOS's time was up), or held still: the change still waits.
-        XCTAssertEqual(next(.toldToStop).due, due)
-        XCTAssertEqual(next(.toldToStop).notBefore, gap)
-        XCTAssertEqual(next(.heldTooLong).due, due)
+        XCTAssertEqual(next(.finished(changesRead: 3, notedForNextRun: 0), changes: 4).due, due)
+        // It only noted a marked line: one more run shortly, so the reminder is made. Once.
+        XCTAssertEqual(next(.finished(changesRead: 3, notedForNextRun: 1)),
+                       .init(due: now.addingTimeInterval(3), notBefore: nil, followUpUsed: true))
+        XCTAssertEqual(next(.finished(changesRead: 3, notedForNextRun: 1), used: true),
+                       .init(due: nil, notBefore: nil, followUpUsed: false))
+        // A timed sync with no change waiting plans nothing.
+        XCTAssertNil(next(.finished(changesRead: 3, notedForNextRun: 2), due: nil).due)
+        // It failed, or was held still: one more try after the gap, then the timed sync.
+        for end in [QuietSyncAfterChange.End.failed, .heldTooLong] {
+            XCTAssertEqual(next(end), .init(due: due, notBefore: gap, followUpUsed: true))
+            XCTAssertEqual(next(end, used: true), .init(due: nil, notBefore: gap, followUpUsed: false))
+            // Nothing waited: nothing is started by a failure.
+            XCTAssertNil(next(end, due: nil).due)
+            // A change made since counts afresh.
+            XCTAssertEqual(next(end, changes: 4, used: true), .init(due: due, notBefore: gap, followUpUsed: false))
+        }
+        // The run that follows a noted line fails: that was the one follow-up, no chain.
+        XCTAssertNil(next(.failed, used: true).due)
+        // It stopped to ask: not again by itself, except for a change made since.
+        XCTAssertEqual(next(.askedFirst), .init(due: nil, notBefore: gap, followUpUsed: false))
+        XCTAssertEqual(next(.askedFirst, changes: 4).due, due)
+        // Told to stop by iOS: what waited still waits, not at once.
+        XCTAssertEqual(next(.toldToStop, used: true), .init(due: due, notBefore: gap, followUpUsed: true))
         // Notes still coming, or the folder has moved: nothing is tried again by itself.
         XCTAssertNil(next(.held).due)
         // Another sync was running: this call changes nothing.
-        XCTAssertEqual(next(.notRun, used: true), .init(due: due, notBefore: nil, secondRunUsed: true))
+        XCTAssertEqual(next(.notRun, used: true), .init(due: due, notBefore: nil, followUpUsed: true))
+    }
 
-        // The quiet sync after a removal: planned again after a finished sync; after a failed
-        // one only for a task removed while it ran.
-        XCTAssertTrue(QuietSyncAfterChange.plansRemovalAgain(after: .finished(changesRead: 0, newLines: 0), dueAtStart: nil, dueNow: nil))
+    func testTheRemovalsQuietSyncAfterEachEndAndWhatWaitsAfterAHold() {
+        let now = Date(timeIntervalSince1970: 5_000)
+        let due = now.addingTimeInterval(-1)
+        let later = now.addingTimeInterval(12)
+        XCTAssertTrue(QuietSyncAfterChange.plansRemovalAgain(after: .finished(changesRead: 0, notedForNextRun: 0), dueAtStart: nil, dueNow: nil))
+        // After a failure only for a task removed while it ran.
         XCTAssertFalse(QuietSyncAfterChange.plansRemovalAgain(after: .failed, dueAtStart: due, dueNow: due))
-        XCTAssertTrue(QuietSyncAfterChange.plansRemovalAgain(after: .failed, dueAtStart: due, dueNow: gap))
-        XCTAssertTrue(QuietSyncAfterChange.plansRemovalAgain(after: .toldToStop, dueAtStart: nil, dueNow: gap))
-        XCTAssertFalse(QuietSyncAfterChange.plansRemovalAgain(after: .notRun, dueAtStart: nil, dueNow: gap))
+        XCTAssertTrue(QuietSyncAfterChange.plansRemovalAgain(after: .failed, dueAtStart: due, dueNow: later))
+        // Told to stop by iOS: whatever waits is planned again.
+        XCTAssertTrue(QuietSyncAfterChange.plansRemovalAgain(after: .toldToStop, dueAtStart: due, dueNow: due))
+        XCTAssertFalse(QuietSyncAfterChange.plansRemovalAgain(after: .toldToStop, dueAtStart: nil, dueNow: nil))
+        XCTAssertFalse(QuietSyncAfterChange.plansRemovalAgain(after: .notRun, dueAtStart: nil, dueNow: later))
+
+        // After a stop by iOS, a restore, a move or a rehearsal: planned again, not at once.
+        XCTAssertEqual(QuietSyncAfterChange.notAtOnce(due, now: now), now.addingTimeInterval(60))
+        XCTAssertEqual(QuietSyncAfterChange.notAtOnce(now.addingTimeInterval(90), now: now), now.addingTimeInterval(90))
+        XCTAssertNil(QuietSyncAfterChange.notAtOnce(nil, now: now))
+
+        // A sync iOS stopped starts once more when the app is in front again.
+        XCTAssertTrue(QuietSyncAfterChange.startsOnReturn(oneWasStopped: true, syncRunning: false, hasAccess: true))
+        XCTAssertFalse(QuietSyncAfterChange.startsOnReturn(oneWasStopped: false, syncRunning: false, hasAccess: true))
+        XCTAssertFalse(QuietSyncAfterChange.startsOnReturn(oneWasStopped: true, syncRunning: true, hasAccess: true))
+        XCTAssertFalse(QuietSyncAfterChange.startsOnReturn(oneWasStopped: true, syncRunning: false, hasAccess: false))
+
+        // A failing copy before a quiet sync is said once; before a pressed sync always.
+        XCTAssertTrue(QuietSyncAfterChange.saysCopyFailed(quiet: true, saidAlready: false))
+        XCTAssertFalse(QuietSyncAfterChange.saysCopyFailed(quiet: true, saidAlready: true))
+        XCTAssertTrue(QuietSyncAfterChange.saysCopyFailed(quiet: false, saidAlready: true))
+    }
+
+    /// The engine's own count: a line that came with a mark is only noted by the first run
+    /// and gets its reminder in the second; a line without a mark gets both in one run.
+    func testAMarkedLineIsNotedFirstAndGetsItsReminderInTheNextRun() async throws {
+        let vault = try makeTemporaryVault()
+        defer { removeVault(vault) }
+        let store = InMemoryRemindersStore(lists: ["Reminders"])
+        let engine = SyncEngine(vault: vault, store: store, deviceID: "mac")
+        engine.goneGrace = 0
+        engine.listsWait = 0
+        var marked = try vault.createNote(kind: .project, title: "Paint the fence")
+        marked.body = "- [ ] Call Bo >2027-03-11 ^tb0b123\n"
+        _ = try vault.save(marked)
+        var plain = try vault.createNote(kind: .project, title: "Mend the gate")
+        plain.body = "- [ ] Buy hinges >2027-03-10\n"
+        _ = try vault.save(plain)
+
+        guard case .finished(let first) = try await engine.sync() else { return XCTFail("the first run did not finish") }
+        XCTAssertEqual(first.tasksNotedForNextRun, 1, "the marked line is only noted")
+        XCTAssertEqual(first.idsAssigned, 1, "the line without a mark gets one")
+        XCTAssertEqual(first.remindersCreated, 1, "and its reminder in the same run")
+
+        guard case .finished(let second) = try await engine.sync() else { return XCTFail("the second run did not finish") }
+        XCTAssertEqual(second.tasksNotedForNextRun, 0)
+        XCTAssertEqual(second.remindersCreated, 1, "the marked line's reminder")
     }
 
     func testLeavingTakesTimeForARunningSyncAndRunsAtMostTwice() {

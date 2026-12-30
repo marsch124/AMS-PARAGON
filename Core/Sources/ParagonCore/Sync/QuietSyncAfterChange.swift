@@ -51,8 +51,8 @@ public enum QuietSyncAfterChange {
     /// changing a date (by a fault, here or on the other device) and no sync that keeps
     /// failing can make sync follow sync.
     public static let shortestGap: TimeInterval = 60
-    /// A new task needs two syncs (the first notes its line, the second makes its reminder):
-    /// the second follows this soon, once.
+    /// A task line that came with a mark (a hand-over, a line put back) is only noted by the
+    /// first sync that sees it; the next one makes its reminder. That one follows this soon.
     public static let waitForSecondRun: TimeInterval = 3
     /// A copy of the notes younger than this is net enough for a quiet sync after a change.
     public static let copyIsFreshFor: TimeInterval = 60 * 60
@@ -72,12 +72,14 @@ public enum QuietSyncAfterChange {
         /// by itself when they are here), or the notes have moved to another folder.
         case held
         /// It ran to its end. `changesRead`: the count of changes when it read the notes;
-        /// `newLines`: task lines it noted for the first time (their reminders come next run).
-        case finished(changesRead: Int, newLines: Int)
-        /// It stopped to ask (too many changes at once), or it failed.
-        case askedFirst, failed
-        /// It was told to stop (iOS's time was up), or was held still for too long.
-        case toldToStop, heldTooLong
+        /// `notedForNextRun`: marked task lines it only noted (`SyncReport.tasksNotedForNextRun`).
+        case finished(changesRead: Int, notedForNextRun: Int)
+        /// It stopped to ask (too many changes at once).
+        case askedFirst
+        /// It failed, or was held still by the device for too long.
+        case failed, heldTooLong
+        /// It was told to stop: iOS's time in the background was up.
+        case toldToStop
     }
 
     public struct Next: Equatable {
@@ -85,50 +87,77 @@ public enum QuietSyncAfterChange {
         public var due: Date?
         /// Not before this moment, whatever `due` says.
         public var notBefore: Date?
-        /// The one second run for new task lines has been used.
-        public var secondRunUsed: Bool
+        /// The one run that may follow by itself (see `next`) has been used for this change.
+        public var followUpUsed: Bool
     }
 
-    /// What waits after a sync ended, decided in one place for every way out.
-    /// - A finished sync that read the notes after the last change settles it. Did it note
-    ///   new task lines, one second run follows shortly (once), so their reminders are made.
-    /// - A change made while it ran keeps its own quiet sync.
-    /// - After a failure, or the question about many changes, nothing is tried again by
-    ///   itself except for a change made since, and then not before the gap is over: a sync
-    ///   that fails every time cannot follow itself.
-    /// - A sync told to stop leaves the change waiting.
+    /// What waits after a sync ended, decided in one place for every way out. The whole rule:
+    ///
+    /// 1. A change made while the sync ran keeps its own quiet sync.
+    /// 2. Otherwise a finished sync settles what waited.
+    /// 3. ONE more run may follow by itself for each change, never a second: after a
+    ///    finished sync that only noted marked lines (3 s later, so their reminders are
+    ///    made), or after a sync that failed or was held still (not before the gap is over).
+    ///    After that the timed sync is waited for. A new change starts the count afresh.
+    /// 4. A sync told to stop by iOS leaves what waited, for when the app is back.
+    /// 5. A sync that stopped to ask, or could not start, is not tried again by itself.
     public static func next(after end: End, due: Date?, notBefore: Date?, changes: Int, changesAtStart: Int,
-                            secondRunUsed: Bool, now: Date) -> Next {
+                            followUpUsed: Bool, now: Date) -> Next {
         let gap = now.addingTimeInterval(shortestGap)
+        let settled = Next(due: nil, notBefore: notBefore, followUpUsed: false)
         switch end {
         case .notRun:
-            return Next(due: due, notBefore: notBefore, secondRunUsed: secondRunUsed)
+            return Next(due: due, notBefore: notBefore, followUpUsed: followUpUsed)
         case .held:
-            return Next(due: nil, notBefore: notBefore, secondRunUsed: false)
-        case .finished(let read, let newLines):
-            guard let due else { return Next(due: nil, notBefore: notBefore, secondRunUsed: false) }
-            if changes != read { return Next(due: due, notBefore: notBefore, secondRunUsed: false) }
-            if newLines > 0, !secondRunUsed {
-                return Next(due: now.addingTimeInterval(waitForSecondRun), notBefore: nil, secondRunUsed: true)
+            return settled
+        case .finished(let read, let noted):
+            guard let due else { return settled }
+            if changes != read { return Next(due: due, notBefore: notBefore, followUpUsed: false) }
+            if noted > 0, !followUpUsed {
+                return Next(due: now.addingTimeInterval(waitForSecondRun), notBefore: nil, followUpUsed: true)
             }
-            return Next(due: nil, notBefore: notBefore, secondRunUsed: false)
-        case .askedFirst, .failed:
-            return Next(due: changes == changesAtStart ? nil : due, notBefore: gap, secondRunUsed: false)
-        case .toldToStop, .heldTooLong:
-            return Next(due: due, notBefore: gap, secondRunUsed: secondRunUsed)
+            return settled
+        case .askedFirst:
+            return Next(due: changes == changesAtStart ? nil : due, notBefore: gap, followUpUsed: false)
+        case .failed, .heldTooLong:
+            guard let due else { return Next(due: nil, notBefore: gap, followUpUsed: false) }
+            if changes != changesAtStart { return Next(due: due, notBefore: gap, followUpUsed: false) }
+            if !followUpUsed { return Next(due: due, notBefore: gap, followUpUsed: true) }
+            return Next(due: nil, notBefore: gap, followUpUsed: false)
+        case .toldToStop:
+            return Next(due: due, notBefore: gap, followUpUsed: followUpUsed)
         }
     }
 
     /// The quiet sync after a removal is planned again after a sync that finished (as since
-    /// build 334), and after any other end only when a task was removed while it ran: its
-    /// plan could not start then. Never again by itself after a sync that failed.
+    /// build 334) or was told to stop by iOS, and after any other end only when a task was
+    /// removed while it ran: its plan could not start then. Never again by itself after a
+    /// sync that failed.
     public static func plansRemovalAgain(after end: End, dueAtStart: Date?, dueNow: Date?) -> Bool {
         switch end {
         case .notRun: return false
         case .finished: return true
+        case .toldToStop: return dueNow != nil
         default: return dueNow != nil && dueNow != dueAtStart
         }
     }
+
+    /// After a sync told to stop, and after anything else that held the sync (a restore, a
+    /// folder move, a rehearsal): what waited is planned again, but not at once.
+    public static func notAtOnce(_ due: Date?, now: Date) -> Date? {
+        due.map { max($0, now.addingTimeInterval(shortestGap)) }
+    }
+
+    /// A sync that iOS stopped is remembered, and one quiet sync starts when the app is in
+    /// front again, whether a change waited or not. Never without Reminders access, never
+    /// while a sync runs.
+    public static func startsOnReturn(oneWasStopped: Bool, syncRunning: Bool, hasAccess: Bool) -> Bool {
+        oneWasStopped && !syncRunning && hasAccess
+    }
+
+    /// A copy that fails before a quiet sync is said once, and again only after a copy has
+    /// worked in between. Before a sync he pressed it is always said.
+    public static func saysCopyFailed(quiet: Bool, saidAlready: Bool) -> Bool { !quiet || !saidAlready }
 
     /// Whether a quiet sync after a change makes the copy of the notes first: only when no
     /// whole copy younger than an hour is there. (A timed sync and one he presses always

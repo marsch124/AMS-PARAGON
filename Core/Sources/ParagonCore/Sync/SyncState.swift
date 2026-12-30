@@ -300,6 +300,9 @@ public struct SyncReport: Equatable, Sendable {
     /// How many things in this report he should look at, for the sync line.
     public var toLookAt: Int { notesLeftOut.count + (writesFailed > 0 ? 1 : 0) }
     public var idsAssigned = 0
+    /// Build 425: open tasks that came with a mark but have no reminder yet, only noted in
+    /// this run; the next run makes their reminders.
+    public var tasksNotedForNextRun = 0
     public var notesSynced = 0
     public var conflicts: [String] = []
     public var warnings: [String] = []
