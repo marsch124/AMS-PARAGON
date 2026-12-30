@@ -1,6 +1,82 @@
 # Version history
 
-The version is shown as 1.0 (424) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (425) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 425 · 30 December 2026
+
+**A reliability build.** The whole app was checked for weak spots: things that depend on iCloud, on Apple Reminders, on the right moment, or on PARAGON not being closed in the middle. What was found is repaired here. Nothing works differently in daily use, and no screen has moved.
+
+### Fixed: alarms and Apple Reminders
+- **A date, time or deadline you change reaches Apple Reminders within seconds**, on the iPhone also when you leave PARAGON right after the change. Before: at the next timed sync, up to a whole interval later, so an alarm could come late or not at all.
+- PARAGON syncs with Reminders half a minute after it opens. Before: only after the first timed interval.
+- **A task you change while a sync is running keeps your words.** Before, the sync could write the older words back.
+- **Archiving a project stops PARAGON's alarms for its open tasks.** Before, they went on ringing. Alarms you set yourself in Reminders stay. Take the project out of the archive and the alarms are back.
+- A deadline you took away stops ringing also when the device that set its alarm is gone.
+- Renaming the list "PARAGON Deadlines" in Reminders no longer doubles the deadline alarms.
+- A repeating task ticked on two devices no longer makes two different next lines, and its next reminder comes one sync sooner.
+- A sync that the iPhone put to sleep half-way starts afresh. Before, it carried on with what it had read earlier.
+- A sync problem is shown once, not at every timed sync. A sync that takes longer than five minutes says so.
+
+### Fixed: Put back and Undo
+- **Tasks that come back get their reminders again**, and another device no longer marks them as cancelled.
+- Undo right after removing a task always finds its reminder still there.
+- The question "Remove its reminders too?" goes away when you have already put the project back.
+
+### Fixed: the Inbox and other notes in iCloud
+- **A line sent to PARAGON waits a moment while iCloud is still bringing a newer Inbox**: a share, a line from another app, an idea ticked in Seedboard, the line of a voice note. Before, it was written into the old Inbox, and that could leave a second one named "(conflict …)". It waits two minutes at most.
+- A rename that was cut off because PARAGON was closed is finished at the next start, so no note keeps a link to the old name.
+- A share with pictures or PDFs is filed once, also when PARAGON is closed in the middle.
+- Sharing several links at once makes a line for each. One that could not be read is named.
+- A copy of a project's file no longer takes over the links of the original.
+- Things handed over by other apps find their project also after it was renamed, and wait while it is still in iCloud. A task from Finance Steward whose project is not on this device goes to your Inbox after a day, and PARAGON says so. Before, it was lost.
+
+### Fixed: backups
+- A backup that is incomplete says how many notes are missing, and a restore says which could not be put back. Before, it looked whole.
+- A backup that was cut off, because the storage was full, is made again. Before, it waited until a note changed.
+- The daily backup is made on every new day, also on a Mac that stays open overnight.
+
+### Fixed: writing
+- **⌘N, quick capture and the capture button no longer take the place of a page you are typing in.** The new page opens when you close it.
+- A swipe down no longer throws away words in Close the day, a plan block, a time block, a snippet or a new template.
+- Words under Capture stay when you save a note first.
+- Pasted words with a line break stay one task, with their date.
+- The cursor stays at your words when the note changes under you.
+- Removing a note right after typing keeps the last words in the removed note.
+- **A sketch that is still on its way from iCloud says so.** Before, it opened as an empty page that could be saved over it.
+- Show words and Make tasks write under the right picture, also when you type meanwhile.
+- Person: when nobody is chosen yet, a typed name counts when you press Save, also without Add.
+- A press on a task that was moved or changed elsewhere says so. Before, nothing happened.
+
+### Fixed: Record a thought and Dictate
+- **The sound of a recording is removed only after PARAGON has read the note again and found every word in it.**
+- A short thought that starts with "title" or "tag" is kept. Before, it was thrown away as "Nothing heard".
+- After a call with PARAGON out of sight: if the iPhone does not give the microphone back, the card says so, and what you said is kept. A recording that ends early says why, on the card and in the note.
+- When only a part could be written, the note says so and says where the sound is. A recording that cannot be written is announced; before, it only stood in Settings.
+- The 2-hour limit no longer counts pauses.
+- A voice note you rename still gets its summary. When Apple's model is busy, the summary comes later; before, the note said "No summary" for good.
+- Read aloud is no longer silent on the iPhone after a recording.
+- Dictate stops with a message when a call or a recording takes the microphone, and waits for your last words.
+
+### Fixed: planning and the calendar
+- Plan: changing or removing a block always takes the right one, also when the other device changed the plan. The page closes only when the block is saved.
+- Changing or removing one day of a repeating time block changes that day, not the first one.
+- With every calendar switched off, no events are shown. Before, all of them were.
+- PARAGON notices when Calendar access is switched on or off in the settings, and says when an event could not be found or removed.
+- Time Blocks moves on to the new day at midnight when it stood on today, and "Caught today" starts at nothing. Before, both kept yesterday until a restart.
+- Start the day: when the plan cannot be written, your picks stay and PARAGON says why.
+
+### Fixed: widgets, notifications and links
+- **A reminder, a widget or a link that starts PARAGON opens the right page.** Before, the press could be lost while the notes were opening.
+- A task ticked on a widget counts for the day you pressed it, not the day PARAGON opened, and it is ticked once only.
+- Ticked tasks leave the widgets also while notes are still coming from iCloud, and every widget's number follows at once.
+- Links work to notes with a % in the title, and to notes called Mail, Capture, Record or Timeblock.
+
+### Fixed: Make project
+- It leaves out your template's sample tasks, and a question you have answered is not repeated.
+- After a recording, with another message on the screen, the Make project page opens once you close the message. Before, nothing happened.
+
+### Ready for later
+- An idea ticked on a project's map in Seedboard will tick its task here. This works from the next Seedboard on.
 
 ## Build 424 · 29 December 2026
 
