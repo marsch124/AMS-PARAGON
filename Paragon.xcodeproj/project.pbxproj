@@ -33,6 +33,7 @@
 		40AE4118A742B476E244CD80 /* guide-browse-day.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 2A5A39CAD6C0BBA557442CDC /* guide-browse-day.jpg */; };
 		4392CCBC1EF20930C0AD6C0A /* guide-browse-night.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C72AA6E0EEFFA08B3E790AD8 /* guide-browse-night.jpg */; };
 		45640219B4251ED94EE91F3C /* guide-note-night.jpg in Resources */ = {isa = PBXBuildFile; fileRef = B25E0A656E0320243D4561AC /* guide-note-night.jpg */; };
+		4570485ABF4F3B8A14290A96 /* 428.txt in Resources */ = {isa = PBXBuildFile; fileRef = 1FC872E4771F057C5621582D /* 428.txt */; };
 		527EF01BB8B06207106C7F6A /* Pictures424.swift in Sources */ = {isa = PBXBuildFile; fileRef = F73DEAA2A89A6D3ADF017754 /* Pictures424.swift */; };
 		536D474B0F1105D04DF42693 /* guide-405-cards-night.png in Resources */ = {isa = PBXBuildFile; fileRef = F2E8D084881C16709A7D0B67 /* guide-405-cards-night.png */; };
 		54032B548D52C1F54AA276AB /* GuidePictures395.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC4E540A2A3A6CD73C19EAC8 /* GuidePictures395.swift */; };
@@ -79,6 +80,7 @@
 		CC4939FAEF0EA42C7234BC2E /* 413.txt in Resources */ = {isa = PBXBuildFile; fileRef = 20AE652E76412C15BAD49616 /* 413.txt */; };
 		CE1728B125BBD30C3F836EB7 /* guide-plan-night.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 87241FE9CDFFA63086A96303 /* guide-plan-night.jpg */; };
 		D342B79CD5F4CF292B06FB75 /* 406.txt in Resources */ = {isa = PBXBuildFile; fileRef = 68F6537049BE41B76314D09B /* 406.txt */; };
+		DD5F528B2BA9A5FF709B0E4C /* 427.txt in Resources */ = {isa = PBXBuildFile; fileRef = 5F0FFAEFB800FCD17B901853 /* 427.txt */; };
 		DFCD7EAA85C1AEFBB4655D95 /* guide-405-meeting-night.png in Resources */ = {isa = PBXBuildFile; fileRef = 2854C0BD0980B33774B0B831 /* guide-405-meeting-night.png */; };
 		E13048342B61FF7437FBE0B9 /* guide-405-ask-night.png in Resources */ = {isa = PBXBuildFile; fileRef = 462C01A54C41366E46577A9A /* guide-405-ask-night.png */; };
 		E7B69EAE1D3214C7D96BFB31 /* 423.txt in Resources */ = {isa = PBXBuildFile; fileRef = FE3EEC44B1BBFD000F1D6BC7 /* 423.txt */; };
@@ -147,6 +149,7 @@
 		1C002C50B97380DA455E7B2F /* 425.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = 425.txt; sourceTree = "<group>"; };
 		1C2EAB5269BBE8BC3DBAFED5 /* 426.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = 426.txt; sourceTree = "<group>"; };
 		1D3C77DD5CC56FC78F77B7FA /* guide-put-back-day.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "guide-put-back-day.jpg"; sourceTree = "<group>"; };
+		1FC872E4771F057C5621582D /* 428.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = 428.txt; sourceTree = "<group>"; };
 		20AE652E76412C15BAD49616 /* 413.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = 413.txt; sourceTree = "<group>"; };
 		2303D08D6CA718B014D298AB /* guide-review-day.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "guide-review-day.jpg"; sourceTree = "<group>"; };
 		2565194ED2C41A1E7EA0CAE5 /* guide-focus-night.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "guide-focus-night.jpg"; sourceTree = "<group>"; };
@@ -170,6 +173,7 @@
 		55B3B1883D9DE44B343B78C6 /* Core */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Core; path = Core; sourceTree = SOURCE_ROOT; };
 		5C08F950D0C3DE87353636AC /* guide-405-cards-day.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "guide-405-cards-day.png"; sourceTree = "<group>"; };
 		5DB5841D08798F4A901C4D53 /* guide-capture-night.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "guide-capture-night.jpg"; sourceTree = "<group>"; };
+		5F0FFAEFB800FCD17B901853 /* 427.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = 427.txt; sourceTree = "<group>"; };
 		604F73E1D9AD0BE2E3DF4807 /* 411.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = 411.txt; sourceTree = "<group>"; };
 		68BCEA933661033AD92E6208 /* guide-record-night.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "guide-record-night.jpg"; sourceTree = "<group>"; };
 		68F6537049BE41B76314D09B /* 406.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = 406.txt; sourceTree = "<group>"; };
@@ -439,6 +443,8 @@
 				06141CE50EA98297C94319C6 /* 424.txt */,
 				1C002C50B97380DA455E7B2F /* 425.txt */,
 				1C2EAB5269BBE8BC3DBAFED5 /* 426.txt */,
+				5F0FFAEFB800FCD17B901853 /* 427.txt */,
+				1FC872E4771F057C5621582D /* 428.txt */,
 			);
 			path = "what-to-test";
 			sourceTree = "<group>";
@@ -633,6 +639,8 @@
 				843CAB523C6009E984346E9E /* 424.txt in Resources */,
 				0AF37FE64055BE9BD208EB02 /* 425.txt in Resources */,
 				C0CCABF3BB2DB70515121FF2 /* 426.txt in Resources */,
+				DD5F528B2BA9A5FF709B0E4C /* 427.txt in Resources */,
+				4570485ABF4F3B8A14290A96 /* 428.txt in Resources */,
 				FD201D15E2B58DF729309497 /* Guide.md in Resources */,
 				156E7AB9FEFEAE96BDD7D5DB /* HowItWorks.md in Resources */,
 				FE7F5DC055850D7FC4750F90 /* Look.md in Resources */,
