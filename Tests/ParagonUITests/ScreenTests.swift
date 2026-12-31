@@ -3488,8 +3488,18 @@ final class ScreenTests: XCTestCase {
         #if !os(macOS)
         let list = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == %@ AND label CONTAINS %@", "material.item", "Packing list")).firstMatch
         XCTAssertTrue(list.exists, "The packing list is not listed. On screen: \(visibleTexts())")
+        // Run 52985253987 (31 Dec 2026): the press was sent and no menu came. A row under the top
+        // bar is moved clear first, and it is pressed once more only while there is no menu.
+        if list.frame.minY < 150 {
+            let high = app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.4))
+            high.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.6)))
+        }
         list.press(forDuration: 1.2)
         let remove = app.buttons["Remove file\u{2026}"].firstMatch
+        if !remove.waitForExistence(timeout: 6) {
+            print("NOTE: the file's row needed a second press. \(whereabouts(list))")
+            list.press(forDuration: 1.5)
+        }
         XCTAssertTrue(remove.waitForExistence(timeout: 10), "The file's menu has no Remove file. On screen: \(visibleTexts())")
         remove.tap()
         let card = element("material.removeCancel")
