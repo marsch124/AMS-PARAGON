@@ -1996,39 +1996,38 @@ final class ScreenTests: XCTestCase {
     /// So the press is made when the frame is steady, and the button is asked whether it changed.
     private func pressShowAll(_ button: XCUIElement, until wanted: String) {
         #if os(macOS)
-        // 31 Dec 2026 (run 52849394462): the Mac's list has no frame for a row for a moment after
-        // each scroll. Taking that for "gone" and scrolling on carried the button away unpressed.
-        // So: scroll a little, wait until two readings agree, and only then press.
-        // PROBE ONLY: does the list move by itself, when it is asked, or when it is scrolled?
-        let still = mainWindow.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.7))
-        func snap(_ name: String) { look("jump-" + name); print("PROBE at \(Date().timeIntervalSince1970) \(name)") }
-        for i in 1...8 { Thread.sleep(forTimeInterval: 1.5); snap("a-idle-\(i)") }
-        for i in 1...6 { let f = button.frame; Thread.sleep(forTimeInterval: 0.5); snap("b-asked-\(i)"); print("PROBE frame \(f)") }
-        for i in 1...6 {
-            still.scroll(byDeltaX: 0, deltaY: i % 2 == 1 ? -40 : 40)
-            Thread.sleep(forTimeInterval: 0.4); snap("c-scrolled-\(i)-1")
-            Thread.sleep(forTimeInterval: 1.6); snap("c-scrolled-\(i)-2")
-        }
-        let texts = app.staticTexts.count
-        Thread.sleep(forTimeInterval: 0.5); snap("d-counted-\(texts)")
-        for attempt in 1...12 {
+        // 31 Dec 2026, measured with pictures on GitHub's Mac (runs 52863898748, 52871100301):
+        // Today's list stands still by itself and a scroll moves it exactly as far as asked, but
+        // ASKING for an element can make macOS move the list (by 183 points once), and every
+        // other answer is an empty frame. So: ask until two answers agree, never scroll on an
+        // empty one, then scroll the exact way and press where the button must be, unasked.
+        for attempt in 1...14 {
             if words(of: button).contains(wanted) { return }
-            Thread.sleep(forTimeInterval: 0.7)
-            let first = button.exists ? button.frame : .zero
-            Thread.sleep(forTimeInterval: 0.5)
-            let second = button.exists ? button.frame : .zero
-            let room = clickableRoom()
-            print("PROBE \(wanted) \(attempt): \(first) then \(second), room \(room), hittable \(button.exists && !second.isEmpty && button.isHittable), all \(app.buttons.matching(identifier: button.identifier).allElementsBoundByIndex.map(\.frame))")
-            look("probe-\(wanted.hasPrefix("Show the") ? "open" : "close")-\(attempt)")
-            let middle = mainWindow.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.7))
-            if second.isEmpty { middle.scroll(byDeltaX: 0, deltaY: attempt % 4 < 2 ? -60 : 60); continue }
-            guard room.contains(second) else {
-                middle.scroll(byDeltaX: 0, deltaY: second.midY > room.midY ? -100 : 100)
+            var place = CGRect.zero
+            for _ in 0..<8 {
+                let now = button.exists ? button.frame : .zero
+                if !now.isEmpty, now == place { break }
+                place = now
+                Thread.sleep(forTimeInterval: 0.3)
+            }
+            let window = mainWindow.frame, room = clickableRoom()
+            guard !place.isEmpty, window.height > 0 else {
+                print("NOTE: \(button.identifier) attempt \(attempt): no place given")
                 continue
             }
-            guard first == second else { continue }
-            button.pressCentre()
-            if becomes(within: 5, { self.words(of: button).contains(wanted) }) { return }
+            func spot(_ y: CGFloat) -> XCUICoordinate {
+                mainWindow.coordinate(withNormalizedOffset: CGVector(dx: (place.midX - window.minX) / window.width,
+                                                                     dy: (y - window.minY) / window.height))
+            }
+            var y = place.midY
+            if !room.insetBy(dx: 0, dy: 12).contains(CGPoint(x: place.midX, y: y)) {
+                spot(room.midY).scroll(byDeltaX: 0, deltaY: room.midY - y)
+                y = room.midY
+                Thread.sleep(forTimeInterval: 0.6)
+            }
+            print("NOTE: \(button.identifier) attempt \(attempt): said \(place), pressed at \(y)")
+            spot(y).click()
+            if becomes(within: 4, { self.words(of: button).contains(wanted) }) { return }
         }
         #else
         _ = reveal(button)
