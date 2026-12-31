@@ -3590,7 +3590,7 @@ final class ScreenTests: XCTestCase {
         let row = element("note.Projects/Plan the Kungsleden trip.md")
         XCTAssertTrue(row.waitForExistence(timeout: 40), "The Projects list does not show the trip. On screen: \(visibleTexts())")
         row.press()
-        let spent = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Time spent: 25 min")).firstMatch
+        let spent = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "Time spent: 25 min", "Time spent: 25 min")).firstMatch
         XCTAssertTrue(spent.waitForExistence(timeout: 20), "The kept session's 25 min are not on the project. On screen: \(visibleTexts())")
         picture("429-page")
 
@@ -3602,7 +3602,7 @@ final class ScreenTests: XCTestCase {
         picture("429-question")
         start.press()
         XCTAssertTrue(element("focus.bar").waitForNonExistence(timeout: 10), "The clock still runs. On screen: \(visibleTexts())")
-        let opened = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Opens PomoTimer: Book the night train")).firstMatch
+        let opened = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "Opens PomoTimer: Book the night train", "Opens PomoTimer: Book the night train")).firstMatch
         XCTAssertTrue(opened.waitForExistence(timeout: 8), "PomoTimer was not asked for. On screen: \(visibleTexts())")
     }
 
