@@ -44,6 +44,7 @@
 	<array>
 		<string>amsworkoutsync</string>
 		<string>seedboard</string>
+		<string>amspomotimer</string>
 	</array>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>

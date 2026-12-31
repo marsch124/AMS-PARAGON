@@ -1,6 +1,32 @@
 # Version history
 
-The version is shown as 1.0 (428) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (429) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 429 · 31 December 2026
+
+**A Pomodoro from a task.** You start it in PARAGON, PomoTimer runs it, and the time comes back to the project.
+
+### New: Start a Pomodoro
+- **"Start a Pomodoro" stands under "Start the clock"**, with a tomato: in a task's menu (hold the task, or right-click on the Mac), under the times of "How long?", and in One thing.
+- It opens PomoTimer with the task and its project, with the template you used last.
+- **Is PARAGON's own clock on?** Then a question comes first: "Stop it, start the Pomodoro" or "Keep the clock". The clock's time is written under Worked before the Pomodoro starts.
+- The line shows only when PomoTimer 0.3 or newer is on the same device and was opened once.
+
+### New: the time comes back
+- **When you keep the session in PomoTimer, its focus time is written under Worked** in that day's note, with the project's name. It counts in Time spent and in Where my time went, like the clock's time. Before, only PARAGON's own clock counted.
+- It happens when you come back to PARAGON on the same device. A message says how much: "25 min on “Book the night train” from PomoTimer, written under Worked."
+- **Not counted twice.** If the clock already wrote time for the same project in those minutes, only the missing ones are added.
+- If the time cannot be written at once, for example because a newer note is still coming from iCloud, PARAGON tries again by itself.
+
+### Changed
+- The question "Switch the clock" now says when the running clock's time is not written: under half a minute, or over 12 hours. Before, it always promised the time.
+
+### Good to know
+- Breaks and pauses are not counted. The line under Worked ends when you stopped the session, and is as long as your focus time. After a long pause the line can therefore stand later than the real hours, or in the next day's note. If the clock ran on the same project in those later hours, some or all of the Pomodoro's minutes can be missing, or some counted twice. A message says so when none were added.
+- If PARAGON's clock runs in the same minutes, the Pomodoro's time waits until you stop the clock. A message says so.
+- A session of less than one minute gives no line.
+- If you change or remove a session in PomoTimer later, the line under Worked stays. Change it in the day's note.
+- Tasks in Work notes have no Pomodoro, as they have no clock.
 
 ## Build 428 · 31 December 2026
 

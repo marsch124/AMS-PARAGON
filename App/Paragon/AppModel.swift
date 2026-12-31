@@ -176,7 +176,7 @@ enum AppSheet: String, Identifiable {
 
 /// Bumped on every push so the running build can be told apart from an older one.
 enum BuildStamp {
-    static let number = 428
+    static let number = 429
 }
 
 @MainActor
@@ -787,6 +787,7 @@ final class AppModel: ObservableObject {
             }
             UserDefaults.standard.set(true, forKey: SettingsBlockFold.flippedKey)
             TestVault.setUnreadSample(inGroup: Self.outboxURL.deletingLastPathComponent())
+            TestVault.setPomodoroSample(inGroup: Self.outboxURL.deletingLastPathComponent())
             if let url = try? TestVault.make() {
                 openVault(at: url)
                 // Build 347: the one screen test of the two-tile card asks for it by name.
@@ -5772,6 +5773,10 @@ final class AppModel: ObservableObject {
                 stopQuestionWaiting = false
                 // Review of 410: nothing runs any more, so there is nothing to ask about.
                 if clockWaiting != nil { clockWaiting = nil }
+                if pomodoroWaiting != nil {
+                    pomodoroWaiting = nil
+                    flashAdding("No Pomodoro was started.")
+                }
             }
             saveFocus()
             focusChanged()
@@ -6075,6 +6080,14 @@ final class AppModel: ObservableObject {
             return
         }
         clockWaiting = nil
+        guard endRunningClock(orSay: "the new one was not started") else { return }
+        focus = session
+        takePomodoroTime()
+    }
+
+    /// Writes the running clock's time before something else starts. False when it could not be
+    /// written: the clock is then kept, paused, and the message says what was not done.
+    private func endRunningClock(orSay consequence: String) -> Bool {
         if let running = focus {
             let now = Date()
             if running.workedSeconds(at: now) > FocusSession.forgottenAfter {
@@ -6087,8 +6100,8 @@ final class AppModel: ObservableObject {
                     var kept = running
                     kept.pause(at: now)
                     focus = kept
-                    errorMessage = problem + " The clock on \(running.title) is kept, paused, and the new one was not started."
-                    return
+                    errorMessage = problem + " The clock on \(running.title) is kept, paused, and \(consequence)."
+                    return false
                 }
                 if result.minutes > 0 {
                     flash("\(result.minutes) min on \(running.title) written under Worked.")
@@ -6097,7 +6110,23 @@ final class AppModel: ObservableObject {
             // The old clock has stopped, so its notification is out of date.
             FocusNotice.takeAwayDelivered()
         }
-        focus = session
+        return true
+    }
+
+    /// Build 429: PomoTimer on this device takes a task (`lookForPomoTimer`).
+    @Published var pomoTimerThere = false
+    /// Build 429: the task a Pomodoro was asked for while the clock is on, waiting for his answer.
+    @Published var pomodoroWaiting: TaskRef?
+
+    func stopClockForPomodoro() -> Bool {
+        // The stop question is open or waiting: it is answered first.
+        guard !focusQuestionPending else {
+            flash("The clock\u{2019}s question comes first. No Pomodoro was started.")
+            return false
+        }
+        guard endRunningClock(orSay: "no Pomodoro was started") else { return false }
+        focus = nil
+        return true
     }
 
     /// Build 410 (H1): the clock asked for while another one runs, waiting for his answer.
@@ -6160,10 +6189,12 @@ final class AppModel: ObservableObject {
         focus = session
         let spans = WorkLog.spans(from: session.runs, title: session.title)
         if spans.isEmpty {
-            focus = nil
             // Each stretch between pauses is written on its own, so the rule is per stretch —
             // three stretches of 25 seconds write nothing, though the clock showed 1:15.
             flash("Stopped. No stretch reached half a minute, so nothing was written.")
+            // After the message: what the end of the clock says is added to it.
+            focus = nil
+            takePomodoroTime()
             return
         }
         if let open = activeSheet, open != .focusStop {
@@ -6200,6 +6231,8 @@ final class AppModel: ObservableObject {
             }
         }
         focus = nil
+        // Build 429: a Pomodoro kept while this clock was on waited for its lines.
+        takePomodoroTime()
     }
 
     /// The third answer: the clock was left running by mistake. Nothing is written.
@@ -6207,6 +6240,7 @@ final class AppModel: ObservableObject {
         focusProblem = nil
         focus = nil
         activeSheet = nil
+        takePomodoroTime()
     }
 
     /// Settles a running clock before the vault changes or closes: written into the vault it
@@ -6640,6 +6674,7 @@ final class AppModel: ObservableObject {
     @discardableResult
     func drainOutbox() -> Int {
         noteAbilities()
+        lookForPomoTimer()
         noteShareProjects()
         guard let vault else { return 0 }
         // Build 425: left alone for a few seconds after a start or a return (`drainOutboxAtFront`).
@@ -6650,6 +6685,8 @@ final class AppModel: ObservableObject {
         finishMakeProjectUndos()
         // Build 425: a rename the app was closed in the middle of gets its last links.
         finishRenames()
+        // Build 429: last of all, so what it says is added to what this look says.
+        defer { takePomodoroTime() }
         // Build 368: the same moments — the vault has opened, the app came to the front — are when
         // Finance Steward's messages are read and the project list is written again.
         defer { syncSteward() }

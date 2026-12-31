@@ -113,6 +113,15 @@ struct TaskContextMenu: View {
                 MarkLabel("Start the clock", "timer")
                     .menuMarks()
             }
+            // Build 429: only when PomoTimer is here and takes a task.
+            if model.canStartPomodoro(on: ref) {
+                Button {
+                    model.startPomodoro(on: ref)
+                } label: {
+                    MarkLabel("Start a Pomodoro", "pomodoro")
+                        .menuMarks()
+                }
+            }
             Divider()
         }
         Group {
@@ -545,6 +554,20 @@ struct TaskTimeChoices: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("focus.start")
                 .help("Start a clock on this task. When you stop it, the time goes into today's note under Worked.")
+                if model.canStartPomodoro(on: ref) {
+                    Button {
+                        done()
+                        model.startPomodoro(on: ref)
+                    } label: {
+                        MarkLabel("Start a Pomodoro", "pomodoro", text: .body)
+                            .font(Txt.value.weight(.semibold))
+                            .foregroundStyle(Theme.planBlockTint.ink)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("pomodoro.fromTime")
+                    .help("Opens PomoTimer with this task. When you keep the session there, its time comes back under Worked.")
+                }
             }
         }
         .padding(14)

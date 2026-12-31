@@ -106,6 +106,14 @@ struct OneThingView: View {
                 }
                 .buttonStyle(OutlineButtonStyle(color: tint))
                 .accessibilityIdentifier("one.focus")
+                if model.canStartPomodoro(on: ref) {
+                    Button("Start a Pomodoro") {
+                        model.activeSheet = nil
+                        model.startPomodoro(on: ref)
+                    }
+                    .buttonStyle(OutlineButtonStyle(color: tint))
+                    .accessibilityIdentifier("one.pomodoro")
+                }
             }
         }
         .frame(maxWidth: 320)

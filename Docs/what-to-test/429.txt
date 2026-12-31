@@ -1,0 +1,8 @@
+Build 429 (31 Dec 2026) — A Pomodoro from a task. Needs PomoTimer 0.3, opened once on the same device.
+iPhone and iPad:
+1. Hold a task in a project and tap Start a Pomodoro. PomoTimer opens and shows the task and its project.
+2. Work for a minute or more, stop, keep the session, go back to PARAGON. A message says the minutes, and Time spent on the project has grown.
+3. Start the clock on a task, then Start a Pomodoro on another. A question comes first; the clock's time is under Worked.
+Mac:
+1. Right-click a task, Start a Pomodoro. PomoTimer opens with the task.
+2. Keep the session, come back to PARAGON. The minutes are in today's note under Worked.

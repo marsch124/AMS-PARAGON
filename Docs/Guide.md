@@ -95,7 +95,7 @@ Each part is one picture of the real screen and a few short lines. A number on a
 1. The time on the task so far.
 2. Pause, in copper brown. Paused time does not count.
 3. Stop writes the time into today's note.
-- Start it with **Start the clock**, the first line of a task's menu, or with Siri.
+- Start it with **Start the clock** in a task's menu, or with Siri. **Start a Pomodoro** under it runs in PomoTimer; its time comes back here.
 - A new clock asks first before it replaces one that is running; on the Mac the time also shows in the menu bar.
 - The time also counts on the page of the task's project, area or goal: **Time spent**, this week and in all.
 - On a project's or an area's page: **Start the clock** for the whole project; tap the **Time spent** line to set hours a week ("2 h of 5 h this week").
@@ -333,6 +333,7 @@ Each part is one picture of the real screen and a few short lines. A number on a
 - **"No tasks yet":** the note has no task line at all. Otherwise a project with nothing to do next says "No next action".
 - **"3 running":** active projects, the ones Today lists. On hold is counted beside it, not in it.
 - **The copper timer mark (a stopwatch) with "Start the clock":** starts the focus clock, on every screen. The stopwatch means the focus clock and nothing else.
+- **A tomato with "Start a Pomodoro":** opens PomoTimer with this task.
 - **A bell with a time** (after a task's date, and under a project's deadline): Apple Reminders rings for this at that time. It shows only when Reminders really has the alarm and the time is still to come.
 - **"No alarm yet"** in grey, no bell: the task has a date, and Reminders has no alarm for it yet.
 - **Diamond:** a milestone, a day when something must be ready. Hollow = ahead, filled = reached, orange = its day has passed. The pennant on the same line is the deadline.

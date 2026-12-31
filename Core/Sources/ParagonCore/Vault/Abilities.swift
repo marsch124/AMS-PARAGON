@@ -37,13 +37,15 @@ public struct Abilities: Codable, Equatable, Sendable {
     /// that id), `key` (the same key is never added twice), `pickProject` (the project chooser:
     /// `amspara://capture?…&pick=project`).
     /// **Build 425:** `doneByKey` (a tick on a project's map finds its task by `targetID` and `key`,
-    /// `SeedboardTick425.swift`). Still to come: `filemateGroup`, `worked`.
+    /// `SeedboardTick425.swift`).
+    /// **Build 429:** `worked` (the time of a kept Pomodoro is read, `Pomodoro429.swift`).
+    /// Still to come: `filemateGroup`.
     ///
     /// **For a reader:** this file is never taken back when PARAGON is removed from a device,
     /// so the file alone does not prove PARAGON is there. An app in the group asks the system
     /// as well whether a link name of PARAGON's opens (`amspara-pick`) before it offers a
     /// button; an app outside the group can only ask that.
-    public static let paragon: [String] = ["targetID", "key", "pickProject", "doneByKey"]
+    public static let paragon: [String] = ["targetID", "key", "pickProject", "doneByKey", "worked"]
 
     private enum Keys: String, CodingKey { case build, can }
 

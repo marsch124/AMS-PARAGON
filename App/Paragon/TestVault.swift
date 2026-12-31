@@ -93,6 +93,27 @@ enum TestVault {
     /// Build 421 (`-paragon-unread-sample`): one hand-over this build cannot read, for the
     /// Show page. Without the argument a sample left by a stopped test is cleared (only when
     /// the file holds exactly the sample). `group`: the folder of the waiting list.
+    static var wantsPomodoroSample: Bool { isWanted && ProcessInfo.processInfo.arguments.contains(pomodoroSampleArgument) }
+    /// Build 429: a PomoTimer that takes tasks, and one session kept there an hour ago (25 min).
+    /// Written into the group folder, and taken away again by a test run without the argument.
+    static func setPomodoroSample(inGroup group: URL) {
+        let box = group.appendingPathComponent(PomodoroBox.folderName)
+        let file = box.appendingPathComponent(PomodoroBox.fileName)
+        let mine = "\"device\":\"PARAGON sample\""
+        let isMine = (try? String(contentsOf: file, encoding: .utf8))?.contains(mine) == true
+        // Never over a file that is there: on a real iPhone the group folder is the real one.
+        if isMine {
+            try? FileManager.default.removeItem(at: box)
+            try? FileManager.default.removeItem(at: group.appendingPathComponent(Abilities.folderName).appendingPathComponent(Abilities.pomoTimerFile))
+        }
+        guard wantsPomodoroSample, !FileManager.default.fileExists(atPath: file.path) else { return }
+        let end = Date().addingTimeInterval(-3600).formatted(.iso8601)
+        let line = "{\(mine),\"end\":\"\(end)\",\"focusMinutes\":25,\"key\":\"sample-429\",\"projectTitle\":\"\(project)\",\"task\":\"\(action)\"}\n"
+        try? FileManager.default.createDirectory(at: box, withIntermediateDirectories: true)
+        try? Data(line.utf8).write(to: file)
+        try? Abilities(build: 4, can: ["taskStart", "report"]).write(named: Abilities.pomoTimerFile, inGroup: group)
+    }
+
     static func setUnreadSample(inGroup group: URL) {
         let unread = group.appendingPathComponent(CaptureOutbox.unreadFileName)
         let sample = Data((unreadSampleLine + "\n").utf8)
@@ -362,6 +383,8 @@ enum TestVault {
     static let filesSampleArgument = "-paragon-files-sample"
     /// Build 428: a deadline and four milestones.
     static let milestonesSampleArgument = "-paragon-milestones-sample"
+    /// Build 429: PomoTimer is there, and one session was kept in it.
+    static let pomodoroSampleArgument = "-paragon-pomodoro-sample"
     /// Build 422: one captured idea in the Inbox (a plain line under Notes).
     static let ideaSampleArgument = "-paragon-idea-sample"
     static let ideaSample = "Build a shed for the bikes"

@@ -74,7 +74,7 @@ targets:
         LSApplicationCategoryType: public.app-category.productivity
         # Build 369: lets the app ask whether AMS Triathlon Training is installed (`amsworkoutsync://`).
         # Build 421: `seedboard`, to ask whether AMS Seedboard is on this device before a mind map is offered.
-        LSApplicationQueriesSchemes: [amsworkoutsync, seedboard]
+        LSApplicationQueriesSchemes: [amsworkoutsync, seedboard, amspomotimer]
         CFBundleURLTypes:
           - CFBundleURLName: com.schabbauer.amspara
             # Build 421: `amspara-pick` opens the same doors as `amspara`. That it is registered

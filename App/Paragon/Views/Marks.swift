@@ -86,6 +86,8 @@ enum Marks {
         "deadline": .init(kind: .drawn(Marks.deadlinePath)),
         // Build 428: a milestone, a day something must be ready (the AMS-Icons diamond).
         "milestone": .init(kind: .drawn(Marks.milestonePath)),
+        // Build 429: a Pomodoro (in AMS PomoTimer) — the tomato the method is named after.
+        "pomodoro": .init(kind: .drawn(Marks.pomodoroPath)),
         "browse": .init(kind: .drawn(Marks.browsePath)),
         // Build 405: Ask your notes — a speech bubble with a question mark in it.
         "ask.notes": .init(kind: .drawn(Marks.askNotesPath)),
@@ -241,6 +243,7 @@ enum Marks {
     /// Build 405: Ask your notes. A speech bubble with its tail at the lower left and a
     /// question mark inside, on the 24-point grid in the library's style.
     static let askNotesPath = "M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-7.5L7 20.5V17H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z M9.9 8.6a2.2 2.2 0 1 1 3.3 1.9c-.8.5-1.2 1-1.2 1.7 M12 14.2v.1"
+    static let pomodoroPath = "M12 8.4C9.2 6.6 4 7.4 4 13.2C4 17.6 7.6 20.5 12 20.5C16.4 20.5 20 17.6 20 13.2C20 7.4 14.8 6.6 12 8.4Z M12 8.4V3.5 M7.8 4.9C8.6 7 10.2 8.2 12 8.4C13.8 8.2 15.4 7 16.2 4.9"
     static let milestonePath = "M12 4L20 12L12 20L4 12Z"
     static let deadlinePath = "M7 20.5V3.5 M7 4.5L18.5 8.75L7 13 M3.5 20.5h13"
 

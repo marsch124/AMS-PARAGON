@@ -3559,6 +3559,53 @@ final class ScreenTests: XCTestCase {
         picture("428-reached")
     }
 
+    /// Build 429: the time of a session kept in PomoTimer comes back; a task's menu starts a
+    /// Pomodoro; while the clock runs a question comes first.
+    func testAPomodoroStartsFromATaskAndItsTimeComesBack() {
+        app.terminate()
+        app = XCUIApplication()
+        app.launchArguments += ["-paragon-test-vault", "-paragon-pomodoro-sample"]
+        func picture(_ name: String) {
+            let shot = XCTAttachment(screenshot: app.screenshot())
+            shot.name = name
+            shot.lifetime = .keepAlways
+            add(shot)
+        }
+        func choose(_ words: String) {
+            let task = element("task.Book the night train")
+            XCTAssertTrue(task.waitForExistence(timeout: 15), "No row for the test task. On screen: \(visibleTexts())")
+            #if os(macOS)
+            task.rightClick()
+            let line = app.menuItems[words].firstMatch
+            #else
+            task.press(forDuration: 1.2)
+            let line = app.buttons[words].firstMatch
+            #endif
+            XCTAssertTrue(line.waitForExistence(timeout: 10), "The task's menu has no \(words). On screen: \(visibleTexts())")
+            if words == "Start a Pomodoro" { picture("429-menu") }
+            line.press()
+        }
+        app.launch()
+        go(to: .projects)
+        let row = element("note.Projects/Plan the Kungsleden trip.md")
+        XCTAssertTrue(row.waitForExistence(timeout: 40), "The Projects list does not show the trip. On screen: \(visibleTexts())")
+        row.press()
+        let spent = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Time spent: 25 min")).firstMatch
+        XCTAssertTrue(spent.waitForExistence(timeout: 20), "The kept session's 25 min are not on the project. On screen: \(visibleTexts())")
+        picture("429-page")
+
+        choose("Start the clock")
+        XCTAssertTrue(element("focus.bar").waitForExistence(timeout: 10), "The clock did not start. On screen: \(visibleTexts())")
+        choose("Start a Pomodoro")
+        let start = element("pomodoro.start")
+        XCTAssertTrue(start.waitForExistence(timeout: 10), "Nothing asks about the running clock. On screen: \(visibleTexts())")
+        picture("429-question")
+        start.press()
+        XCTAssertTrue(element("focus.bar").waitForNonExistence(timeout: 10), "The clock still runs. On screen: \(visibleTexts())")
+        let opened = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Opens PomoTimer: Book the night train")).firstMatch
+        XCTAssertTrue(opened.waitForExistence(timeout: 8), "PomoTimer was not asked for. On screen: \(visibleTexts())")
+    }
+
     /// Build 421: Settings › Quick capture › Hand-overs not read has **Show** when a line is
     /// kept. The page lists it in plain words; **Remove** asks first, then the line is gone,
     /// the page closes and the row says None.

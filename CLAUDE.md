@@ -6229,6 +6229,13 @@ The shared "All keys" window (AMS-Keys package, fixed-keys form `KeysWindow(grou
 - **Debug switches**: `-paragon-projects-sample` (six invented projects for Today), `-paragon-late-sample` (only the late project and one late task, so the late row and the Overdue heading fit one screen), `-paragon-late orange|red|lilac` (pictures of the late colour). All inside `#if DEBUG`.
 - **Not seen in 424:** his real Today on three devices, the Mac and iPad screens (Mac compiled only), the largest text size on a device, the widget's orange on a Home Screen.
 
+## Build 429 — A Pomodoro from a task (31 Dec 2026)
+- Spec: HowItWorks.md, "Build 429 —" (12 points). Rules in `Pomodoro429.swift` (Core), the app side in `App/Paragon/Pomodoro429.swift`. Tests `Pomodoro429Tests`.
+- **PomoTimer's file is only read, never written or emptied.** What was taken stands in `paragon-taken.json` beside it. Write the note first, then the key: the other way round a crash loses the time.
+- **Two clocks at once: `WorkLog.uncovered`**, by minutes and never by dropping the whole session. A session waits while PARAGON's own clock overlaps it (`takePomodoroTime`).
+- **`endRunningClock(orSay:)`** is the one way to write a running clock before something else starts.
+- Sample: `-paragon-pomodoro-sample` (PomoTimer is "there", opening it only says so).
+
 ## Build 428 — Milestones (31 Dec 2026)
 - Spec: HowItWorks.md, "Build 428 —" (11 points). Rules `Milestones` (Core, Milestones428.swift), screen `MilestonesPanel428.swift`. Tests `Milestones428Tests`.
 - **A milestone is known by its tag** (`TaskItem.isMilestone`), never by its heading. Show `Milestones.name(of:)`, write `Milestones.title(named:)`; a write that drops the tag turns it into a task.
