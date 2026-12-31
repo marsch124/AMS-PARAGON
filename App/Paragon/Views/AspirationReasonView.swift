@@ -243,7 +243,7 @@ struct AspirationReasonBox: View {
         VStack(alignment: .leading, spacing: 6) {
             TextField(hint, text: $draft, axis: .vertical)
                 .lineLimit(2...6)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.seen)
                 .focused($focused)
                 .accessibilityIdentifier("aspiration.reason.field")
             if let notice {

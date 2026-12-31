@@ -385,7 +385,7 @@ struct GoalNumberEditor: View {
                     GridRow {
                         Text("Unit").font(Txt.label).foregroundStyle(.soft)
                         TextField("km, kg, kr, pages", text: $unit)
-                            .textFieldStyle(.roundedBorder)
+                            .textFieldStyle(.seen)
                             .focused($focus, equals: .unit)
                             .onSubmit(commit)
                             #if os(iOS)
@@ -443,7 +443,7 @@ struct GoalNumberEditor: View {
 
     private func numberField(_ text: Binding<String>, _ field: Field, prompt: String) -> some View {
         TextField(prompt, text: text)
-            .textFieldStyle(.roundedBorder)
+            .textFieldStyle(.seen)
             .focused($focus, equals: field)
             .onSubmit(commit)
             #if os(iOS)

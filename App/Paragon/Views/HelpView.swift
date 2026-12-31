@@ -180,7 +180,7 @@ struct HelpDocument: View {
                 MarkImage("magnifyingglass")
                     .foregroundStyle(.soft)
                 TextField("Search this page", text: $search)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.seen)
                     .accessibilityIdentifier("help.search")
                 if !query.isEmpty {
                     Button("Clear") { search = "" }

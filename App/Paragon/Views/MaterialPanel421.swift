@@ -582,7 +582,7 @@ private struct MaterialLinkSheet: View {
             Text("Link").font(Txt.label).foregroundStyle(Theme.soft)
             HStack(spacing: 8) {
                 TextField("https://", text: $link)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.seen)
                     .font(Txt.value)
                     .autocorrectionDisabled()
                     #if os(iOS)
@@ -607,7 +607,7 @@ private struct MaterialLinkSheet: View {
             Text("Name (optional)").font(Txt.label).foregroundStyle(Theme.soft)
                 .padding(.top, 6)
             TextField("Its own name when empty", text: $name)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.seen)
                 .font(Txt.value)
                 .accessibilityLabel("Name (optional)")
                 .accessibilityIdentifier("material.link.name")

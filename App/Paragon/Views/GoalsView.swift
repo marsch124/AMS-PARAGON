@@ -1548,7 +1548,7 @@ struct AddServingNoteBox: View {
                 .font(Txt.label.weight(.semibold))
                 .foregroundStyle(plan.tint.ink)
             TextField("Name", text: $typed)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.seen)
                 .focused($focused)
                 .onSubmit(commit)
                 .accessibilityIdentifier("addNote.field")

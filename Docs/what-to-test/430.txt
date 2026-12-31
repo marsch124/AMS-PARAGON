@@ -1,0 +1,9 @@
+Build 430 (31 Dec 2026) — Every box you type in can be seen.
+iPhone and iPad:
+1. Today, the schedule: add a time block. Title and Notes are boxes with an example in them.
+2. Settings: Search settings is a box.
+3. A project: Add a milestone, and Material > Add link. Each field has a clear box, also at night.
+Mac:
+1. Add a time block. Title and Notes have their names at the left and a box beside them.
+2. Settings: Search settings is a box.
+3. New note, Make project, Tags: every field has a clear box, by day and by night.

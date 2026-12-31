@@ -439,7 +439,7 @@ struct SnippetSheet: View {
                         .font(Txt.label)
                         .foregroundStyle(.soft)
                     TextField(question, text: binding(for: question))
-                        .textFieldStyle(.roundedBorder)
+                        .textFieldStyle(.seen)
                 }
             }
             HStack {
@@ -487,7 +487,7 @@ struct NewTemplateSheet: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Name").font(Txt.label).foregroundStyle(.soft)
                 TextField("Client project", text: $name)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.seen)
             }
             VStack(alignment: .leading, spacing: 4) {
                 Text("Makes a").font(Txt.label).foregroundStyle(.soft)

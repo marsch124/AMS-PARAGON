@@ -733,7 +733,7 @@ struct PlannerDayView: View {
             Text(editing == nil ? "New block" : "Edit block")
                 .font(Txt.listTitle)
             TextField("What is this time for?", text: $draftTitle)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.seen)
             // Build 152, at his word: "the time editing process is very crude". Two long
             // dropdowns became the system's own time field, a row of lengths, and one line
             // saying what that adds up to — so the answer is visible without opening anything.

@@ -49,7 +49,9 @@ struct SettingsSearchSection: View {
             HStack(spacing: 6) {
                 // Build 401, his 400 try-out 1.4: 26 points (were 22), and the row no taller.
                 MarkImage("magnifyingglass", size: 26).foregroundStyle(.soft)
-                TextField("Search settings", text: $query)
+                TextField("Search settings", text: $query, prompt: Text("Search settings"))
+                    .labelsHidden()
+                    .textFieldStyle(.seen)
                     .autocorrectionDisabled()
                     .accessibilityIdentifier("settings.search")
                 if !query.isEmpty {

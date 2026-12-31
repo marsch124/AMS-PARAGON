@@ -198,6 +198,8 @@ targets:
     sources:
       - path: App/ParagonShare
         type: syncedFolder
+      # Build 430: the one box every typed field stands in.
+      - path: App/Shared/SeenBox.swift
     dependencies:
       - package: ParagonCore
         product: ParagonCore

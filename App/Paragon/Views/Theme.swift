@@ -915,9 +915,9 @@ struct DateSetItem: ToolbarContent {
 }
 #endif
 
-/// A field of the date window. On the Mac and the iPad Apple's rounded field, as before; on
-/// the iPhone the app's own surface with a hairline, which reads by day and at night (Apple's
-/// rounded field is a pure black box on the night sheet). Build 315 polish.
+/// A field of the date window. On the Mac and the iPad the app's one seen box (`SeenBox`,
+/// build 430: Apple's rounded field almost disappeared at night); on the iPhone the app's own
+/// surface with a hairline (build 315 polish).
 struct DateFieldLook: ViewModifier {
     let isPhone: Bool
 
@@ -930,7 +930,7 @@ struct DateFieldLook: ViewModifier {
                 .background(Theme.surface, in: RoundedRectangle(cornerRadius: 8))
                 .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.line, lineWidth: 1))
         } else {
-            content.textFieldStyle(.roundedBorder)
+            content.textFieldStyle(.seen)
         }
     }
 }

@@ -235,7 +235,7 @@ struct QuickCaptureView: View {
             header
             TextField(greeting, text: $text, axis: .vertical)
                 .lineLimit(2...6)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.seen)
                 .focused($focused)
                 .onSubmit(save)
                 .accessibilityIdentifier("capture.text")

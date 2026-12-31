@@ -101,11 +101,11 @@ struct ShareListView: View {
             }
             Text("Your name").font(Txt.label).foregroundStyle(.soft)
             TextField("Martin", text: $myName)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.seen)
                 .accessibilityIdentifier("share.myName")
             Text("Shared with").font(Txt.label).foregroundStyle(.soft)
             TextField("Anna", text: $others)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.seen)
                 .accessibilityIdentifier("share.with")
             Text("Then, in Apple Reminders: press and hold the list \u{201C}\(note.remindersListName)\u{201D} (on the Mac, right-click it), choose Share List and invite them. They make a project with the same name in their PARAGON and share it the same way.")
                 .font(Txt.label)

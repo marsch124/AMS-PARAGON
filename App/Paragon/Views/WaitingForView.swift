@@ -114,7 +114,7 @@ struct WaitingWhoView: View {
                     .accessibilityIdentifier("waiting.who.add")
             }
             TextField("Name", text: $person)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.seen)
                 .focused($focused)
                 .onSubmit(add)
                 .accessibilityIdentifier("waiting.who.field")

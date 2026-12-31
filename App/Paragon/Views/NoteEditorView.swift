@@ -1717,7 +1717,7 @@ struct GoalMeasureEditor: View {
                 .foregroundStyle(.soft)
                 .fixedSize(horizontal: false, vertical: true)
             TextField("All 440 km in 30 days", text: $typed)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.seen)
                 .focused($focused)
                 .onSubmit(set)
                 .accessibilityIdentifier("measure.field")
@@ -2464,7 +2464,7 @@ struct TaskRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 if renaming {
                     TextField("Task", text: $draft)
-                        .textFieldStyle(.roundedBorder)
+                        .textFieldStyle(.seen)
                         .focused($fieldFocused)
                         .onSubmit(commitRename)
                 } else {
@@ -3101,7 +3101,7 @@ struct NoteGallery: View {
             }
             if !folded {
                 TextField("Search pictures", text: $search)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.seen)
                     .font(Txt.label)
                     .accessibilityIdentifier("gallery.search")
                 let shown = Pictures.filtered(paths, by: search, pictureText: model.pictureText)

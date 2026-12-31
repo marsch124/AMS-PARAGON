@@ -54,7 +54,7 @@ struct TimeBlocksView: View {
                 }
             }
             TextField("What is this time for?", text: $title)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.seen)
                 .focused($titleFocused)
                 .onSubmit(save)
             HStack(spacing: 10) {
@@ -90,7 +90,7 @@ struct TimeBlocksView: View {
                     .disabled(title.trimmingCharacters(in: .whitespaces).isEmpty)
             }
             TextField("Notes (optional)", text: $notes, axis: .vertical)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.seen)
                 .lineLimit(1...3)
             if model.calendarAccessGranted == false {
                 Text("Calendar access is off. Allow it in \(DeviceWords.systemSettings) › Privacy & Security › Calendars.")

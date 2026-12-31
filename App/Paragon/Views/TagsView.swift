@@ -123,7 +123,7 @@ struct TagsView: View {
             TagsPeopleSwitch(showPeople: $showPeople)
             HStack(spacing: 8) {
                 TextField("New tag", text: $newTag)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.seen)
                     .onSubmit(make)
                 Button("Add", action: make)
                     .disabled(AppModel.cleanTag(newTag) == nil)
@@ -352,7 +352,7 @@ struct TagChoices: View {
                 .font(Txt.label.weight(.semibold))
             HStack(spacing: 6) {
                 TextField("New tag", text: $draft)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.seen)
                     .onSubmit(addDraft)
                 Button("Add", action: addDraft)
                     .disabled(TagName.clean(draft) == nil)

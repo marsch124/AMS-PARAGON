@@ -461,7 +461,13 @@ struct TimeBlockSheet: View {
             Text(block == nil ? "New time block" : "Time block")
                 .font(Txt.listTitle)
             Form {
-                TextField("Title", text: $title)
+                // Build 430: a name at the left and a box that is seen, also on the Mac.
+                LabeledContent("Title") {
+                    TextField("Title", text: $title, prompt: Text("Write the report"))
+                        .labelsHidden()
+                        .multilineTextAlignment(.leading)
+                        .textFieldStyle(.seen)
+                }
                 DatePicker("Starts", selection: $startDate)
                 Picker("Length", selection: $minutes) {
                     ForEach([15, 30, 45, 60, 90, 120, 180, 240], id: \.self) { value in
@@ -474,8 +480,13 @@ struct TimeBlockSheet: View {
                         Text(calendar.title).tag(String?.some(calendar.id))
                     }
                 }
-                TextField("Notes", text: $notes, axis: .vertical)
-                    .lineLimit(2...4)
+                LabeledContent("Notes") {
+                    TextField("Notes", text: $notes, prompt: Text("Anything to remember"), axis: .vertical)
+                        .lineLimit(2...4)
+                        .labelsHidden()
+                        .multilineTextAlignment(.leading)
+                        .textFieldStyle(.seen)
+                }
             }
             .formStyle(.grouped)
             if let problem {

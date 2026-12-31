@@ -248,7 +248,7 @@ struct NewNoteSheet: View {
                     .font(Txt.label)
                     .foregroundStyle(.soft)
                 TextField("What is it called?", text: $title)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.seen)
                     .focused($nameFocused)
                     .onSubmit(create)
                     .accessibilityIdentifier("new.name")
@@ -870,7 +870,7 @@ private struct PickerChip: View {
                 // answer before, which is this project's oldest recurring fault (132, 134,
                 // 140, 144, 165, 167): the answer belongs where the question is asked.
                 TextField(make.prompt, text: $draft)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.seen)
                     // Return makes the kind this list is for — the first button.
                     .onSubmit { if let first = make.actions.first { commitDraft(first) } }
                     // A reason belongs to the name it was given for.

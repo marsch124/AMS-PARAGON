@@ -581,7 +581,7 @@ struct ShareCaptureView: View {
         } else if !model.projects.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 Text(Self.projectsHeader).font(.caption).foregroundStyle(.secondary)
-                if hasProjectSearch { projectSearchField.textFieldStyle(.roundedBorder) }
+                if hasProjectSearch { projectSearchField.textFieldStyle(.seen) }
                 if model.projects.count > 4 {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 4) { projectRows }
@@ -600,7 +600,7 @@ struct ShareCaptureView: View {
             Text("PARAGON").font(.headline)
             TextField(wordsPrompt, text: $model.text, axis: .vertical)
                 .lineLimit(1...8)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.seen)
                 .accessibilityIdentifier("share.words")
             ForEach(model.urls, id: \.self) { url in
                 Text(url.absoluteString).font(.caption).foregroundStyle(.secondary).lineLimit(2)

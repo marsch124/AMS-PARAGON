@@ -80,7 +80,7 @@ struct JumpField: View {
             MarkImage(SidebarSection.search.markName, size: Marks.bar)
                 .foregroundStyle(.soft)
             TextField("Jump to a screen or a note", text: $typed)
-                .textFieldStyle(.plain)
+                .textFieldStyle(.seen)
                 .font(Txt.value)
                 .focused($focused)
                 .submitLabel(.go)

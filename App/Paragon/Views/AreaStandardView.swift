@@ -190,7 +190,7 @@ struct AreaStandardBox: View {
         VStack(alignment: .leading, spacing: 6) {
             TextField("What does \"good\" look like in this area?", text: $draft, axis: .vertical)
                 .lineLimit(2...6)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.seen)
                 .focused($focused)
                 .accessibilityIdentifier("area.standard.field")
             if let notice {

@@ -180,7 +180,7 @@ struct VoiceCheckView: View {
                     .foregroundStyle(.soft)
                     .accessibilityIdentifier("voice.check.where")
                 TextField("Title", text: $title)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.seen)
                     .accessibilityIdentifier("voice.check.title")
                 if let summary = summaryText(filed) {
                     Text(summary)

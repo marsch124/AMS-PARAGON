@@ -498,7 +498,7 @@ struct InboxRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 if editing {
                     TextField("Title", text: $draft)
-                        .textFieldStyle(.roundedBorder)
+                        .textFieldStyle(.seen)
                         .focused($fieldFocused)
                         .onSubmit(commit)
                         // Escape = Cancel: the old words stay.

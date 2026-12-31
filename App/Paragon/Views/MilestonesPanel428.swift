@@ -289,7 +289,7 @@ private struct MilestoneSheet: View {
         VStack(alignment: .leading, spacing: 6) {
             Text("What is ready then?").font(Txt.label).foregroundStyle(Theme.soft)
             TextField("Huts booked", text: $name)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.seen)
                 .font(Txt.value)
                 .focused($naming)
                 .accessibilityLabel("What is ready then?")

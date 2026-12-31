@@ -198,7 +198,7 @@ struct MakeProjectSheet: View {
                 .font(Txt.label.weight(.semibold))
                 .foregroundStyle(tint.ink)
             TextField("The project's name", text: $name)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.seen)
                 .font(Txt.value)
                 .focused($focus, equals: .name)
                 .onSubmit { focus = .question(.doneWhen) }
@@ -268,13 +268,11 @@ struct MakeProjectSheet: View {
                     .allowsHitTesting(false)
             }
         }
-        .padding(4)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 6))
-        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.secondary.opacity(0.3), lineWidth: 1))
+        .modifier(SeenBox())
         #else
         TextField(question.hint, text: binding(question), axis: .vertical)
             .lineLimit(1...6)
-            .textFieldStyle(.roundedBorder)
+            .textFieldStyle(.seen)
             .font(Txt.value)
             .focused($focus, equals: .question(question))
             .accessibilityIdentifier("makeProject.\(question.rawValue)")

@@ -160,7 +160,7 @@ struct PlaceSearchView: View {
             }
             HStack(spacing: 6) {
                 TextField("Search a place", text: $query)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.seen)
                     .focused($focused)
                     .onSubmit(search)
                     .accessibilityIdentifier("place.field")
@@ -363,7 +363,7 @@ struct SavedPlacePicker: View {
             }
             HStack(spacing: 6) {
                 TextField("Search an address or a place", text: $query)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.seen)
                     .focused($focused)
                     .onSubmit(search)
                     .accessibilityIdentifier("savedPlace.field")
@@ -553,7 +553,7 @@ struct PersonChooserView: View {
             }
             HStack(spacing: 6) {
                 TextField("Name", text: $typed)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.seen)
                     .focused($focused)
                     .onSubmit(addTyped)
                     .accessibilityIdentifier("\(idPrefix).field")

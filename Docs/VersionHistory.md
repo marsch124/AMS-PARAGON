@@ -1,6 +1,20 @@
 # Version history
 
-The version is shown as 1.0 (429) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (430) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 430 · 31 December 2026
+
+**Every box you type in can be seen.** Before, some fields had no frame at all, and Apple's frame almost disappeared at night. Now they all have the same box: a light field with a clear edge, by day and by night, on iPhone, iPad and Mac.
+
+### Changed
+- **Time block** (Today's schedule): before, Title and Notes on the Mac were rows with no box. Now the name stands at the left and a box beside it, with an example of what to write: "Write the report", "Anything to remember".
+- **Settings, Search settings:** before, only a magnifying glass on the Mac. Now a box with the words "Search settings" in it.
+- **Find a project** (adding something to a project) and **Jump to a screen or a note:** now in a box.
+- **All other fields** that had Apple's thin frame (names, numbers, dates, links, tags, search fields, the share sheet on the Mac) have the new, clearer box.
+- **Make project on the Mac:** the answer boxes look the same as the name box.
+
+### Not changed
+- Note pages, the capture and search fields that already had their own box, and the small question windows.
 
 ## Build 429 · 31 December 2026
 

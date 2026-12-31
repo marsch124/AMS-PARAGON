@@ -816,7 +816,7 @@ struct WeekGoalBox: View {
     private var editor: some View {
         HStack(spacing: 8) {
             TextField("What is \(weekWords) about?", text: $draft)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.seen)
                 .focused($focused)
                 .submitLabel(.done)
                 .onSubmit(save)

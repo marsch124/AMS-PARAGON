@@ -75,6 +75,7 @@ struct ProjectChooserSheet: View {
             Section {
                 if projects.count > 6 {
                     TextField("Find a project", text: $typed)
+                        .textFieldStyle(.seen)
                         .focused($searching)
                         .autocorrectionDisabled()
                         .accessibilityIdentifier("pick.search")
