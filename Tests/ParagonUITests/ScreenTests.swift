@@ -2222,6 +2222,12 @@ final class ScreenTests: XCTestCase {
         start.click()
         #else
         start.tap()
+        // GitHub's run 52880537705: the simulator waited 60 s for the menu's animation, the tap
+        // was lost and the menu stayed open. Pressed once more, and only while the menu is
+        // still there: a menu that closed without starting the clock stays a failure.
+        if !element("focus.bar").waitForExistence(timeout: 10), start.exists, app.staticTexts["Who and where"].exists {
+            start.tap()
+        }
         #endif
 
         XCTAssertTrue(element("focus.bar").waitForExistence(timeout: 10),
