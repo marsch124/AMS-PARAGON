@@ -1999,6 +1999,18 @@ final class ScreenTests: XCTestCase {
         // 31 Dec 2026 (run 52849394462): the Mac's list has no frame for a row for a moment after
         // each scroll. Taking that for "gone" and scrolling on carried the button away unpressed.
         // So: scroll a little, wait until two readings agree, and only then press.
+        // PROBE ONLY: does the list move by itself, when it is asked, or when it is scrolled?
+        let still = mainWindow.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.7))
+        func snap(_ name: String) { look("jump-" + name); print("PROBE at \(Date().timeIntervalSince1970) \(name)") }
+        for i in 1...8 { Thread.sleep(forTimeInterval: 1.5); snap("a-idle-\(i)") }
+        for i in 1...6 { let f = button.frame; Thread.sleep(forTimeInterval: 0.5); snap("b-asked-\(i)"); print("PROBE frame \(f)") }
+        for i in 1...6 {
+            still.scroll(byDeltaX: 0, deltaY: i % 2 == 1 ? -40 : 40)
+            Thread.sleep(forTimeInterval: 0.4); snap("c-scrolled-\(i)-1")
+            Thread.sleep(forTimeInterval: 1.6); snap("c-scrolled-\(i)-2")
+        }
+        let texts = app.staticTexts.count
+        Thread.sleep(forTimeInterval: 0.5); snap("d-counted-\(texts)")
         for attempt in 1...12 {
             if words(of: button).contains(wanted) { return }
             Thread.sleep(forTimeInterval: 0.7)
