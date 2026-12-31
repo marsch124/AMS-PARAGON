@@ -74,6 +74,32 @@ final class SyncEngineTests: XCTestCase {
         XCTAssertEqual(actual1, ["Order timber"])
     }
 
+    /// Build 428: a milestone whose title is tidied in Reminders stays one, and settles.
+    func testATitleTidiedInRemindersKeepsTheMilestone() async throws {
+        try writeInbox("- [ ] Huts booked #milestone >2026-09-08\n")
+        try await engine.run()
+        var r = try await store.reminders(inList: "Inbox")[0]
+        r.title = "All huts booked"
+        try await store.update(r)
+        try await engine.run()
+        XCTAssertEqual(try inbox().tasks.map(\.title), ["All huts booked #milestone"])
+        let again = try await engine.run()
+        XCTAssertEqual(again.changeCount, 0)
+        XCTAssertEqual(try inbox().tasks.map(\.title), ["All huts booked #milestone"])
+        // Another device wrote the tag back while this one still had the old pair: no conflict.
+        r = try await store.reminders(inList: "Inbox")[0]
+        r.title = "Every hut booked"
+        try await store.update(r)
+        var note = try inbox()
+        var task = note.tasks[0]
+        task.title = "Every hut booked #milestone"
+        note.replace(task: task)
+        try vault.save(note)
+        let both = try await engine.run()
+        XCTAssertEqual(both.conflicts, [])
+        XCTAssertEqual(try inbox().tasks.map(\.title), ["Every hut booked #milestone"])
+    }
+
     func testEditingTaskInNoteUpdatesReminder() async throws {
         try writeInbox("- [ ] Buy milk\n")
         try await engine.run()

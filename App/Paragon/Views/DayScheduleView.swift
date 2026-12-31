@@ -280,7 +280,7 @@ struct DayScheduleView: View {
             guard let start = ref.task.dueMoment(calendar: calendar) else { continue }
             let length = TimedTask.minutes(of: ref.task, usesTaskTimes: model.usesTaskTimes)
             let cut = shown(start, start.addingTimeInterval(Double(length) * 60))
-            items.append(ScheduleItem(id: "task-\(ref.notePath)-\(ref.task.lineIndex)", title: ref.task.title,
+            items.append(ScheduleItem(id: "task-\(ref.notePath)-\(ref.task.lineIndex)", title: ref.task.shownTitle,
                                       start: cut.start, end: cut.end,
                                       color: ParaKind.daily.tint, kind: .task, subtitle: ref.noteTitle))
         }
@@ -306,7 +306,7 @@ struct DayScheduleView: View {
             chips.append(Chip(id: event.id, title: event.title, color: event.color))
         }
         for ref in model.index.openTasks(dueOn: day) where ref.task.dueTime == nil {
-            chips.append(Chip(id: "\(ref.notePath)-\(ref.task.lineIndex)", title: ref.task.title, color: ParaKind.daily.tint))
+            chips.append(Chip(id: "\(ref.notePath)-\(ref.task.lineIndex)", title: ref.task.shownTitle, color: ParaKind.daily.tint))
         }
         return chips
     }

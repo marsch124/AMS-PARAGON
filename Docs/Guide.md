@@ -335,6 +335,7 @@ Each part is one picture of the real screen and a few short lines. A number on a
 - **The copper timer mark (a stopwatch) with "Start the clock":** starts the focus clock, on every screen. The stopwatch means the focus clock and nothing else.
 - **A bell with a time** (after a task's date, and under a project's deadline): Apple Reminders rings for this at that time. It shows only when Reminders really has the alarm and the time is still to come.
 - **"No alarm yet"** in grey, no bell: the task has a date, and Reminders has no alarm for it yet.
+- **Diamond:** a milestone, a day when something must be ready. Hollow = ahead, filled = reached, orange = its day has passed. The pennant on the same line is the deadline.
 - **Five small green marks in Material** (project page): a middle with four branches = a mind map, a paper clip = a file or scan, a window with a play triangle = a page or video, an envelope = a mail, the arrow up and to the right = anything else (it opens another app).
 - **Folder** (Material): a folder. **Open folder** opens the project's own folder in Finder or Files. **"in iCloud"** beside a file: it is not on this device yet; a press fetches it.
 - **Four corners around lines** (Material, iPhone and iPad): Scan, paper pages with the camera.

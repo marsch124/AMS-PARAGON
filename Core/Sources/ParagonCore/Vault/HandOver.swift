@@ -232,10 +232,3 @@ public extension Vault {
         return .added(try save(note))
     }
 }
-
-/// Build 421: the names a milestone goes by in a project file. The Milestones panel itself
-/// comes with a later build; from this one a hand-over can already bring a milestone in.
-public enum Milestones {
-    public static let heading = "Milestones"
-    public static let tag = "milestone"
-}

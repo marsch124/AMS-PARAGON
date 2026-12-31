@@ -285,6 +285,20 @@ enum TestVault {
             }
             _ = try vault.save(live)
         }
+        // Build 428 (`-paragon-milestones-sample`): a deadline and four milestones: reached,
+        // ahead, ahead and after the deadline.
+        if ProcessInfo.processInfo.arguments.contains(milestonesSampleArgument) {
+            var live = try vault.loadNote(relativePath: "Projects/\(project).md")
+            let today = DateOnly.today()
+            live.frontmatter.set("created", today.adding(days: -30).description)
+            live.frontmatter.set("due", today.adding(days: 40).description)
+            let reached = live.addMilestone(named: "Route chosen", on: today.adding(days: -12))
+            live.complete(task: reached)
+            live.addMilestone(named: "Huts booked", on: today.adding(days: 9))
+            live.addMilestone(named: "Tent and stove tested on a weekend walk", on: today.adding(days: 25))
+            live.addMilestone(named: "Food packed", on: today.adding(days: 43))
+            _ = try vault.save(live)
+        }
         // Build 422 (`-paragon-idea-sample`): one idea under the Inbox's Notes, for Make project.
         if ProcessInfo.processInfo.arguments.contains(ideaSampleArgument) {
             _ = try vault.capture(CaptureItem(text: ideaSample, asTask: false))
@@ -346,6 +360,8 @@ enum TestVault {
     static let materialSampleArgument = "-paragon-material-sample"
     /// Build 427: things in the project's own folder.
     static let filesSampleArgument = "-paragon-files-sample"
+    /// Build 428: a deadline and four milestones.
+    static let milestonesSampleArgument = "-paragon-milestones-sample"
     /// Build 422: one captured idea in the Inbox (a plain line under Notes).
     static let ideaSampleArgument = "-paragon-idea-sample"
     static let ideaSample = "Build a shed for the bikes"

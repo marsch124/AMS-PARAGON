@@ -59,7 +59,7 @@ struct OneThingView: View {
     @ViewBuilder
     private func task(_ pick: OneNextThing.Pick, more: Int) -> some View {
         let ref = pick.ref
-        Text(Note.removingTag(Note.nextActionTag, from: ref.task.title))
+        Text(Note.removingTag(Note.nextActionTag, from: ref.task.shownTitle))
             .font(Txt.pageTitle)
             .multilineTextAlignment(.center)
             .lineLimit(5)

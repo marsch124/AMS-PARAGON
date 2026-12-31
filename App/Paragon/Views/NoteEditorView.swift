@@ -765,7 +765,9 @@ struct NoteEditorView: View {
                 AreaDashboardView(area: note)
                 Divider()
             }
-            if !note.tasks.isEmpty {
+            // Build 428: a project's milestones have a panel of their own.
+            let listed = note.declaredKind == .project ? Milestones.tasksWithout(note.tasks) : note.tasks
+            if !listed.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
                         // **The whole name opens it, not a triangle** (build 205). The
@@ -778,7 +780,7 @@ struct NoteEditorView: View {
                                          count: nil, markName: "checklist", tint: note.tint)
                         }
                         Spacer()
-                        let finished = note.tasks.count - note.openTasks.count
+                        let finished = listed.filter(\.isDone).count
                         if finished > 0 {
                             // Build 159: the same two-state control as the Edit pencil. The
                             // symbol no longer swaps with the state — it is always the closed
@@ -805,12 +807,19 @@ struct NoteEditorView: View {
                         }
                     }
                     if showTasks {
-                        TaskChecklist(note: note, beforeToggle: flushSave)
+                        TaskChecklist(note: note, tasks: listed, beforeToggle: flushSave)
                     }
                 }
                 .panel(note.tint)
                 .padding(.horizontal, Theme.gutter)
                 .padding(.vertical, 6)
+            }
+            // Build 428: the days something must be ready, on a line up to the deadline.
+            if note.declaredKind == .project && (!note.isArchived || note.tasks.contains(where: \.isMilestone)) {
+                MilestonesPanel(note: note, beforeChange: flushSave)
+                    .panel(note.tint)
+                    .padding(.horizontal, Theme.gutter)
+                    .padding(.vertical, 6)
             }
             // Build 421: what belongs to the project and lives somewhere else.
             // Build 427: an archived project keeps it when there is something in it.
@@ -2242,6 +2251,8 @@ struct NoteHeader: View {
 struct TaskChecklist: View {
     @EnvironmentObject private var model: AppModel
     let note: Note
+    /// The lines of the note this list shows.
+    let tasks: [TaskItem]
     let beforeToggle: () -> Void
     @State private var subtaskParent: TaskItem?
     @State private var subtaskTitle = ""
@@ -2251,8 +2262,7 @@ struct TaskChecklist: View {
     /// The tasks to draw. Finished ones can be hidden, but never one that still has open
     /// work under it: a done parent with an open subtask stays, or the subtask would vanish.
     var visibleTasks: [TaskItem] {
-        guard hideFinishedTasks else { return note.tasks }
-        let tasks = note.tasks
+        guard hideFinishedTasks else { return tasks }
         var keep = [Bool](repeating: true, count: tasks.count)
         for (i, task) in tasks.enumerated() where task.isDone {
             var hasOpenDescendant = false
@@ -2292,7 +2302,7 @@ struct TaskChecklist: View {
             }
             Button("Cancel", role: .cancel) { subtaskParent = nil }
         } message: {
-            Text(subtaskParent.map { "Under \"\($0.title)\". It syncs to Reminders as \"\($0.title) › …\"." } ?? "")
+            Text(subtaskParent.map { "Under \"\($0.shownTitle)\". It syncs to Reminders as \"\($0.title) › …\"." } ?? "")
         }
     }
 }
@@ -2377,9 +2387,16 @@ struct TaskRow: View {
                            picked: place == .startDay && model.todayPicks.contains(StartDay.key(ref)))
     }
 
+    /// The title without the tags the row shows as a mark: `#next` and, since build 428,
+    /// `#milestone`.
+    private var shownTitle: String {
+        let title = isNext ? Note.removingTag(Note.nextActionTag, from: ref.task.title) : ref.task.title
+        return ref.task.isMilestone ? Milestones.withoutTag(title) : title
+    }
+
     /// Whether the small line under the title has anything to show.
     private var hasFacts: Bool {
-        ref.task.priority > 0 || ref.task.dueDate != nil || ref.task.deadline != nil
+        ref.task.isMilestone || ref.task.priority > 0 || ref.task.dueDate != nil || ref.task.deadline != nil
             || ref.task.repeatRule != nil || showNote || ref.task.movedOften
     }
 
@@ -2452,7 +2469,7 @@ struct TaskRow: View {
                         .onSubmit(commitRename)
                 } else {
                     HStack(spacing: 6) {
-                        TaskTitleText(isNext ? Note.removingTag(Note.nextActionTag, from: ref.task.title) : ref.task.title)
+                        TaskTitleText(shownTitle)
                             .strikethrough(ref.task.isDone)
                             .foregroundStyle(ref.task.isDone ? .secondary : .primary)
                             .animation(Motion.tick, value: ref.task.isDone)
@@ -2485,6 +2502,7 @@ struct TaskRow: View {
                 // mark has 5 points to its words and 12 points to the next fact.
                 if hasFacts {
                     WrappingHStack(spacing: RowFact.gap, lineSpacing: 2) {
+                        if ref.task.isMilestone { RowFact("Milestone", "milestone") }
                         if ref.task.priority > 0 {
                             Text(String(repeating: "!", count: ref.task.priority))
                                 .lineLimit(1)
@@ -2673,7 +2691,7 @@ struct TaskRow: View {
     /// The field shows the task the way the row does: without the #next marker, which
     /// `AppModel.renameTask` puts back so a rename never clears the next action.
     private func startRenaming() {
-        draft = isNext ? Note.removingTag(Note.nextActionTag, from: ref.task.title) : ref.task.title
+        draft = shownTitle
         renaming = true
         fieldFocused = true
     }

@@ -1,6 +1,29 @@
 # Version history
 
-The version is shown as 1.0 (427) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (428) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 428 · 31 December 2026
+
+**Milestones.** A project page shows the days when something must be ready, and whether they fit before the deadline.
+
+### New: Milestones on the project page
+- **A thin line** runs from the day the project was made to its deadline, with a diamond for each milestone, a pennant at the deadline and the word "today" where you are.
+- **A row for each milestone** says its name, its day and the days left: "in 9 days", "today" or "3 days over".
+- **Add milestone** asks for a name and a day. Press the words of a milestone to change or remove it. Removing has an Undo.
+- **Press the diamond** when a milestone is reached. It is filled then, and the row says on which day.
+- **"1 milestone is after the deadline"** in orange: the plan does not fit yet.
+- With more than 8 milestones, 8 are shown: the last ones reached and the next ones. "Show all" shows the rest.
+- A milestone rings like a task: at 09:00 on its day through Apple Reminders, with Reminders sync on.
+
+### Changed
+- Milestones are no longer in the project's Tasks list. They have their own panel. One with steps under it stands in both.
+- In other lists, such as Today, a milestone has a diamond and the word "Milestone". Before, the row showed "#milestone". The calendar, the Map and the widgets leave the tag out.
+- Renaming a milestone in a list or in Apple Reminders keeps it a milestone.
+- The tag #milestone cannot be renamed or removed on the Tags page: that would turn every milestone into a task.
+
+### Good to know
+- Milestones are not counted in "5 of 8" and are never the next task, as before.
+- A device with build 427 or older shows a milestone as a task with a day.
 
 ## Build 427 · 31 December 2026
 

@@ -380,6 +380,8 @@ public extension WidgetSnapshot {
     /// **A test caught this**, not a screenshot: the widget would have read
     /// "Order the saddle #next" on his phone. Same family as build 153's grey page badge.
     static func widgetTitle(_ title: String) -> String {
+        // Build 428: nor does `#milestone`.
+        let title = Milestones.withoutTag(title)
         // The task parser's own pattern, so "#nextweek" and "#next-year" are left alone.
         let pattern = "(?<!\\S)#\(Note.nextActionTag)(?![\\p{L}\\p{N}_/\\-])"
         guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else {

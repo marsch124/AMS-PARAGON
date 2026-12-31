@@ -514,7 +514,7 @@ struct TaskTimeChoices: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("How long does \u{201C}\(ref.task.title)\u{201D} take?")
+            Text("How long does \u{201C}\(ref.task.shownTitle)\u{201D} take?")
                 .font(Txt.value)
                 .lineLimit(3)
                 .fixedSize(horizontal: false, vertical: true)

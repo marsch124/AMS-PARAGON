@@ -751,7 +751,7 @@ struct MapNodeView: View {
             case .note(let note):
                 card(note)
             case .task(let ref, _):
-                chip(icon: ref.task.priority >= 2 ? "exclamationmark.circle" : "circle", title: ref.task.title,
+                chip(icon: ref.task.priority >= 2 ? "exclamationmark.circle" : "circle", title: ref.task.shownTitle,
                      detail: ref.task.dueDate?.description, tint: node.tint)
             case .more:
                 chip(icon: "ellipsis", title: node.title, detail: nil, tint: node.tint)

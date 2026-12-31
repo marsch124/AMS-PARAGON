@@ -1527,6 +1527,9 @@ public final class SyncEngine {
             // Linked for the first time, through the mark, and Reminders was changed last: take over what Reminders has (a tick, a new title) and call nothing
             // a conflict. Only a task already finished in the note stays finished.
             noteWins = task.isDone && !reminder.isCompleted
+        } else if Self.differOnlyByMilestoneTag(task, reminder, parentPrefix: parentPrefix) {
+            // Build 428: another device put the tag back on the note's line. No conflict to report.
+            noteWins = true
         } else if taskChanged && reminderChanged && taskFP != reminderFP {
             noteWins = config.conflictPolicy == .noteWins || (firstLink && task.isDone && !reminder.isCompleted)
             report.conflicts.append("\(path): \"\(task.title)\" changed in both places; kept the \(noteWins ? "note" : "reminder") version.")
@@ -1558,6 +1561,11 @@ public final class SyncEngine {
             var t = task
             apply(reminder: reminder, to: &t, parentPrefix: parentPrefix)
             t = TaskParser.normalized(t)
+            // Build 428: a title tidied in Reminders must not turn a milestone into a task.
+            if task.isMilestone, !t.isMilestone {
+                t.title = Milestones.title(named: t.title)
+                t = TaskParser.normalized(t)
+            }
             let replacement = t
             let completedNow = replacement.isDone && !task.isDone
             let completedOn = DateOnly(reminder.completedAt ?? now())
@@ -1995,6 +2003,15 @@ public final class SyncEngine {
         } else if !reminder.isCompleted && task.isDone {
             task.markOpen()
         }
+    }
+
+    /// The same milestone on both sides, but for `#milestone` in the reminder's title.
+    static func differOnlyByMilestoneTag(_ task: TaskItem, _ reminder: ReminderRecord, parentPrefix: String?) -> Bool {
+        guard task.isMilestone, fingerprint(task, parentPrefix: parentPrefix) != fingerprint(reminder) else { return false }
+        var plainTask = task, plainReminder = reminder
+        plainTask.title = Milestones.withoutTag(task.title)
+        plainReminder.title = Milestones.withoutTag(reminder.title)
+        return fingerprint(plainTask, parentPrefix: parentPrefix) == fingerprint(plainReminder)
     }
 
     /// Subtasks are mirrored as `Parent › Child` because EventKit has no public subtask API.

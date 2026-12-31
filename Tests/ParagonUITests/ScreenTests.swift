@@ -3503,6 +3503,52 @@ final class ScreenTests: XCTestCase {
         #endif
     }
 
+    /// Build 428: the Milestones panel: its line and rows, one added, one ticked as reached.
+    func testMilestonesAreShownAddedAndReached() {
+        app.terminate()
+        app = XCUIApplication()
+        app.launchArguments += ["-paragon-test-vault", "-paragon-milestones-sample"]
+        func picture(_ name: String) {
+            let shot = XCTAttachment(screenshot: app.screenshot())
+            shot.name = name
+            shot.lifetime = .keepAlways
+            add(shot)
+        }
+        app.launch()
+        go(to: .projects)
+        let row = element("note.Projects/Plan the Kungsleden trip.md")
+        XCTAssertTrue(row.waitForExistence(timeout: 40), "The Projects list does not show the trip. On screen: \(visibleTexts())")
+        row.press()
+        #if os(macOS)
+        showAboveTheText(element("milestones.panel"))
+        showAboveTheText(element("milestones.add"))
+        #else
+        _ = reveal("milestones.line", tries: 14)
+        let low = app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.72))
+        low.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.32)))
+        picture("428-line")
+        _ = reveal("milestones.add", tries: 14)
+        #endif
+        XCTAssertTrue(element("milestones.line").exists, "No line of time. On screen: \(visibleTexts())")
+        XCTAssertTrue(element("milestones.afterDeadline").exists, "Nothing says that one lies after the deadline. On screen: \(visibleTexts())")
+        XCTAssertTrue(element("milestone.Huts booked").exists, "The milestone has no row. On screen: \(visibleTexts())")
+        picture("428-panel")
+        element("milestones.add").press()
+        let name = app.textFields["milestone.name"].firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 10), "Add milestone opened no window. On screen: \(visibleTexts())")
+        name.press()
+        name.typeText("Train tickets bought")
+        picture("428-window")
+        element("milestone.save").press()
+        XCTAssertTrue(element("milestone.Train tickets bought").waitForExistence(timeout: 10), "The new milestone is not listed. On screen: \(visibleTexts())")
+        let tick = element("milestone.tick.Huts booked")
+        tick.press()
+        let reached = NSPredicate(format: "value == %@", "done")
+        expectation(for: reached, evaluatedWith: tick)
+        waitForExpectations(timeout: 10)
+        picture("428-reached")
+    }
+
     /// Build 421: Settings › Quick capture › Hand-overs not read has **Show** when a line is
     /// kept. The page lists it in plain words; **Remove** asks first, then the line is gone,
     /// the page closes and the row says None.
@@ -4449,6 +4495,15 @@ final class ScreenTests: XCTestCase {
         press(box, at: frame)
 
         let field = element("review.weekLine.field")
+        #if os(macOS)
+        // Run 52900952309 (31 Dec 2026): a first click that only woke the window, as with Done
+        // below. Pressed once more only while the closed box is still there.
+        if !field.waitForExistence(timeout: 5) {
+            let again = app.buttons.matching(identifier: "review.weekLine").firstMatch
+            print("NOTE: the week box in step 8 needed a second press. \(whereabouts(again))")
+            if again.exists { pressInSight(again) }
+        }
+        #endif
         XCTAssertTrue(field.waitForExistence(timeout: 10),
                       "Pressing the week box did not open a field. On screen: \(visibleTexts())")
         field.press()

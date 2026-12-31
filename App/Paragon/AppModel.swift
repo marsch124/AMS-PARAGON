@@ -176,7 +176,7 @@ enum AppSheet: String, Identifiable {
 
 /// Bumped on every push so the running build can be told apart from an older one.
 enum BuildStamp {
-    static let number = 427
+    static let number = 428
 }
 
 @MainActor
@@ -4400,6 +4400,8 @@ final class AppModel: ObservableObject {
            !trimmed.localizedCaseInsensitiveContains("#" + Note.nextActionTag) {
             trimmed += " #" + Note.nextActionTag
         }
+        // Build 428: nor is #milestone; a rename must not turn a milestone into a task.
+        if ref.task.isMilestone { trimmed = Milestones.title(named: trimmed) }
         guard trimmed != ref.task.title else { return }
         let lost = "Not saved: \u{201C}\(Note.removingTag(Note.nextActionTag, from: trimmed))\u{201D}"
         guard var note = note(at: ref.notePath), let live = note.liveTask(for: ref.task) else {
@@ -4421,7 +4423,7 @@ final class AppModel: ObservableObject {
               let live = current.liveTask(for: ref.task),
               let removal = current.removingTaskBlock(for: live), saveSettling(removal.note) else { return false }
         log("deleted task \"\(ref.task.title)\" from \(ref.notePath)")
-        flash("Removed \u{201C}\(ref.task.title)\u{201D}", offering: .deletion(removal.record))
+        flash("Removed \u{201C}\(ref.task.shownTitle)\u{201D}", offering: .deletion(removal.record))
         return true
     }
 
@@ -4851,6 +4853,11 @@ final class AppModel: ObservableObject {
         }
         guard AppModel.cleanTag(old)?.lowercased() != Note.nextActionTag else {
             errorMessage = "#\(Note.nextActionTag) is how the app marks a next action. Renaming or removing it would break that."
+            return
+        }
+        // Build 428: and `#milestone` puts a line into a project's Milestones.
+        guard AppModel.cleanTag(old)?.lowercased() != Milestones.tag else {
+            errorMessage = "#\(Milestones.tag) is how the app marks a milestone. Renaming or removing it would turn every milestone into a task."
             return
         }
         // `#waiting` has a meaning too (build 279): a tag-only waiting line would leave the Waiting

@@ -488,7 +488,7 @@ struct MaterialPanel: View {
 }
 
 /// A small full-colour capsule with a plus (or another mark) and white words.
-private struct AddCapsule: View {
+struct AddCapsule: View {
     let title: String
     let tint: Color
     var mark = "plus"

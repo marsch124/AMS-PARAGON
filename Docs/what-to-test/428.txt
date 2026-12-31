@@ -1,0 +1,11 @@
+Build 428 (31 Dec 2026) — Milestones.
+iPhone and iPad:
+1. Open a project with a deadline. Under Milestones, tap Add milestone, write a name, pick a day, tap Add. It is a diamond on the line and a row with the days left.
+2. Add one after the deadline. An orange line says that it is after the deadline.
+3. Tap the diamond of a milestone. It is filled and the row says "reached".
+4. Tap the words of a milestone, change the day, tap Save. The diamond moves.
+5. Remove one, then tap Undo.
+Mac:
+1. Open the same project. The milestones from the iPhone are there, on the line and as rows.
+2. Click Add milestone, write a name, pick a day, press Return. Escape cancels.
+3. Right-click a milestone, Remove milestone, then Undo.

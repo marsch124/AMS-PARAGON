@@ -78,7 +78,7 @@ struct PlannerView: View {
                          identifier: "plan.tray",
                          onTap: { tapped = $0 })
                 // Build 312: a tap asks where it goes. Dragging stays as the other way.
-                .confirmationDialog(tapped?.task.title ?? "",
+                .confirmationDialog(tapped?.task.shownTitle ?? "",
                                     isPresented: Binding(get: { tapped != nil },
                                                          set: { if !$0 { tapped = nil } }),
                                     titleVisibility: .visible,
@@ -633,7 +633,7 @@ struct PlannerDayView: View {
             let from = max(range.lowerBound, windowStart)
             let to = min(range.upperBound, windowEnd)
             guard to > from else { continue }
-            spans.append(PlannerSpan(id: "task-\(ref.id)", start: from, end: to, title: ref.task.title,
+            spans.append(PlannerSpan(id: "task-\(ref.id)", start: from, end: to, title: ref.task.shownTitle,
                                      block: nil, wordsStart: range.lowerBound, wordsEnd: range.upperBound,
                                      task: ref))
         }

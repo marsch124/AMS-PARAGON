@@ -6229,6 +6229,12 @@ The shared "All keys" window (AMS-Keys package, fixed-keys form `KeysWindow(grou
 - **Debug switches**: `-paragon-projects-sample` (six invented projects for Today), `-paragon-late-sample` (only the late project and one late task, so the late row and the Overdue heading fit one screen), `-paragon-late orange|red|lilac` (pictures of the late colour). All inside `#if DEBUG`.
 - **Not seen in 424:** his real Today on three devices, the Mac and iPad screens (Mac compiled only), the largest text size on a device, the widget's orange on a Home Screen.
 
+## Build 428 — Milestones (31 Dec 2026)
+- Spec: HowItWorks.md, "Build 428 —" (11 points). Rules `Milestones` (Core, Milestones428.swift), screen `MilestonesPanel428.swift`. Tests `Milestones428Tests`.
+- **A milestone is known by its tag** (`TaskItem.isMilestone`), never by its heading. Show `Milestones.name(of:)`, write `Milestones.title(named:)`; a write that drops the tag turns it into a task.
+- **No filled part on the line of time**: a green bar means "tasks finished" everywhere.
+- Sample: `-paragon-milestones-sample`.
+
 ## Build 427 — A folder per project (31 Dec 2026)
 - Spec: HowItWorks.md, "Build 427 —" (12 points). Rules in `ProjectFiles` (Core), screen in `MaterialPanel421.swift`, model in `App/Paragon/ProjectFiles427.swift`. Tests: `ProjectFiles427Tests`.
 - **Never name the folder at birth**: `files:` is written at the first use, when the claims of all other projects (`Vault.projectFilesPlace(for:among:)`) are known. Never change a `files:` line that stands.

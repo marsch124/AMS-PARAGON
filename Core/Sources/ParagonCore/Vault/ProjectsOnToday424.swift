@@ -16,7 +16,7 @@ import Foundation
 /// - a **repeating** line, open or ticked (a task that comes back every week would make
 ///   "45 of 46" of a project with three real tasks),
 /// - a line put aside with **`#someday`**,
-/// - a **`#milestone`** line (a date to reach, not work to tick; its panel comes with a later build).
+/// - a **`#milestone`** line (a date to reach, not work to tick; it has its own panel, `Milestones`).
 public struct TaskCount: Equatable, Sendable {
     public var done: Int
     public var total: Int

@@ -1468,7 +1468,7 @@ struct TaskTray: View {
         HStack(spacing: 5) {
             // Round 9 (build 316): the action's own words come first. In a narrow tile the
             // note's name is cut before they are (it was the other way round).
-            Text(ref.task.title)
+            Text(ref.task.shownTitle)
                 .lineLimit(1)
                 .layoutPriority(1)
             Text(ref.noteTitle)

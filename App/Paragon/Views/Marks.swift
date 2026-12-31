@@ -84,6 +84,8 @@ enum Marks {
         // Round 9 (build 316): a task's deadline has a mark of its own — a pennant on its pole,
         // standing on the finish line. The project keeps the waving flag.
         "deadline": .init(kind: .drawn(Marks.deadlinePath)),
+        // Build 428: a milestone, a day something must be ready (the AMS-Icons diamond).
+        "milestone": .init(kind: .drawn(Marks.milestonePath)),
         "browse": .init(kind: .drawn(Marks.browsePath)),
         // Build 405: Ask your notes — a speech bubble with a question mark in it.
         "ask.notes": .init(kind: .drawn(Marks.askNotesPath)),
@@ -239,6 +241,7 @@ enum Marks {
     /// Build 405: Ask your notes. A speech bubble with its tail at the lower left and a
     /// question mark inside, on the 24-point grid in the library's style.
     static let askNotesPath = "M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-7.5L7 20.5V17H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z M9.9 8.6a2.2 2.2 0 1 1 3.3 1.9c-.8.5-1.2 1-1.2 1.7 M12 14.2v.1"
+    static let milestonePath = "M12 4L20 12L12 20L4 12Z"
     static let deadlinePath = "M7 20.5V3.5 M7 4.5L18.5 8.75L7 13 M3.5 20.5h13"
 
     /// One thing (build 332): a ring with the figure 1 in it.
