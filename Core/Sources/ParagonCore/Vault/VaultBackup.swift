@@ -918,6 +918,11 @@ public extension Vault {
                 walker.skipDescendants()
                 continue
             }
+            // Build 427: the projects' files are not in the inside copies; not even walked through.
+            if !withPictures, fileURL.lastPathComponent == ProjectFiles.rootFolder, relativePath(for: fileURL) == ProjectFiles.rootFolder {
+                walker.skipDescendants()
+                continue
+            }
             guard (try? fileURL.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
                   var relative = relativePath(for: fileURL) else { continue }
             // A placeholder stands for a file that is still in iCloud. Until audit finding 30a
@@ -926,6 +931,11 @@ public extension Vault {
                 let folder = (relative as NSString).deletingLastPathComponent
                 relative = folder.isEmpty ? real : "\(folder)/\(real)"
                 if fm.fileExists(atPath: url(for: relative).path) { continue }
+            }
+            // Build 427: the projects' files are in the outside copies only, like the pictures, and
+            // only those that are on this device: a film he never opened here is not "missing".
+            if ProjectFiles.holds(relative) {
+                guard withPictures, !Self.isStillInCloud(url(for: relative)) else { continue }
             }
             let ext = (relative as NSString).pathExtension.lowercased()
             guard ext == "md" || ext == "json" || ext == "txt"

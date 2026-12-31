@@ -271,6 +271,20 @@ enum TestVault {
             }
             _ = try vault.save(live)
         }
+        // Build 427 (`-paragon-files-sample`): the project's folder with a PDF, a list, a film
+        // that is still in iCloud and a folder.
+        if ProcessInfo.processInfo.arguments.contains(filesSampleArgument) {
+            var live = try vault.loadNote(relativePath: "Projects/\(project).md")
+            live = live.withProjectFilesPlace(vault.projectFilesPlace(for: live, among: []))
+            if let place = live.projectFilesPlace {
+                let folder = vault.url(for: place)
+                try FileManager.default.createDirectory(at: folder.appendingPathComponent("Maps"), withIntermediateDirectories: true)
+                try Data("Tent\nStove\nRain jacket\n".utf8).write(to: folder.appendingPathComponent("Packing list.txt"))
+                try Data("%PDF-1.4".utf8).write(to: folder.appendingPathComponent("Train tickets.pdf"))
+                try Data("x".utf8).write(to: folder.appendingPathComponent(".Hut film.mov.icloud"))
+            }
+            _ = try vault.save(live)
+        }
         // Build 422 (`-paragon-idea-sample`): one idea under the Inbox's Notes, for Make project.
         if ProcessInfo.processInfo.arguments.contains(ideaSampleArgument) {
             _ = try vault.capture(CaptureItem(text: ideaSample, asTask: false))
@@ -330,6 +344,8 @@ enum TestVault {
     static let timeGoalSampleArgument = "-paragon-time-goal-sample"
     /// Build 421: three lines in the project's Material (a mind map, a page, a mail).
     static let materialSampleArgument = "-paragon-material-sample"
+    /// Build 427: things in the project's own folder.
+    static let filesSampleArgument = "-paragon-files-sample"
     /// Build 422: one captured idea in the Inbox (a plain line under Notes).
     static let ideaSampleArgument = "-paragon-idea-sample"
     static let ideaSample = "Build a shed for the bikes"

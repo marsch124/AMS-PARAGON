@@ -132,7 +132,10 @@ public enum CloudFiles {
             return try coordinatedRead(url, waitingUpTo: wait, otherwise: nil)
         }
         do {
-            return try Data(contentsOf: url)
+            // Build 427: a large project file is read from the disk piece by piece, never into
+            // memory whole (moving the notes folder reads every file for its fingerprint).
+            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+            return try Data(contentsOf: url, options: size > 50_000_000 ? .mappedIfSafe : [])
         } catch {
             startDownload(url)
             guard wait > 0 else { throw error }
@@ -185,6 +188,11 @@ public enum CloudFiles {
     /// Every file under `root` that iCloud has not sent to this device, asked for as it goes.
     /// Free of `Vault` on purpose: the walk touches every file and must be runnable off the
     /// main thread, where an app cannot carry a non-Sendable object (build 101).
+    ///
+    /// Build 427: the projects' files (`ProjectFiles`) are **never in the answer**, because the
+    /// app holds back whole-folder writes until everything in it has come, and a film would keep
+    /// it waiting. On the iPhone and iPad they are not asked for at all: a file comes when he
+    /// opens it. The Mac asks for the kinds its backups hold.
     public static func downloadMissing(under root: URL, skipping skipped: String) -> [String] {
         let fm = FileManager.default
         guard let walker = fm.enumerator(at: root,
@@ -204,6 +212,13 @@ public enum CloudFiles {
                 walker.skipDescendants()
                 continue
             }
+            if name == ProjectFiles.rootFolder, relative(fileURL) == name {
+                walker.skipDescendants()
+                #if os(macOS)
+                askForProjectFiles(in: fileURL)
+                #endif
+                continue
+            }
             if let real = realName(ofPlaceholder: name) {
                 let parent = fileURL.deletingLastPathComponent()
                 startDownload(parent.appendingPathComponent(real))
@@ -217,6 +232,20 @@ public enum CloudFiles {
         }
         return asked.sorted()
     }
+
+    #if os(macOS)
+    private static func askForProjectFiles(in folder: URL) {
+        guard let walker = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil,
+                                                          options: [.skipsPackageDescendants]) else { return }
+        for case let url as URL in walker {
+            if let real = realName(ofPlaceholder: url.lastPathComponent) {
+                if ProjectFiles.isInBackups(real) { startDownload(url.deletingLastPathComponent().appendingPathComponent(real)) }
+            } else if ProjectFiles.isInBackups(url.lastPathComponent), isMissing(url) {
+                startDownload(url)
+            }
+        }
+    }
+    #endif
 }
 
 public extension Vault {

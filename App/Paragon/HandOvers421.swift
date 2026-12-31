@@ -55,7 +55,8 @@ extension AppModel {
         case .project(let path, let title):
             let project = index.note(path: path)
             let result = try vault.hand(item, intoProjectAt: path, idToWrite: project.flatMap { index.idToWrite(for: $0) },
-                                        filesRoot: filesRoot)
+                                        filesRoot: filesRoot,
+                                        filesPlace: (item.files ?? []).isEmpty ? nil : project.flatMap { vault.projectFilesPlace(for: $0, among: notes) })
             handOverFirstMiss[item.id] = nil
             if let mark, makesTask { handOverMarksFiled.insert(mark) }
             switch result {

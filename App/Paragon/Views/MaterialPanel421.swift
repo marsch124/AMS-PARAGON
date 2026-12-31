@@ -6,6 +6,9 @@ import UIKit
 #else
 import AppKit
 #endif
+#if os(iOS)
+import VisionKit
+#endif
 
 /// SwiftUI has a type of the same name (its see-through backgrounds). In this app `Material` is
 /// the project's; a name of the app's own wins over both imports, in every file.
@@ -13,7 +16,8 @@ typealias Material = ParagonCore.Material
 
 /// Build 421: the **Material** panel on a project's page. It shows the lines of the project's
 /// `## Material` section (`Material`, in the Core) in groups, opens each with one tap, and adds
-/// more. Nothing is kept here: the note's own lines are the only list.
+/// more. Nothing is kept here: the list is the note's own lines and, since build 427, what lies
+/// in the project's own folder (`ProjectFiles`).
 struct MaterialPanel: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.openURL) private var openURL
@@ -23,16 +27,56 @@ struct MaterialPanel: View {
     let places: LinkPlaces?
     /// Opens a picture or a PDF of the notes folder, the way the note's text does.
     let openFile: (String) -> Void
+    /// Build 427: a file he wants out of the folder; the page asks first.
+    let askToRemove: (ProjectFiles.Item, Material.Line?) -> Void
 
     @AppStorage("materialFolded") private var folded = false
     @State private var addingLink = false
     @State private var choosingFiles = false
     /// Read from Seedboard's ability file when the panel appears and when the app comes back.
     @State private var offersMindMap = false
+    /// Build 427: what lies in the project's folder, read when the panel appears, when PARAGON
+    /// comes back and when the folder changes.
+    @State private var items: [ProjectFiles.Item] = []
+    @State private var watcher = FolderWatcher()
+    @State private var adding = false
+    /// Raised to read the folder again. Never `look()` from a closure: it would run on the panel
+    /// as it was then, before the project had its folder.
+    @State private var looks = 0
+    @State private var itemPaths: Set<String> = []
+    @State private var withoutBackup = 0
+    /// Pressed while in iCloud: looked at again every few seconds until it is here.
+    @State private var asked: Set<String> = []
+    @State private var allFiles = false
+    /// iPhone and iPad: a file shown in Quick Look, from the top of the notes folder.
+    @State private var previewed: String?
+    #if os(iOS)
+    @State private var scanning = false
+    @State private var scanned: [UIImage] = []
+    /// A scan that could not be put into the folder: kept, and offered again.
+    @State private var unsavedScan: URL?
+    #endif
+
+    private var canChange: Bool { note.declaredKind == .project && !note.isOnlyForReading && !note.isArchived }
+
+    /// The lines that name a file of the project's folder, by that file: one row, not two.
+    private var linesOfItems: [String: Material.Line] {
+        guard !items.isEmpty else { return [:] }
+        var found: [String: Material.Line] = [:]
+        for line in Material.lines(in: note) where line.kind == .file {
+            if let path = path(of: line), itemPaths.contains(path), found[path] == nil { found[path] = line }
+        }
+        return found
+    }
 
     var body: some View {
-        let groups = Material.groups(in: note)
-        let count = groups.reduce(0) { $0 + $1.lines.count }
+        let named = linesOfItems
+        let own = Set(named.values.map(\.id))
+        let groups = Material.Kind.allCases.compactMap { kind -> (kind: Material.Kind, lines: [Material.Line])? in
+            let lines = Material.lines(in: note).filter { $0.kind == kind && !own.contains($0.id) }
+            return lines.isEmpty && !(kind == .file && !items.isEmpty) ? nil : (kind, lines)
+        }
+        let count = groups.reduce(0) { $0 + $1.lines.count } + items.count
         VStack(alignment: .leading, spacing: 6) {
             FoldButton(isOpen: Binding(get: { !folded }, set: { folded = !$0 }), accessibilityName: "Material") {
                 SectionLabel(title: "Material", count: count, markName: nil, tint: note.tint)
@@ -49,13 +93,19 @@ struct MaterialPanel: View {
                         VStack(alignment: .leading, spacing: 0) {
                             Text(group.kind.title).font(Txt.label).foregroundStyle(Theme.soft)
                             ForEach(group.lines) { line in row(line) }
+                            if group.kind == .file { itemRows(named) }
                         }
                     }
-                    if !groups.isEmpty && !note.isOnlyForReading {
+                    if let words = backupWords {
+                        Text(words).font(Txt.label).foregroundStyle(Theme.soft)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("material.backups")
+                    }
+                    if !groups.isEmpty && canChange {
                         Text(Self.removeHint).font(Txt.label).foregroundStyle(Theme.soft)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    if !note.isOnlyForReading { addButtons }
+                    if canChange || note.projectFilesPlace != nil { addButtons }
                 }
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("material.open")
@@ -64,6 +114,156 @@ struct MaterialPanel: View {
         // A fold kept in the settings carries no movement by itself (build 318).
         .animation(Motion.fold, value: folded)
         .task(id: scenePhase) { offersMindMap = model.seedboardOpensProjectMaps }
+        .task(id: Look(place: note.projectFilesPlace, root: model.vault?.rootURL, front: scenePhase == .active, looks: looks)) { await look() }
+        .onDisappear {
+            watcher.stop()
+            watcher.onChange = nil
+        }
+        .attachmentPreview($previewed)
+    }
+
+    // MARK: The project's folder (build 427)
+
+    private struct Look: Equatable {
+        var place: String?
+        var root: URL?
+        var front: Bool
+        var looks: Int
+    }
+
+    /// Reads the folder's names away from the main thread, and watches it for the next change.
+    private func look() async {
+        guard let place = note.projectFilesPlace, let root = model.vault?.rootURL else {
+            watcher.stop()
+            items = []
+            itemPaths = []
+            withoutBackup = 0
+            return
+        }
+        let folder = root.appendingPathComponent(place, isDirectory: true)
+        var tries = 0
+        while !Task.isCancelled {
+            // Watched before it is read, so nothing falls between the two. The project's line can
+            // arrive before its folder does: then this tries again.
+            if !watcher.isWatching {
+                let again = $looks
+                let watching = watcher
+                watcher.onChange = { [weak watching] gone in
+                    if gone { watching?.stop() }
+                    again.wrappedValue += 1
+                }
+                watcher.watch(folder)
+            }
+            let (found, left) = await AppModel.awayFromMain {
+                ProjectFiles.clearUnfinished(in: folder)
+                return (ProjectFiles.items(at: place, root: root), ProjectFiles.notInBackups(at: place, root: root))
+            }
+            guard !Task.isCancelled else { return }
+            if found != items {
+                items = found
+                itemPaths = Set(found.map(\.path))
+            }
+            if left != withoutBackup { withoutBackup = left }
+            // A file that has come changes no name in the folder, so the watcher is silent. Only
+            // the files that were away are asked about, and the whole is read again when one came.
+            let away = found.filter { !$0.isHere && !$0.isFolder }.map(\.path)
+            guard scenePhase == .active, !away.isEmpty || !watcher.isWatching else { return }
+            var came = false
+            while !came && !Task.isCancelled {
+                tries += 1
+                let soon = tries < 45 && away.contains(where: asked.contains)
+                try? await Task.sleep(for: .seconds(soon ? 4 : 30))
+                guard !Task.isCancelled else { return }
+                let watched = watcher.isWatching
+                came = await AppModel.awayFromMain {
+                    (!watched && FileManager.default.fileExists(atPath: folder.path))
+                        || away.contains { !CloudFiles.isOnItsWay(root.appendingPathComponent($0)) }
+                }
+            }
+        }
+    }
+
+    private static let shownFiles = 8
+    /// More rows than this make the page slow; the folder itself shows them all.
+    private static let mostFiles = 200
+
+    @ViewBuilder
+    private func itemRows(_ named: [String: Material.Line]) -> some View {
+        ForEach(Array(items.prefix(allFiles ? Self.mostFiles : Self.shownFiles))) { item in
+            itemRow(item, line: named[item.path])
+        }
+        if items.count > Self.shownFiles {
+            Button(allFiles ? "Show the newest \(Self.shownFiles)" : items.count > Self.mostFiles ? "Show the newest \(Self.mostFiles)" : "Show all \(items.count)") { allFiles.toggle() }
+                .buttonStyle(.plain)
+                .font(Txt.label.weight(.semibold))
+                .foregroundStyle(note.tint)
+                .padding(.vertical, Self.rowPad)
+                .accessibilityIdentifier("material.allFiles")
+        }
+    }
+
+    private func itemRow(_ item: ProjectFiles.Item, line: Material.Line?) -> some View {
+        Button { open(item) } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                MarkImage(item.isFolder ? "folder" : "material.file")
+                    .foregroundStyle(note.tint)
+                    .accessibilityHidden(true)
+                Text(line?.title ?? item.name)
+                    .font(Txt.list)
+                    .foregroundStyle(Color.primary)
+                    .lineLimit(2)
+                    .truncationMode(.middle)
+                    .multilineTextAlignment(.leading)
+                if !item.isHere {
+                    Text("in iCloud").font(Txt.label).foregroundStyle(Theme.soft).fixedSize()
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.vertical, Self.rowPad)
+            .contentShape(Rectangle())
+            .accessibilityElement(children: .combine)
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Opens it")
+        .accessibilityIdentifier("material.item")
+        .contextMenu {
+            if canChange {
+                Button { askToRemove(item, line) } label: { MarkLabel("Remove file\u{2026}", "trash", size: 16) }
+            }
+        }
+    }
+
+    private func open(_ item: ProjectFiles.Item) {
+        guard let root = model.vault?.rootURL else { return }
+        let url = root.appendingPathComponent(item.path)
+        if item.isFolder { return model.showFolder(url) }
+        guard CloudFiles.exists(url) else {
+            model.errorMessage = "\u{201C}\(item.name)\u{201D} is not in the project\u{2019}s folder any more."
+            return
+        }
+        guard !CloudFiles.isOnItsWay(url) else {
+            CloudFiles.startDownload(url)
+            asked.insert(item.path)
+            looks += 1
+            model.errorMessage = "\u{201C}\(item.name)\u{201D} is coming from iCloud now. Try again in a moment; a large file takes longer."
+            return
+        }
+        if SharedFiles.accepts(item.name) { return openFile(item.path) }
+        #if os(macOS)
+        if !NSWorkspace.shared.open(url) {
+            model.errorMessage = "No app on this Mac opens \u{201C}\(item.name)\u{201D}."
+        }
+        #else
+        previewed = item.path
+        #endif
+    }
+
+    /// Honest about what the backups leave out.
+    private var backupWords: String? {
+        let left = withoutBackup
+        guard left > 0 else { return nil }
+        return (left == 1 ? "1 file here is" : "\(left) files here are")
+            + " not in PARAGON\u{2019}s backups. They hold pictures, PDFs and text only."
     }
 
     #if os(macOS)
@@ -87,7 +287,7 @@ struct MaterialPanel: View {
         }
         .accessibilityIdentifier("material.line")
         .contextMenu {
-            if !note.isOnlyForReading {
+            if canChange {
                 Button { model.removeMaterial(line, fromProjectAt: note.relativePath) } label: {
                     MarkLabel("Remove from Material", "minus", size: 16)
                 }
@@ -130,17 +330,19 @@ struct MaterialPanel: View {
         #endif
     }
 
+    /// The picture or PDF a line means. The address is read by the same code as a picture or
+    /// PDF line of the note, so a file is also found from the places the project had before.
+    private func path(of line: Material.Line) -> String? {
+        SharedFiles.attachment(inLine: "![file](\(line.address))", notePath: note.relativePath, places: places)?.path
+    }
+
     private func open(_ line: Material.Line) {
         if let url = line.url { return openLink(url) }
         guard URL(string: line.address)?.scheme == nil else {
             model.errorMessage = "PARAGON cannot open this kind of link:\n\n\(line.address)"
             return
         }
-        // The address is read by the same code as a picture or PDF line of the note, so a file
-        // is also found from the places the project had before.
-        guard let file = SharedFiles.attachment(inLine: "![file](\(line.address))",
-                                                notePath: note.relativePath, places: places)?.path,
-              let root = model.vault?.rootURL else {
+        guard let file = path(of: line), let root = model.vault?.rootURL else {
             model.errorMessage = "\u{201C}\(line.title)\u{201D} cannot be opened here. PARAGON opens pictures and PDFs from your notes folder."
             return
         }
@@ -180,33 +382,99 @@ struct MaterialPanel: View {
 
     private var addButtons: some View {
         WrappingHStack(spacing: 6, lineSpacing: 6) {
-            Button { addingLink = true } label: { AddCapsule(title: "Add link", tint: note.tint) }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("material.add.link")
-                .sheet(isPresented: $addingLink) {
-                    MaterialLinkSheet(path: note.relativePath, tint: note.tint)
-                        .environmentObject(model)
-                }
-            Button { choosingFiles = true } label: { AddCapsule(title: "Add file", tint: note.tint) }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("material.add.file")
-                .fileImporter(isPresented: $choosingFiles, allowedContentTypes: [.png, .jpeg, .heic, .gif, .pdf],
-                              allowsMultipleSelection: true) { result in
-                    switch result {
-                    case .success(let urls):
-                        model.addMaterialFiles(urls, toProjectAt: note.relativePath)
-                    case .failure(let error):
-                        model.errorMessage = "The file could not be read. (\(error.localizedDescription))"
-                    }
-                }
-            if offersMindMap {
-                Button(action: addMindMap) { AddCapsule(title: "Add mind map", tint: note.tint) }
+            if canChange {
+                Button { addingLink = true } label: { AddCapsule(title: "Add link", tint: note.tint) }
                     .buttonStyle(.plain)
-                    .accessibilityIdentifier("material.add.map")
+                    .accessibilityIdentifier("material.add.link")
+                    .sheet(isPresented: $addingLink) {
+                        MaterialLinkSheet(path: note.relativePath, tint: note.tint)
+                            .environmentObject(model)
+                    }
+                Button { choosingFiles = true } label: { AddCapsule(title: adding ? "Adding\u{2026}" : "Add file", tint: note.tint) }
+                    .buttonStyle(.plain)
+                    .disabled(adding)
+                    .accessibilityIdentifier("material.add.file")
+                    .fileImporter(isPresented: $choosingFiles, allowedContentTypes: [.item],
+                                  allowsMultipleSelection: true) { result in
+                        switch result {
+                        case .success(let urls): add(urls)
+                        case .failure(let error):
+                            model.errorMessage = "The file could not be read. (\(error.localizedDescription))"
+                        }
+                    }
+                #if os(iOS)
+                if VNDocumentCameraViewController.isSupported { scanButton }
+                #endif
+                if offersMindMap {
+                    Button(action: addMindMap) { AddCapsule(title: "Add mind map", tint: note.tint) }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("material.add.map")
+                }
             }
+            Button { model.openProjectFolder(ofProjectAt: note.relativePath) } label: {
+                AddCapsule(title: "Open folder", tint: note.tint, mark: "folder")
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("material.folder")
         }
         .padding(.top, 2)
     }
+
+    private func add(_ urls: [URL], named name: String? = nil, done: @escaping ([URL]) -> Void = { _ in }) {
+        adding = true
+        model.addProjectFiles(urls, named: name, toProjectAt: note.relativePath) { failed in
+            adding = false
+            looks += 1
+            done(failed)
+        }
+    }
+
+    #if os(iOS)
+    private var scanButton: some View {
+        Button {
+            if let file = unsavedScan { return putScan(file) }
+            if !scanned.isEmpty { return keepScan() }
+            // The folder first: a scan must not end without a place.
+            if model.settledFilesPlace(forProjectAt: note.relativePath) != nil { scanning = true }
+        } label: { AddCapsule(title: unsavedScan == nil && scanned.isEmpty ? "Scan" : "Save the scan again", tint: note.tint, mark: "scan.list") }
+            .buttonStyle(.plain)
+            .disabled(adding)
+            .accessibilityIdentifier("material.scan")
+            // The pages are written after the camera has closed (audit finding 56).
+            .fullScreenCover(isPresented: $scanning, onDismiss: keepScan) {
+                DocumentScanner(onScanned: { images in
+                    scanned = images
+                    scanning = false
+                }, onCancel: { scanning = false })
+                .ignoresSafeArea()
+            }
+    }
+
+    private func keepScan() {
+        guard !scanned.isEmpty else { return }
+        let pages = scanned
+        adding = true
+        Task {
+            guard let file = await ScanWriter.pdf(of: pages) else {
+                adding = false
+                model.errorMessage = "The scan could not be saved. Check that there is room on this device." + Self.keepsScan
+                return
+            }
+            scanned = []
+            putScan(file)
+        }
+    }
+
+    private static let keepsScan = " Press \u{201C}Save the scan again\u{201D} before you leave this project."
+
+    private func putScan(_ file: URL) {
+        add([file], named: ProjectFiles.scanName(at: Date())) { failed in
+            unsavedScan = failed.first
+            if !failed.isEmpty { model.errorMessage = (model.errorMessage ?? "The scan could not be saved.") + Self.keepsScan }
+            if failed.isEmpty { try? FileManager.default.removeItem(at: file) }
+        }
+    }
+    #endif
 
     private func addMindMap() {
         model.flushPendingEdits()
@@ -219,14 +487,15 @@ struct MaterialPanel: View {
     }
 }
 
-/// A small full-colour capsule with a plus and white words.
+/// A small full-colour capsule with a plus (or another mark) and white words.
 private struct AddCapsule: View {
     let title: String
     let tint: Color
+    var mark = "plus"
 
     var body: some View {
         HStack(spacing: 4) {
-            MarkImage("plus", text: .footnote)
+            MarkImage(mark, text: .footnote)
             Text(title).font(Txt.label.weight(.semibold))
         }
         .lineLimit(1)
@@ -381,82 +650,5 @@ private struct MaterialLinkSheet: View {
             // "Already in Material." was said.
             dismiss()
         }
-    }
-}
-
-// MARK: - Add file
-
-extension AppModel {
-    /// Copies pictures and PDFs into the notes folder (Pictures, Attachments), as a dropped or
-    /// shared file is, and adds one line for each to the project's Material, in one save. The
-    /// originals stay where they are; a file that is there is never written over. When the
-    /// project cannot be saved the copies are taken out again.
-    func addMaterialFiles(_ urls: [URL], toProjectAt path: String) {
-        guard !urls.isEmpty else { return }
-        flushPendingEdits()
-        guard let vault, var note = note(at: path) else {
-            errorMessage = "The project is not here just now. No file was added."
-            return
-        }
-        var problems: [String] = []
-        var copies: [URL] = []
-        for url in urls.prefix(SharedFiles.maxItems) {
-            let original = url.lastPathComponent
-            guard SharedFiles.accepts(original) else {
-                problems.append("\u{201C}\(original)\u{201D} was not added: only pictures (PNG, JPEG, HEIC, GIF) and PDFs can be added.")
-                continue
-            }
-            do {
-                let copy = try Self.copyIntoNotes(url, root: vault.rootURL)
-                copies.append(copy)
-                // The file's own name, not the plain "Picture": it is what the panel shows.
-                let words = SharedFiles.isPDF(original) ? "" : (copy.lastPathComponent as NSString).deletingPathExtension
-                let link = SharedFiles.link(toFile: copy.lastPathComponent, fromNote: note.relativePath, words: words)
-                let address = link.range(of: "](", options: .backwards).map { String(link[$0.upperBound...].dropLast()) } ?? ""
-                Material.add(line: "- " + link, address: Material.cleanAddress(address), to: &note)
-            } catch {
-                problems.append("\u{201C}\(original)\u{201D} could not be saved. Check that your notes folder is reachable and try again. (\(error.localizedDescription))")
-            }
-        }
-        if urls.count > SharedFiles.maxItems {
-            problems.append("Only the first \(SharedFiles.maxItems) files were taken. Add the other \(urls.count - SharedFiles.maxItems) in a second go.")
-        }
-        if !copies.isEmpty {
-            note = note.withProjectIDWritten(taking: index.idToWrite(for: note))
-            if saveSettling(note) {
-                flash(copies.count == 1 ? "Added to Material." : "\(copies.count) files added to Material.")
-            } else {
-                for copy in copies { try? FileManager.default.removeItem(at: copy) }
-                // `save` has said why; the files are named so he knows what to add again.
-                let names = urls.prefix(SharedFiles.maxItems).map(\.lastPathComponent).joined(separator: ", ")
-                problems = [errorMessage, "Not added: \(names)"].compactMap { $0 }
-            }
-        }
-        if !problems.isEmpty { errorMessage = problems.joined(separator: "\n\n") }
-    }
-
-    /// One file into its folder under a free name. `copyItem` refuses a name that is taken, so a
-    /// file that arrived since the listing (iCloud) is never written over: the next name is tried.
-    private static func copyIntoNotes(_ source: URL, root: URL) throws -> URL {
-        let reading = source.startAccessingSecurityScopedResource()
-        defer { if reading { source.stopAccessingSecurityScopedResource() } }
-        let fm = FileManager.default
-        let folder = root.appendingPathComponent(SharedFiles.folder(for: source.lastPathComponent), isDirectory: true)
-        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
-        var taken = SharedFiles.takenNames(in: (try? fm.contentsOfDirectory(atPath: folder.path)) ?? [])
-        var lastError: Error = CocoaError(.fileWriteFileExists)
-        for _ in 0..<5 {
-            let name = SharedFiles.freeName(for: SharedFiles.safeName(source.lastPathComponent), taken: taken)
-            let target = folder.appendingPathComponent(name)
-            do {
-                try fm.copyItem(at: source, to: target)
-                return target
-            } catch {
-                lastError = error
-                guard fm.fileExists(atPath: target.path), fm.fileExists(atPath: source.path) else { throw error }
-                taken.insert(name)
-            }
-        }
-        throw lastError
     }
 }

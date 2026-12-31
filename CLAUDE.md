@@ -6229,6 +6229,13 @@ The shared "All keys" window (AMS-Keys package, fixed-keys form `KeysWindow(grou
 - **Debug switches**: `-paragon-projects-sample` (six invented projects for Today), `-paragon-late-sample` (only the late project and one late task, so the late row and the Overdue heading fit one screen), `-paragon-late orange|red|lilac` (pictures of the late colour). All inside `#if DEBUG`.
 - **Not seen in 424:** his real Today on three devices, the Mac and iPad screens (Mac compiled only), the largest text size on a device, the widget's orange on a Home Screen.
 
+## Build 427 — A folder per project (31 Dec 2026)
+- Spec: HowItWorks.md, "Build 427 —" (12 points). Rules in `ProjectFiles` (Core), screen in `MaterialPanel421.swift`, model in `App/Paragon/ProjectFiles427.swift`. Tests: `ProjectFiles427Tests`.
+- **Never name the folder at birth**: `files:` is written at the first use, when the claims of all other projects (`Vault.projectFilesPlace(for:among:)`) are known. Never change a `files:` line that stands.
+- **`CloudFiles.downloadMissing` must never name a project file**: its answer holds back whole-folder writes.
+- Copying is off the main thread (`addProjectFiles`); `ProjectFiles.add` blocks for as long as the file is large.
+- Sample: `-paragon-files-sample`.
+
 ## Build 426 — Reliability 2 (30 Dec 2026)
 - Spec: HowItWorks.md, "Build 426 —" (9 points). Tests: `JoinVersions426Tests`, `FreshSteps426Tests`, `WidgetCatchUp426Tests`.
 - **Joining two versions: `ParkedRule` (pure rule), `NoteWriteLog` (records), `Vault.join`.** The common text is proven by records or there is none; never guess one from the texts. Texts are known by what they say, so a text can come back (tick on, tick off): the dates and `isClear` keep the two apart. `testTheProofIsNeverWrong` compares thousands of random histories with the truth; run it after any change to `base`. Any new outcome in doubt is `.keepCopy`.

@@ -81,7 +81,7 @@ public struct FolderLook: Equatable, Sendable {
                 let name = entry.lastPathComponent
                 let values = try? entry.resourceValues(forKeys: Set(keys))
                 if values?.isDirectory == true {
-                    if name.hasPrefix(".") || (directory == folder && name == config.templatesFolder) { continue }
+                    if name.hasPrefix(".") || (directory == folder && (name == config.templatesFolder || name == ProjectFiles.rootFolder)) { continue }
                     if values?.isUbiquitousItem == true, values?.ubiquitousItemDownloadingStatus == .notDownloaded {
                         look.foldersNotListed += 1
                         continue

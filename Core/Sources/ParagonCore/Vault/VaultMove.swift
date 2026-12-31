@@ -174,6 +174,7 @@ public enum MoveError: Error, LocalizedError, Equatable {
             return "PARAGON could not read the folder \u{201C}\(name)\u{201D}."
         case .notHere(let paths):
             return "\(paths.count) file\(paths.count == 1 ? " is" : "s are") still in iCloud and not on this device: \(Self.some(paths)). Wait until iCloud has brought everything, then try again."
+                + (paths.contains(where: ProjectFiles.holds) ? " Projects\u{2019} files count too: with large ones, moving from the Mac is quicker." : "")
         case .unsupported(let paths):
             return "The folder holds something PARAGON cannot copy safely: \(Self.some(paths)). Nothing was copied."
         case .destinationHoldsOtherThings(let count):
@@ -1218,6 +1219,8 @@ public extension Vault {
                     if (walker.fileAttributes?[.type] as? FileAttributeType) == .typeDirectory { walker.skipDescendants() }
                     continue
                 }
+                // Build 427: files, never notes; a copy leaves some of them out.
+                if path == ProjectFiles.rootFolder { walker.skipDescendants(); continue }
                 let name = CloudFiles.realName(ofPlaceholder: (path as NSString).lastPathComponent) ?? path
                 if name.lowercased().hasSuffix(".md") { check.expectedNotes += 1 }
             }
@@ -1234,7 +1237,7 @@ public extension Vault {
             guard (walker.fileAttributes?[.type] as? FileAttributeType) == .typeRegular else { continue }
             if !path.contains("/"), own.contains(path) { continue }
             if (path as NSString).lastPathComponent == ".DS_Store" { continue }
-            if path.lowercased().hasSuffix(".md") { check.notes += 1 }
+            if path.lowercased().hasSuffix(".md"), !ProjectFiles.holds(path) { check.notes += 1 }
             guard let copy = try? Data(contentsOf: folder.appendingPathComponent(path)),
                   let original = try? CloudFiles.read(url(for: path), waitingUpTo: wait),
                   copy == original else {

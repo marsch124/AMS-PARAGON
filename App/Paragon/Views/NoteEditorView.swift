@@ -227,6 +227,13 @@ struct NoteEditorView: View {
             }
             text = displayText
         }
+        .questionCard(isPresented: Binding(get: { removingFile != nil }, set: { if !$0 { removingFile = nil } }),
+                      title: "Remove \u{201C}\(removingFile?.item.name ?? "")\u{201D}?",
+                      message: Self.removeFileWords, mainTitle: "Remove", destructive: true,
+                      cardID: "material.removeCard", mainID: "material.removeConfirm", secondID: "material.removeCancel") {
+            guard let file = removingFile else { return }
+            model.removeProjectFile(file.item, line: file.line, fromProjectAt: path)
+        }
         .questionCard(isPresented: $confirmTrash,
                       title: "Remove \u{201C}\(note?.displayTitle ?? "")\u{201D}?",
                       message: "It goes to the Removed list, where you can put it back.",
@@ -806,8 +813,11 @@ struct NoteEditorView: View {
                 .padding(.vertical, 6)
             }
             // Build 421: what belongs to the project and lives somewhere else.
-            if note.declaredKind == .project && !note.isArchived {
-                MaterialPanel(note: note, places: linkPlaces, openFile: { pictureHooks?.open($0) })
+            // Build 427: an archived project keeps it when there is something in it.
+            // So does one that became an area: its files are where they were.
+            if note.projectFilesPlace != nil || (note.declaredKind == .project && (!note.isArchived || !Material.lines(in: note).isEmpty)) {
+                MaterialPanel(note: note, places: linkPlaces, openFile: { pictureHooks?.open($0) },
+                              askToRemove: { removingFile = FileToRemove(item: $0, line: $1) })
                     .panel(note.tint)
                     .padding(.horizontal, Theme.gutter)
                     .padding(.vertical, 6)
@@ -954,6 +964,15 @@ struct NoteEditorView: View {
         guard NSMaxRange(range) <= ns.length, ns.substring(with: range) == edit.link else { return }
         text = ns.replacingCharacters(in: range, with: Pictures.settingCaption(captionDraft, inLink: edit.link))
     }
+
+    /// Build 427: a file of the project's folder he wants out, asked about first.
+    struct FileToRemove { var item: ProjectFiles.Item; var line: Material.Line? }
+    @State private var removingFile: FileToRemove?
+    #if os(macOS)
+    private static let removeFileWords = "It goes to the Trash, on all your devices."
+    #else
+    private static let removeFileWords = "It goes to Recently Deleted in the Files app, on all your devices."
+    #endif
 
     /// Build 318: the PDF opened in Quick Look, from the vault's root.
     @State private var openedFile: String?

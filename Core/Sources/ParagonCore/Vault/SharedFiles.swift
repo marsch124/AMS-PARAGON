@@ -223,7 +223,9 @@ public extension CaptureItem {
     /// the caption of the first picture, or the name shown for the first PDF. When a web link
     /// came along as well, the words and the link are a line of their own first, exactly as a
     /// shared link is written, and the files follow plain.
-    func fileLines(placed: [String], notePath: String) -> [String] {
+    /// `place`: the project's own folder the files went into (build 427); nil for the folders
+    /// every note shares.
+    func fileLines(placed: [String], notePath: String, place: String? = nil) -> [String] {
         let words = SharedFiles.label(text)
         var lines: [String] = []
         var caption = words
@@ -232,7 +234,9 @@ public extension CaptureItem {
             caption = ""
         }
         for (i, name) in placed.enumerated() {
-            lines.append("- " + SharedFiles.link(toFile: name, fromNote: notePath, words: i == 0 ? caption : ""))
+            let words = i == 0 ? caption : ""
+            lines.append("- " + (place.map { ProjectFiles.link(toFile: name, in: $0, fromNote: notePath, words: words) }
+                ?? SharedFiles.link(toFile: name, fromNote: notePath, words: words)))
         }
         return lines
     }
@@ -248,6 +252,8 @@ extension Vault {
     func fileShared(_ item: CaptureItem, into note: Note, filesRoot: URL?, under heading: String = "Notes") throws -> Note {
         let fm = FileManager.default
         var note = note
+        // Build 427: a file shared into a project goes into the project's own folder.
+        let place = heading == Material.heading ? note.projectFilesPlace : nil
         var placedNames: [String] = []
         var placedURLs: [URL] = []
         // Build 318 (review): the waiting folder is made before the outbox line is written and
@@ -294,7 +300,7 @@ extension Vault {
         }
         do {
             for source in sources {
-                let folder = SharedFiles.folder(for: source.lastPathComponent)
+                let folder = place ?? SharedFiles.folder(for: source.lastPathComponent)
                 let folderURL = rootURL.appendingPathComponent(folder, isDirectory: true)
                 try fm.createDirectory(at: folderURL, withIntermediateDirectories: true)
                 var taken = SharedFiles.takenNames(in: (try? fm.contentsOfDirectory(atPath: folderURL.path)) ?? [])
@@ -331,7 +337,7 @@ extension Vault {
                 }
                 if !copied { throw lastError }
             }
-            let lines = item.fileLines(placed: placedNames, notePath: note.relativePath)
+            let lines = item.fileLines(placed: placedNames, notePath: note.relativePath, place: place)
             guard !lines.isEmpty else { return note }
             for line in lines { note.appendLine(line, under: heading, fromLevel: heading == Material.heading ? 2 : 1) }
             if let slipURL {

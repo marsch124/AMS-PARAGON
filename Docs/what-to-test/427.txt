@@ -1,0 +1,12 @@
+Build 427 (31 Dec 2026) — A folder for each project.
+iPhone and iPad:
+1. Open a project. Under Material, press Open folder. The Files app shows the project's own folder.
+2. Press Scan, scan two pages, Save. One PDF with both pages is listed under Material.
+3. Press Add file and take a Word or Excel file. A press on it shows it.
+4. Share a PDF from another app to PARAGON and pick the project. It is listed under Material and lies in the same folder.
+5. Rename the project. Its files are still there.
+Mac:
+1. Open the same project. The files from the iPhone are listed. One that is not here yet says "in iCloud"; a press fetches it.
+2. Press Open folder and drop any file into it with Finder. Go back to PARAGON: it is listed.
+3. Right-click a file, Remove file, Remove. It is in the Trash.
+4. Archive the project and open it in the Archive. Material still opens its files.

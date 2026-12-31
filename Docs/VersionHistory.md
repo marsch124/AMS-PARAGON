@@ -1,6 +1,34 @@
 # Version history
 
-The version is shown as 1.0 (426) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (427) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 427 · 31 December 2026
+
+**A folder for each project.** Files and scans of a project lie together in one place, the same on the iPhone, the iPad and the Mac.
+
+### New: a project has its own folder
+- **Material on the project page has "Open folder".** It opens the project's folder in Finder on the Mac and in the Files app on the iPhone and iPad. PARAGON makes the folder the first time you need it.
+- The folders lie in your notes folder, under **Project Files**, each with its project's name.
+- **What lies in the folder is listed under Material**, the newest first. That goes for files you put in with Finder or Files too. With more than 8 files, "Show all" shows the rest, up to 200; Open folder has them all.
+- **The folder never moves.** You can rename, archive or remove the project, and take it back: it finds its files. The folder keeps its first name.
+- An archived project still shows its Material when there is something in it. Before, Material was gone after archiving.
+
+### New: any kind of file
+- **Add file takes every kind of file**: Word, Excel, films, drawings. Before, only pictures and PDFs. The original stays where it is.
+- A press opens a file: on the Mac in its own app, on the iPhone and iPad as a preview.
+- A file that is still in iCloud says "in iCloud". A press fetches it. The iPhone does not fetch large files by itself.
+
+### New: scan into a project (iPhone and iPad)
+- **Scan** in Material opens the camera. All pages become one PDF in the project's folder, named with the day and the time.
+
+### Changed
+- Pictures and PDFs you add or share to a project now go into the project's folder. Before, they went into the shared folders Pictures and Attachments. What is there already stays there and still opens.
+- **Remove file…** (hold a file, or right-click it) asks first. The file goes to the Trash, on the iPhone to Recently Deleted in Files.
+
+### Good to know
+- PARAGON's second backup outside your notes folder holds pictures, PDFs and text files of a project. Other kinds are not in it. Material says so when a project has such files.
+- A device with build 426 or older does not list these files. It fetches all of them from iCloud, large ones too.
+- Removing a project leaves its folder and its files where they are.
 
 ## Build 426 · 30 December 2026
 

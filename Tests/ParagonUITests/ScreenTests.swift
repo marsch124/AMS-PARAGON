@@ -3459,6 +3459,50 @@ final class ScreenTests: XCTestCase {
         add(shot)
     }
 
+    /// Build 427: a project's own folder under Material: its files of any kind, a folder, one
+    /// still in iCloud, and what the backups leave out. A file is removed after a question.
+    func testAProjectsFolderIsListedUnderMaterial() {
+        app.terminate()
+        app = XCUIApplication()
+        app.launchArguments += ["-paragon-test-vault", "-paragon-files-sample"]
+        app.launch()
+        go(to: .projects)
+        let row = element("note.Projects/Plan the Kungsleden trip.md")
+        XCTAssertTrue(row.waitForExistence(timeout: 40), "The Projects list does not show the trip. On screen: \(visibleTexts())")
+        row.press()
+        #if os(macOS)
+        showAboveTheText(element("material.panel"))
+        showAboveTheText(element("material.folder"))
+        let rows = app.buttons.matching(identifier: "material.item")
+        #else
+        _ = reveal("material.folder", tries: 14)
+        let rows = app.descendants(matching: .any).matching(identifier: "material.item")
+        #endif
+        XCTAssertTrue(element("material.folder").exists, "No Open folder under Material. On screen: \(visibleTexts())")
+        XCTAssertEqual(rows.count, 4, "The folder holds two files, a film in iCloud and a folder. On screen: \(visibleTexts())")
+        XCTAssertTrue(element("material.backups").exists, "Nothing says that the film is in no backup. On screen: \(visibleTexts())")
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "427-folder"
+        shot.lifetime = .keepAlways
+        add(shot)
+        #if !os(macOS)
+        let list = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == %@ AND label CONTAINS %@", "material.item", "Packing list")).firstMatch
+        XCTAssertTrue(list.exists, "The packing list is not listed. On screen: \(visibleTexts())")
+        list.press(forDuration: 1.2)
+        let remove = app.buttons["Remove file\u{2026}"].firstMatch
+        XCTAssertTrue(remove.waitForExistence(timeout: 10), "The file's menu has no Remove file. On screen: \(visibleTexts())")
+        remove.tap()
+        let card = element("material.removeCancel")
+        XCTAssertTrue(card.waitForExistence(timeout: 10), "Remove file did not ask first. On screen: \(visibleTexts())")
+        let asked = XCTAttachment(screenshot: app.screenshot())
+        asked.name = "427-remove"
+        asked.lifetime = .keepAlways
+        add(asked)
+        card.tap()
+        XCTAssertEqual(rows.count, 4, "Cancel took the file away. On screen: \(visibleTexts())")
+        #endif
+    }
+
     /// Build 421: Settings › Quick capture › Hand-overs not read has **Show** when a line is
     /// kept. The page lists it in plain words; **Remove** asks first, then the line is gone,
     /// the page closes and the row says None.

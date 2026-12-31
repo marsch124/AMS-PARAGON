@@ -184,8 +184,9 @@ public extension Vault {
     ///
     /// Throws `notDownloadedYet` while the project is still coming from iCloud (the line then
     /// waits) and whatever `save` throws.
+    /// `filesPlace` (build 427): the folder for this project's files when none is written yet.
     func hand(_ item: CaptureItem, intoProjectAt path: String, idToWrite: String? = nil,
-              filesRoot: URL? = nil) throws -> HandOverResult {
+              filesRoot: URL? = nil, filesPlace: String? = nil) throws -> HandOverResult {
         guard isNotePath(path), CloudFiles.exists(url(for: path)) else { throw VaultError.notDownloadedYet(path) }
         // Build 425: never into an older copy while iCloud brings a newer one (`NewerCopyWait`).
         try stopWhileNewerCopyComes(path)
@@ -195,6 +196,7 @@ public extension Vault {
         note = note.withProjectIDWritten(taking: idToWrite)
 
         if let files = item.files, !files.isEmpty {
+            note = note.withProjectFilesPlace(filesPlace)
             let before = note.text
             let filed = try fileShared(item, into: note, filesRoot: filesRoot, under: Material.heading)
             return filed.text == before ? .alreadyThere(filed) : .added(filed)
