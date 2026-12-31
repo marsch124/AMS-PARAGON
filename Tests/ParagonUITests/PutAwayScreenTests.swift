@@ -34,7 +34,12 @@ final class PutAwayScreenTests: XCTestCase {
         let browse = app.tabBars.buttons
             .matching(NSPredicate(format: "label == %@ OR label == %@", "Browse", "Search")).firstMatch
         XCTAssertTrue(browse.waitForExistence(timeout: appears), "The Browse tab is not there.")
-        browse.tap()
+        // 31 Dec 2026 (GitHub run 52849394462): as the first test on a slow machine the question
+        // about the calendar came up with the press on Browse, and the drags moved another page.
+        for _ in 0..<3 {
+            browse.tap()
+            if element("browse.Projects").waitForExistence(timeout: 10) { break }
+        }
         let row = element("browse.Where did it go?")
         var drags = 0
         // 10 Dec 2026: 8 drags from the middle (was 4 from 0.75, which a slow GitHub machine

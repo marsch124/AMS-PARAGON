@@ -6239,6 +6239,8 @@ The shared "All keys" window (AMS-Keys package, fixed-keys form `KeysWindow(grou
 - **Try it on a simulator** (it has no background jobs): start with `-paragon-test-vault` and `PARAGON_WIDGET_TEST=1 PARAGON_CATCH_UP=1`, open another app, add a line to `widget-ticks.jsonl` in the group folder; it is written within ten seconds.
 - 🪤 **The Mac's lazy lists drop a row that scrolls far away** (frame of nothing). A test that presses a button far down first brings the list there with a press that jumps (`pressShowAll`).
 - **Not seen in 426:** real iCloud timing between two devices, when iOS really starts the job.
+- 🪤 **Mac screen tests: asking for an element can move the list** (31 Dec 2026, measured with pictures on GitHub's Mac: at rest 0 points, a scroll of 40 moves 40, one question for a button's frame moved it 183; most answers are an empty frame). A button far down a long `List` cannot be pressed reliably there. Let the iPhone do such a press and let the Mac check that it is there. The first repair, in commit 1b705338, was wrong.
+- **One Mac screen test on GitHub:** push a branch `probe/…`; `.github/workflows/mac-one-test.yml` runs the test named in it three times, about ten minutes. Pictures and log are in the artifact `one-mac`.
 
 ## Build 425 — Reliability (30 Dec 2026)
 - A check of the whole app in eight parts (sync, storage, life cycle, hand-overs, voice, widgets/share/calendar, screens that edit words, random tests), each part repaired and read by a second reviewer. Spec: HowItWorks.md, "Build 425 —" (18 points). Tests: `Fix425…Tests`.
