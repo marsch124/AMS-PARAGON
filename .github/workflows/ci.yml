@@ -66,7 +66,7 @@ jobs:
           path: build-*.log
 
   screen-tests:
-    name: Screen tests (iPhone Simulator)
+    name: Screen tests (iPhone Simulator, part ${{ matrix.part }} of 3)
     runs-on: macos-26
     # A stuck simulator would otherwise hold the job for GitHub's six-hour default. The
     # slowest honest run so far took fourteen minutes (build 194, a slow runner, every test
@@ -76,7 +76,13 @@ jobs:
     # suite, and still stops a hang.
     # Build 327: on the macos-26 runner the suite (now well over a hundred tests) no longer
     # fits: two runs were cut off at 45 minutes with no test failing. Ninety.
-    timeout-minutes: 90
+    # Build 432: 76 minutes of tests, and two runs were cut off at ninety. Now three parts
+    # side by side, each about half an hour; Tools/phone_test_part.py shares the tests out.
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     # A job of its own, so a red light says "a screen is broken" and not "the app does not
     # compile". Build 190: until now CI compiled this app and never opened a screen in it,
     # which is why builds 71-74, 85 and 114-128 all shipped green.
@@ -101,9 +107,12 @@ jobs:
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
       - name: Press the buttons
         run: |
-          set -o pipefail
+          set -eo pipefail
+          python3 Tools/phone_test_part.py --check
+          SKIP=$(python3 Tools/phone_test_part.py ${{ matrix.part }} 3)
           xcodebuild -project Paragon.xcodeproj -scheme ParagonUITests \
             -destination "id=${{ steps.sim.outputs.udid }}" \
+            $SKIP \
             -derivedDataPath build/dd-uitests \
             CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" \
             test 2>&1 | tee test-ui.log | grep -E "error:|Test Case|Test Suite|XCTAssert|\*\* TEST" || true
@@ -129,7 +138,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: screen-test-log
+          name: screen-test-log-${{ matrix.part }}
           path: test-ui.log
 
   screen-tests-ipad:

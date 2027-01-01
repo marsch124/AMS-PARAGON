@@ -162,7 +162,7 @@ final class ScreenTests: XCTestCase {
                       "The Projects list does not show the test project.")
         row.press()
 
-        let editor = element("note.editor")
+        let editor = typingBox("note.editor")
         XCTAssertTrue(editor.waitForExistence(timeout: 20),
                       "The note opened without its editor. Either the row did not open the note, or the editor is not in Edit mode.")
         pressAtTheEnd(editor)
@@ -185,11 +185,11 @@ final class ScreenTests: XCTestCase {
         let chip = element("note.shared")
         XCTAssertTrue(chip.waitForExistence(timeout: 20), "The project's panel has no Share button.")
         chip.press()
-        let mine = element("share.myName")
+        let mine = typingBox("share.myName")
         XCTAssertTrue(mine.waitForExistence(timeout: 10), "Share did not open its window.")
         mine.press()
         mine.typeText("Martin")
-        let with = element("share.with")
+        let with = typingBox("share.with")
         with.press()
         with.typeText("Anna")
         element("share.save").press()
@@ -210,7 +210,7 @@ final class ScreenTests: XCTestCase {
         let row = element("note.Projects/Plan the Kungsleden trip.md")
         XCTAssertTrue(row.waitForExistence(timeout: 20), "The Projects list does not show the test project.")
         row.press()
-        let editor = element("note.editor")
+        let editor = typingBox("note.editor")
         XCTAssertTrue(editor.waitForExistence(timeout: 20), "The note opened without its editor.")
         pressAtTheEnd(editor)
         editor.typeText("Tick me from the bar")
@@ -228,7 +228,7 @@ final class ScreenTests: XCTestCase {
         let row = element("note.Projects/Plan the Kungsleden trip.md")
         XCTAssertTrue(row.waitForExistence(timeout: 20), "The Projects list does not show the test project.")
         row.press()
-        let editor = element("note.editor")
+        let editor = typingBox("note.editor")
         XCTAssertTrue(editor.waitForExistence(timeout: 20), "The note opened without its editor.")
         pressAtTheEnd(editor)
         // 7 Dec 2026: on a slow GitHub machine the press came before the editor took the
@@ -256,7 +256,7 @@ final class ScreenTests: XCTestCase {
         let row = element("note.Projects/Plan the Kungsleden trip.md")
         XCTAssertTrue(row.waitForExistence(timeout: 20), "The Projects list does not show the test project.")
         row.press()
-        let editor = element("note.editor")
+        let editor = typingBox("note.editor")
         XCTAssertTrue(editor.waitForExistence(timeout: 20), "The note opened without its editor.")
         pressAtTheEnd(editor)
         for piece in ["\n", "1", ".", " ", "Gone"] { editor.typeText(piece) }
@@ -315,7 +315,7 @@ final class ScreenTests: XCTestCase {
         XCTAssertTrue(open.waitForExistence(timeout: 20),
                       "Today has no Start button. On screen: \(visibleTexts())")
         open.pressCentre()
-        let field = element("startDay.newAction")
+        let field = typingBox("startDay.newAction")
         XCTAssertTrue(field.waitForExistence(timeout: 20),
                       "Picking has no field for a new action. On screen: \(visibleTexts())")
         field.press()
@@ -492,7 +492,7 @@ final class ScreenTests: XCTestCase {
                       "The New note screen did not open, or has no Project button.")
         projectButton.press()
 
-        let name = element("new.name")
+        let name = typingBox("new.name")
         XCTAssertTrue(name.waitForExistence(timeout: 10), "The New note screen has no name field.")
         name.press()
         name.typeText("Made by the screen test")
@@ -546,7 +546,7 @@ final class ScreenTests: XCTestCase {
         open.press()
 
         // A text view on the phone, a text field on the Mac; the name is what both carry.
-        let field = element("capture.text")
+        let field = typingBox("capture.text")
         XCTAssertTrue(field.waitForExistence(timeout: 20), "The capture screen did not open, or has no field.")
         field.press()
         field.typeText("Captured by the screen test")
@@ -728,7 +728,7 @@ final class ScreenTests: XCTestCase {
         let row = reveal("settings.howItWorks")
         XCTAssertTrue(row.waitForExistence(timeout: 20), "Settings has no How it works row. On screen: \(visibleTexts())")
         row.tap()
-        let search = element("help.search")
+        let search = typingBox("help.search")
         XCTAssertTrue(search.waitForExistence(timeout: 20), "How it works did not open.")
         search.tap()
         search.typeText("Not now\n")
@@ -774,7 +774,7 @@ final class ScreenTests: XCTestCase {
         let open = element("capture.open")
         XCTAssertTrue(open.waitForExistence(timeout: 20), "There is no Quick capture button.")
         open.press()
-        let field = element("capture.text")
+        let field = typingBox("capture.text")
         XCTAssertTrue(field.waitForExistence(timeout: 20), "The capture screen did not open.")
         field.press()
         field.typeText("Pack for the Kungsleden trip")
@@ -834,7 +834,7 @@ final class ScreenTests: XCTestCase {
             let open = element("capture.open")
             XCTAssertTrue(open.waitForExistence(timeout: 20), "There is no Quick capture button.")
             open.press()
-            let field = element("capture.text")
+            let field = typingBox("capture.text")
             XCTAssertTrue(field.waitForExistence(timeout: 20), "The capture screen did not open.")
             field.press()
             field.typeText(words)
@@ -868,7 +868,7 @@ final class ScreenTests: XCTestCase {
         }
 
         openSearch(for: line)
-        let field = element("file.search.field")
+        let field = typingBox("file.search.field")
         XCTAssertTrue(field.waitForExistence(timeout: 10),
                       "The Search row was pressed and the page shows no search field. On screen: \(visibleTexts())")
         let task = element("file.search.task")
@@ -1120,7 +1120,7 @@ final class ScreenTests: XCTestCase {
         // today, and arrives already picked. The proof is the button's word (**Picked**) or its
         // `isSelected` trait — never its colour (build 191). Either is accepted because a Mac
         // button carries its words as its label and may not report the trait the phone does.
-        let field = element("startDay.newAction")
+        let field = typingBox("startDay.newAction")
         XCTAssertTrue(field.waitForExistence(timeout: 10),
                       "Picking has no field for a new action. On screen: \(visibleTexts())")
         field.press()
@@ -1249,7 +1249,7 @@ final class ScreenTests: XCTestCase {
         XCTAssertTrue(screen.waitForExistence(timeout: 20),
                       "Start did not turn Today into picking. On screen: \(visibleTexts())")
 
-        let field = element("startDay.newAction")
+        let field = typingBox("startDay.newAction")
         XCTAssertTrue(field.waitForExistence(timeout: 10),
                       "Picking has no field for a new action. On screen: \(visibleTexts())")
         field.press()
@@ -1379,7 +1379,7 @@ final class ScreenTests: XCTestCase {
         }
         press(goal, at: goalFrame)
 
-        let field = element("week.goal.field")
+        let field = typingBox("week.goal.field")
         XCTAssertTrue(field.waitForExistence(timeout: 10),
                       "Pressing the goal box did not open a field. On screen: \(visibleTexts())")
         field.press()
@@ -1589,7 +1589,7 @@ final class ScreenTests: XCTestCase {
         pressInSight(box)
         #endif
 
-        let field = element("review.nextGoal.field")
+        let field = typingBox("review.nextGoal.field")
         XCTAssertTrue(field.waitForExistence(timeout: 10),
                       "Pressing the goal box in step 9 did not open a field. On screen: \(visibleTexts())")
         field.press()
@@ -2113,7 +2113,7 @@ final class ScreenTests: XCTestCase {
         let open = element("capture.open")
         XCTAssertTrue(open.waitForExistence(timeout: 20), "There is no Quick capture button.")
         open.press()
-        let field = element("capture.text")
+        let field = typingBox("capture.text")
         XCTAssertTrue(field.waitForExistence(timeout: 20), "The capture screen did not open, or has no field.")
         field.press()
         field.typeText("Waiting for Anna: the quote >2020-01-01 #waiting @since(2020-01-01)")
@@ -2567,7 +2567,7 @@ final class ScreenTests: XCTestCase {
         let project = element("note.Projects/Plan the Kungsleden trip.md")
         XCTAssertTrue(project.waitForExistence(timeout: 20), "The Projects list does not show the test project.")
         project.press()
-        let editor = element("note.editor")
+        let editor = typingBox("note.editor")
         XCTAssertTrue(editor.waitForExistence(timeout: 20), "The project did not open.")
         editor.press()
         // Into the body on a line of its own, never the settings block: the autosave rewrites a
@@ -2778,7 +2778,7 @@ final class ScreenTests: XCTestCase {
         entry.press()
         XCTAssertTrue(element("jump.hint").waitForExistence(timeout: 20),
                       "The Jump page has no hint under the field (jump.hint). On screen: \(visibleTexts())")
-        let field = element("jump.field")
+        let field = typingBox("jump.field")
         XCTAssertTrue(field.waitForExistence(timeout: 10), "The Jump page has no field (jump.field).")
         field.press()
         field.typeText("sync")
@@ -2796,7 +2796,7 @@ final class ScreenTests: XCTestCase {
         let tile = element("browse.ask")
         XCTAssertTrue(tile.waitForExistence(timeout: 20), "Browse has no Ask your notes tile (browse.ask). On screen: \(visibleTexts())")
         tile.press()
-        let field = element("ask.field")
+        let field = typingBox("ask.field")
         XCTAssertTrue(field.waitForExistence(timeout: 20), "The Ask your notes page has no field (ask.field). On screen: \(visibleTexts())")
         XCTAssertTrue(element("ask.privacy").exists, "The page does not say that nothing leaves the device (ask.privacy).")
         XCTAssertTrue(element("ask.done").exists, "The page has no Done (ask.done).")
@@ -2817,7 +2817,7 @@ final class ScreenTests: XCTestCase {
         let gear = element("browse.settings")
         XCTAssertTrue(gear.waitForExistence(timeout: 20), "Browse has no gear. On screen: \(visibleTexts())")
         gear.press()
-        let search = element("settings.search")
+        let search = typingBox("settings.search")
         XCTAssertTrue(search.waitForExistence(timeout: 20),
                       "Settings has no search field (settings.search). On screen: \(visibleTexts())")
         XCTAssertTrue(element("settings.tile.backups").exists,
@@ -3031,7 +3031,7 @@ final class ScreenTests: XCTestCase {
         let projectButton = element("new.project")
         XCTAssertTrue(projectButton.waitForExistence(timeout: 20), "The New note sheet has no Project button.")
         projectButton.press()
-        let name = element("new.name")
+        let name = typingBox("new.name")
         XCTAssertTrue(name.waitForExistence(timeout: 10), "The New note sheet has no name field.")
         name.press()
         name.typeText("Saved with command S")
@@ -3254,6 +3254,18 @@ final class ScreenTests: XCTestCase {
     private func editorLacks(_ editor: XCUIElement, _ words: String, within timeout: TimeInterval) -> Bool {
         let lacks = expectation(for: NSPredicate(format: "exists == YES AND NOT (value CONTAINS %@)", words), evaluatedWith: editor)
         return XCTWaiter().wait(for: [lacks], timeout: timeout) == .completed
+    }
+
+    /// The box to type into. On the iPhone the seen box (build 431) has an empty layer with the
+    /// same identifier before the field; typing into that layer fails although the field has the
+    /// keyboard. So here only real text fields count. 45 search, 49 text, 50 secure, 52 editor.
+    private func typingBox(_ identifier: String) -> XCUIElement {
+        #if os(iOS)
+        return app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier == %@ AND elementType IN {45, 49, 50, 52}", identifier)).firstMatch
+        #else
+        return element(identifier)
+        #endif
     }
 
     private func element(_ identifier: String) -> XCUIElement {
@@ -3686,7 +3698,7 @@ final class ScreenTests: XCTestCase {
         element("makeProject.deadline.month").press()
         XCTAssertTrue(becomes(within: 5) { !self.spokenText(of: self.element("makeProject.deadline")).contains("none") },
                       "The pill set no deadline: \(spokenText(of: element("makeProject.deadline")))")
-        let first = element("makeProject.firstStep")
+        let first = typingBox("makeProject.firstStep")
         first.press()
         first.typeText("Measure the yard")
         let shot = XCTAttachment(screenshot: app.screenshot())
@@ -4069,7 +4081,7 @@ final class ScreenTests: XCTestCase {
         }
         press(measure, at: measureFrame)
 
-        let field = element("measure.field")
+        let field = typingBox("measure.field")
         XCTAssertTrue(field.waitForExistence(timeout: 10),
                       "Pressing Set a measure… did not open a field. On screen: \(visibleTexts())")
         field.press()
@@ -4201,7 +4213,7 @@ final class ScreenTests: XCTestCase {
         }
         press(add, at: addFrame)
 
-        let field = element("addNote.field")
+        let field = typingBox("addNote.field")
         XCTAssertTrue(field.waitForExistence(timeout: 10),
                       "Pressing Add a project… did not open a field. On screen: \(visibleTexts())")
         field.press()
@@ -4303,7 +4315,7 @@ final class ScreenTests: XCTestCase {
         }
         press(add, at: addFrame)
 
-        let field = element("addNote.field")
+        let field = typingBox("addNote.field")
         XCTAssertTrue(field.waitForExistence(timeout: 10),
                       "Pressing Add a project… did not open a field. On screen: \(visibleTexts())")
         field.press()
@@ -4378,7 +4390,7 @@ final class ScreenTests: XCTestCase {
         // Mac (build 247), so a press that can ask the element itself does that first.
         if edit.isHittable { edit.press() } else { press(edit, at: editFrame) }
 
-        let field = element("area.standard.field")
+        let field = typingBox("area.standard.field")
         XCTAssertTrue(field.waitForExistence(timeout: 10),
                       "Pressing Write the standard… did not open a field. On screen: \(visibleTexts())")
         field.press()
@@ -4481,7 +4493,7 @@ final class ScreenTests: XCTestCase {
         XCTAssertTrue(open.waitForExistence(timeout: 20), "There is no Quick capture button.")
         open.press()
 
-        let field = element("capture.text")
+        let field = typingBox("capture.text")
         XCTAssertTrue(field.waitForExistence(timeout: 20), "The capture screen did not open, or has no field.")
         field.press()
         field.typeText(line)
@@ -4561,7 +4573,7 @@ final class ScreenTests: XCTestCase {
         }
         press(box, at: frame)
 
-        let field = element("review.weekLine.field")
+        let field = typingBox("review.weekLine.field")
         #if os(macOS)
         // Run 52900952309 (31 Dec 2026): a first click that only woke the window, as with Done
         // below. Pressed once more only while the closed box is still there.
@@ -4640,7 +4652,7 @@ final class ScreenTests: XCTestCase {
         // Mac (build 247), so a press that can ask the element itself does that first.
         if edit.isHittable { edit.press() } else { press(edit, at: editFrame) }
 
-        let field = element("aspiration.reason.field")
+        let field = typingBox("aspiration.reason.field")
         XCTAssertTrue(field.waitForExistence(timeout: 10),
                       "Pressing Write the reason… did not open a field. On screen: \(visibleTexts())")
         field.press()
@@ -4883,7 +4895,7 @@ final class ScreenTests: XCTestCase {
         // Then choose one.
         XCTAssertTrue(openTheIconPicker(),
                       "Pressing Icon… the second time did not show the picker. On screen: \(visibleTexts())")
-        let search = element("icon.search")
+        let search = typingBox("icon.search")
         if search.isHittable { search.press() } else { search.pressCentre() }
         search.typeText("bike")
         #if os(iOS)
@@ -4946,7 +4958,7 @@ final class ScreenTests: XCTestCase {
 
         XCTAssertTrue(openTheIconPicker(),
                       "A resource has no Icon… button, or pressing it did not show the picker. On screen: \(visibleTexts())")
-        let search = element("icon.search")
+        let search = typingBox("icon.search")
         if search.isHittable { search.press() } else { search.pressCentre() }
         search.typeText("bike")
         #if os(iOS)
@@ -5007,7 +5019,7 @@ final class ScreenTests: XCTestCase {
         // Then an icon, so there is something for No icon to take away.
         XCTAssertTrue(openTheIconPicker(),
                       "Pressing Icon… the second time did not show the picker. On screen: \(visibleTexts())")
-        let search = element("icon.search")
+        let search = typingBox("icon.search")
         if search.isHittable { search.press() } else { search.pressCentre() }
         search.typeText("bike")
         let bike = app.buttons.matching(identifier: "icon.choice.hand:bike").firstMatch
