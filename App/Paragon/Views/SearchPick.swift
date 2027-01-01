@@ -1,4 +1,5 @@
 import SwiftUI
+// PARAGON: this copy differs from the master in one thing: its icons are the hand-drawn marks and its text sizes the scale (LookRulesTests).
 
 // SearchPick 1.1.1 (1 Jan 2027) — the one list every app picks from when there can be many names: search on top, ready to
 // type in, never a menu longer than the screen. Master copy: AMS-Claude-Rules/SearchPick. Copied whole into each app; needs
@@ -147,7 +148,7 @@ struct SearchPickButton<ID: Hashable>: View {
     private var value: some View {
         HStack(spacing: 5) {
             Text(shown).lineLimit(title == nil ? 1 : 2).multilineTextAlignment(.trailing).truncationMode(.tail)
-            Image(systemName: "chevron.up.chevron.down").imageScale(.small).opacity(0.6)
+            MarkImage("chevron.down", size: 11).opacity(0.6)
         }
     }
 }
@@ -224,7 +225,7 @@ struct SearchPickList<ID: Hashable>: View {
             Divider()
             if let fresh, let add {
                 Button { take(fresh, add) } label: {
-                    Label(words.add(fresh), systemImage: "plus.circle").foregroundStyle(tint)
+                    MarkLabel(words.add(fresh), "plus.circle").foregroundStyle(tint)
                         .frame(maxWidth: .infinity, minHeight: rowHeight, alignment: .leading).padding(.horizontal, 14)
                         .background(addMarked ? tint.opacity(0.18) : .clear).contentShape(Rectangle())
                 }
@@ -244,7 +245,7 @@ struct SearchPickList<ID: Hashable>: View {
                             ForEach(Array(hits.enumerated()), id: \.element.id) { i, item in
                                 VStack(alignment: .leading, spacing: 0) {
                                     if !searching, !item.section.isEmpty, i == 0 || hits[i - 1].section != item.section {
-                                        Text(item.section).font(.subheadline.weight(.semibold)).foregroundStyle(tint)
+                                        Text(item.section).font(Txt.listTitle).foregroundStyle(tint)
                                             .padding(.horizontal, 14).padding(.top, 8).padding(.bottom, 2).accessibilityAddTraits(.isHeader)
                                     }
                                     row(item)
@@ -303,7 +304,7 @@ struct SearchPickList<ID: Hashable>: View {
 
     private var field: some View {
         HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
+            MarkImage("magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
             TextField(words.search, text: $typed, prompt: Text(words.search))
                 .textFieldStyle(.plain).autocorrectionDisabled().focused($focused)
                 .onSubmit { enter(); if several { focused = true } }
@@ -312,7 +313,7 @@ struct SearchPickList<ID: Hashable>: View {
                 .onKeyPress(.upArrow) { composing ? .ignored : move(-1) }
                 .accessibilityIdentifier(key + "-search")
             if !typed.isEmpty {
-                Button { typed = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary).contentShape(Rectangle()) }
+                Button { typed = "" } label: { MarkImage("xmark").foregroundStyle(.secondary).contentShape(Rectangle()) }
                     .buttonStyle(.plain).accessibilityLabel(words.clear)
             }
         }
@@ -338,14 +339,14 @@ struct SearchPickList<ID: Hashable>: View {
         let second = [item.detail, searching ? item.section : ""].filter { !$0.isEmpty }.joined(separator: " \u{00B7} ")
         return Button { choose(item.id) } label: {
             HStack(spacing: 8) {
-                if several { Image(systemName: on ? "checkmark.square.fill" : "square").foregroundStyle(on ? tint : Color.secondary).accessibilityHidden(true) }
-                if let s = item.symbol { Image(systemName: s).foregroundStyle(tint).frame(minWidth: 20).accessibilityHidden(true) }
+                if several { MarkImage(on ? "checkmark.circle.fill" : "circle").foregroundStyle(on ? tint : Color.secondary).accessibilityHidden(true) }
+                if let s = item.symbol { MarkImage(s).foregroundStyle(tint).frame(minWidth: 20).accessibilityHidden(true) }
                 VStack(alignment: .leading, spacing: 0) {
                     Text(item.name).lineLimit(2).multilineTextAlignment(.leading)
-                    if !second.isEmpty { Text(second).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                    if !second.isEmpty { Text(second).font(Txt.listSecond).foregroundStyle(.secondary).lineLimit(1) }
                 }
                 Spacer(minLength: 8)
-                if on, !several { Image(systemName: "checkmark").foregroundStyle(tint).accessibilityHidden(true) }
+                if on, !several { MarkImage("checkmark").foregroundStyle(tint).accessibilityHidden(true) }
             }
             .padding(.horizontal, 10).padding(.vertical, 3)
             .frame(minHeight: rowHeight)
