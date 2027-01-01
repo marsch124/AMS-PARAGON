@@ -148,7 +148,8 @@ jobs:
     # neither suite above sees it (2 November 2026). Only `IPadScreens` runs here: it presses
     # every sidebar row upright and on its side and keeps a picture of each screen, uploaded as
     # the `ipad-mini-screens` artifact.
-    timeout-minutes: 30
+    # 1 January 2027: a green run took 29 of its 30 minutes. Fifty.
+    timeout-minutes: 50
     # **Not yet allowed to turn the run red.** While the suite is new, a failure here is the
     # test's own more often than the app's, and a red run stops the TestFlight routine for the
     # iPhone and the Mac. The job still shows its red cross; commit-project does not wait for it.
