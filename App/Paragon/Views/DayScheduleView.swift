@@ -368,7 +368,7 @@ struct DayScheduleView: View {
 
     private func blockTime(for ref: TaskRef, at hour: Int) {
         guard let start = date(hour: hour) else { return }
-        let notes = "From [[\(ref.noteTitle)]]\nams-para:timeblock"
+        let notes = "From [[\(ref.noteTitle)]]"
         Task {
             await model.saveTimeBlock(replacing: nil, title: ref.task.title, start: start,
                                       end: start.addingTimeInterval(3600), notes: notes, calendarID: nil)
@@ -521,7 +521,7 @@ struct TimeBlockSheet: View {
         .padding(16)
         .frame(minWidth: 380, minHeight: 380)
         // With words in it, only Cancel closes this.
-        .interactiveDismissDisabled(saving || title != (block?.title ?? "") || notes != (block?.notes ?? "ams-para:timeblock"))
+        .interactiveDismissDisabled(saving || title != (block?.title ?? "") || notes != (block?.notes ?? ""))
         .onAppear(perform: load)
     }
 
@@ -541,7 +541,6 @@ struct TimeBlockSheet: View {
             calendarID = block.calendarID
         } else {
             startDate = start ?? day.date() ?? Date()
-            notes = "ams-para:timeblock"
         }
     }
 

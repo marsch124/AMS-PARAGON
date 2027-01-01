@@ -443,6 +443,7 @@ struct ShareCaptureView: View {
 
     private var projectSearchField: some View {
         TextField("Find a project", text: $model.projectSearch)
+            .textFieldStyle(.seen)
             .autocorrectionDisabled()
             .focused($findingProject)
             .accessibilityIdentifier("share.projects.search")
@@ -513,6 +514,7 @@ struct ShareCaptureView: View {
                 Section {
                     TextField(wordsPrompt, text: $model.text, axis: .vertical)
                         .lineLimit(1...8)
+                        .textFieldStyle(.seen)
                         .accessibilityIdentifier("share.words")
                     ForEach(model.urls, id: \.self) { url in
                         Text(url.absoluteString)

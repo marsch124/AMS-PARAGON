@@ -1,6 +1,19 @@
 # Version history
 
-The version is shown as 1.0 (430) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (431) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 431 · 1 January 2027
+
+**The text boxes that build 430 missed.**
+
+### Fixed
+- **Voice words** (the list of names you say): the two lines for each word had no box. Now both have one.
+- **Share to PARAGON** on the iPhone and iPad: the words and "Find a project" had no box. Now they have.
+- **Jump page on the iPhone:** a box stood inside a second box. Now there is one.
+- **Date window on the iPhone:** the fine line round the field hardly showed. It now has the same box as everywhere.
+- **Ask your notes** and the **title of a recording:** a clear edge round the field.
+- **A time block's Notes** showed the code word ams-para:timeblock. It is hidden now; the calendar entry keeps it, so PARAGON still knows its own blocks.
+- A tap on the edge of a box starts typing too.
 
 ## Build 430 · 31 December 2026
 

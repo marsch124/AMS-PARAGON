@@ -1,0 +1,9 @@
+Build 431 (1 Jan 2027) — the text boxes build 430 missed.
+iPhone and iPad:
+1. Jump page: one box, not two.
+2. Voice words: each word has two boxes.
+3. Share something to PARAGON: the words and "Find a project" are boxes.
+4. Today, the schedule: a new time block has an empty Notes box, no code word.
+Mac:
+1. A new time block: the Notes box is empty, no code word.
+2. Ask your notes: the field has a clear edge.

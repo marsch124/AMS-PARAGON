@@ -100,14 +100,8 @@ struct JumpField: View {
         }
         .padding(.horizontal, style == .page ? 10 : 12)
         .padding(.vertical, style == .page ? 8 : 10)
-        // Build 394 (his 393 try-out: "I did not understand where to type"): on the iPhone page
-        // the field is a filled, rounded box, like the system's search fields, with a line
-        // under it that says what to type.
-        .background {
-            if style == .page {
-                RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.fieldFill)
-            }
-        }
+        // Build 394 (his 393 try-out: "I did not understand where to type"): a line under the
+        // iPhone field says what to type. Build 431: the field's own box is the only box.
         .padding(.horizontal, style == .page ? 16 : 0)
         .padding(.top, style == .page ? 10 : 0)
     }

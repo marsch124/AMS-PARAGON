@@ -201,6 +201,7 @@ struct AskNotesPage: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
             .background(Theme.fieldFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.primary.opacity(0.33)))
             Button { ask() } label: {
                 Text("Ask")
                     .lineLimit(1)

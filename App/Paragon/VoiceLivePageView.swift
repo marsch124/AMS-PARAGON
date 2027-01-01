@@ -465,6 +465,7 @@ struct VoiceLivePageView: View {
                         .padding(.horizontal, 12)
                         .padding(.vertical, 10)
                         .background(RoundedRectangle(cornerRadius: Self.corner, style: .continuous).fill(Color.white.opacity(0.10)))
+                        .overlay(RoundedRectangle(cornerRadius: Self.corner, style: .continuous).strokeBorder(Color.white.opacity(0.38)))
                         .accessibilityIdentifier("voiceLive.title")
                     // Build 381 (his video): with cards to decide on, the summary and key points
                     // fold to one line, so the cards get the page.

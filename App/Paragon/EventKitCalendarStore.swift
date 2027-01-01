@@ -268,7 +268,9 @@ final class EventKitCalendarStore {
         event.endDate = end
         event.isAllDay = false
         event.url = Self.timeBlockURL
-        let body = notes.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Build 431: the mark is the calendar's, never shown in the Notes box; one copy of it.
+        let body = notes.replacingOccurrences(of: Self.timeBlockMarker, with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
         event.notes = body.isEmpty ? Self.timeBlockMarker : body + "\n\n" + Self.timeBlockMarker
         try eventStore.save(event, span: .thisEvent, commit: true)
         return timeBlock(from: event)

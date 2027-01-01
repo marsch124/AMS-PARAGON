@@ -915,23 +915,13 @@ struct DateSetItem: ToolbarContent {
 }
 #endif
 
-/// A field of the date window. On the Mac and the iPad the app's one seen box (`SeenBox`,
-/// build 430: Apple's rounded field almost disappeared at night); on the iPhone the app's own
-/// surface with a hairline (build 315 polish).
+/// A field of the date window: the app's one seen box (`SeenBox`, build 430), since build 431
+/// on the iPhone too, where the hairline round the field hardly showed.
 struct DateFieldLook: ViewModifier {
     let isPhone: Bool
 
     func body(content: Content) -> some View {
-        if isPhone {
-            content
-                .textFieldStyle(.plain)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 7)
-                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 8))
-                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.line, lineWidth: 1))
-        } else {
-            content.textFieldStyle(.seen)
-        }
+        content.textFieldStyle(.seen)
     }
 }
 

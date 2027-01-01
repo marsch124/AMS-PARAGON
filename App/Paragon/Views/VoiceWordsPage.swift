@@ -20,9 +20,11 @@ struct VoiceWordsPage: View {
                 ForEach($rows) { $row in
                     VStack(alignment: .leading, spacing: 4) {
                         TextField("Word as it should be written", text: $row.word)
+                            .textFieldStyle(.seen)
                             .font(Txt.value)
                             .accessibilityIdentifier("voiceWords.word")
                         TextField("Heard as (optional, separate with commas)", text: $row.heardAs)
+                            .textFieldStyle(.seen)
                             .font(Txt.label)
                             .foregroundStyle(.soft)
                             .accessibilityIdentifier("voiceWords.heard")

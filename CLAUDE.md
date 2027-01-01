@@ -6277,4 +6277,6 @@ The shared "All keys" window (AMS-Keys package, fixed-keys form `KeysWindow(grou
 - **Coming to the front has ONE pause** (`frontPausePending`, 3 s): the waiting list, the widget ticks and a sync that iOS stopped all wait for its end (`drainOutboxAtFront`). A second return in these seconds must not end it; a pause or a planned sync that slept through a suspension starts its seconds again.
 - **Known, for 426** (tests in Work/round-425 on his Mac): FUZZ-9, a tick taken off in PARAGON comes back when the other device syncs first (old, also in 424: the plain "only the reminder changed" path should ask `tickSeenElsewhere`); a put-back starts up to four syncs (cost only).
 
+**Build 431 (1 Jan 2027):** `ams-para:timeblock` is added by `saveTimeBlock` alone; never put it in a field. Dates windows use `.seen` on the iPhone too.
+
 **Build 430 (31 Dec 2026), his order "fix text boxes":** every typed field wears `.textFieldStyle(.seen)` (`App/Shared/SeenBox.swift`; TextEditor: `.modifier(SeenBox())`), or one of the app's own framed boxes. Never `.roundedBorder`, never a bare field in a grouped Form on the Mac (name with `LabeledContent`, label hidden, a prompt).
