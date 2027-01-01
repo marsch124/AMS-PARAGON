@@ -165,6 +165,7 @@ struct QuickCaptureView: View {
             .frame(maxWidth: .infinity, minHeight: 110, alignment: .topLeading)
             .padding(6)
             .background(Color.secondary.opacity(0.09), in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.primary.opacity(0.34)).allowsHitTesting(false))   // build 432: the box is seen
             // **The chips scroll; the field and Save do not** (build 231, his report: *"the
             // virtual iphone keyboard is in the way for the Save and cancel button"*). With the
             // keyboard up there is about half a screen left, and inside the New note screen

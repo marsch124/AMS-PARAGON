@@ -1,6 +1,14 @@
 # Version history
 
-The version is shown as 1.0 (431) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (432) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 432 · 1 January 2027
+
+**Two more boxes you can see.**
+
+### Fixed
+- **Quick Capture on the iPhone:** the box you type in has a clear edge. Before, it was only a pale grey area.
+- **Search projects and areas** (when you file something): a clear edge. Before, a line that hardly showed.
 
 ## Build 431 · 1 January 2027
 

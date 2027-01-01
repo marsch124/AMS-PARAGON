@@ -113,7 +113,7 @@ struct FilingSearchPage: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 7)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.line, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.primary.opacity(0.34), lineWidth: 1))
         .padding(.horizontal, 16)
     }
 
