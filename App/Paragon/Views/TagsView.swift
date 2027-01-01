@@ -319,6 +319,7 @@ struct NoteTagsChip: View {
         }
         .buttonStyle(.bordered)
         .foregroundStyle(live.tags.isEmpty ? Theme.soft : SidebarSection.tags.tint.ink)
+        .accessibilityIdentifier("note.tags")
         .popover(isPresented: $showing) {
             TagChoices(model: model, title: "Tags on this note", chosen: chosen)
         }
@@ -343,83 +344,58 @@ struct TagChoices: View {
     /// its `tags:` line, a capture keeps them in the words as `#tag`.
     var hint = "A tag can also be written straight into the note's tags: line, or as #tag on a task."
     @Binding var chosen: [String]
-    @State private var draft = ""
+    @Environment(\.dismiss) private var dismiss
     @State private var totals: [String: Int] = [:]
+    /// Every tag in the notes, read once like the counts (build 433).
+    @State private var all: [String] = []
 
+    /// Build 433: the shared list with a search field on top. What he types narrows the tags, so
+    /// one that is there already is seen before a second one like it is made; **Add** under the
+    /// field makes a new one.
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 0) {
             Text(title)
                 .font(Txt.label.weight(.semibold))
-            HStack(spacing: 6) {
-                TextField("New tag", text: $draft)
-                    .textFieldStyle(.seen)
-                    .onSubmit(addDraft)
-                Button("Add", action: addDraft)
-                    .disabled(TagName.clean(draft) == nil)
-            }
-            choices
-            Text(hint)
+                .padding(.horizontal, 12)
+                .padding(.top, 12)
+            SearchPickList(items: items, chosen: Set(chosen.map { $0.lowercased() }), several: true,
+                           tint: SidebarSection.tags.tint.ink, words: Self.words, key: "tags.pick",
+                           add: addNew, pick: toggle, close: { dismiss() })
+            Text("The number says how often a tag is used. " + hint)
                 .font(Txt.label)
                 .foregroundStyle(.soft)
+                .lineLimit(nil)   // the row of buttons it opens from allows one line only
                 .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
         }
-        .padding(14)
-        .frame(width: 300)
-        .presentationCompactAdaptation(.popover)
-        // One place, so the note header, the New note sheet and the Capture screen all lose
-        // the accent-coloured focus ring on the first row together (build 202).
-        .focusEffectDisabled()
+        #if os(macOS)
+        .frame(width: 340)
+        #endif
+        .presentationCompactAdaptation(.sheet)
         .onAppear {
             var counts: [String: Int] = [:]
             for use in model.tagUses() { counts[use.tag.lowercased()] = use.total }
             totals = counts
+            all = model.allTagNames
         }
     }
 
-    @ViewBuilder
-    private var choices: some View {
-        let tags = offered
-        if tags.isEmpty {
-            Text("No tags anywhere yet. Write the first one above.")
-                .font(Txt.label)
-                .foregroundStyle(.soft)
-        } else {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 2) {
-                    ForEach(tags, id: \.self) { tag in
-                        row(tag)
-                    }
-                }
-            }
-            .frame(maxHeight: 220)
-        }
-    }
+    private static let words: PickWords = {
+        var words = PickWords.english
+        words.search = "Search or make a tag"
+        words.empty = "No tags anywhere yet. Write the first one above."
+        return words
+    }()
 
-    private func row(_ tag: String) -> some View {
-        Button {
-            toggle(tag)
-        } label: {
-            HStack(spacing: 8) {
-                MarkImage(isOn(tag) ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(isOn(tag) ? SidebarSection.tags.tint : Color.secondary)
-                Text("#\(tag)")
-                    .lineLimit(1)
-                Spacer(minLength: 6)
-                Text(countText(for: tag))
-                    .font(Txt.label)
-                    .foregroundStyle(.soft)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
+    private var items: [PickItem<String>] {
+        SearchLists.tags(offered, detail: countText)
     }
 
     /// How much of the vault carries it, so a tag that means the same as another one but is
-    /// spelled differently stands out as the one with almost nothing on it.
-    private func countText(for tag: String) -> String {
-        let total = totals[tag.lowercased()] ?? 0
-        return total == 0 ? "not used yet" : "\(total)"
-    }
+    /// spelled differently stands out as the one with almost nothing on it. A number only: the
+    /// search reads this line too, and words in it would match what he types.
+    private func countText(for tag: String) -> String { "\(totals[tag.lowercased()] ?? 0)" }
 
     /// The chosen tags first, in their own order, then every other tag in the vault. Built
     /// outside the ViewBuilder, where a `var` is not allowed (build 58).
@@ -429,7 +405,7 @@ struct TagChoices: View {
         for tag in chosen where seen.insert(tag.lowercased()).inserted {
             result.append(tag)
         }
-        for tag in model.allTagNames where seen.insert(tag.lowercased()).inserted {
+        for tag in all where seen.insert(tag.lowercased()).inserted {
             result.append(tag)
         }
         return result
@@ -439,20 +415,14 @@ struct TagChoices: View {
         chosen.contains { $0.lowercased() == tag.lowercased() }
     }
 
+    /// `tag` is the id of a row (small letters) or a new tag; what is written is its own spelling.
     private func toggle(_ tag: String) {
-        guard let clean = TagName.clean(tag) else { return }
-        var tags = chosen
-        if let index = tags.firstIndex(where: { $0.lowercased() == clean.lowercased() }) {
-            tags.remove(at: index)
-        } else {
-            tags.append(clean)
-        }
-        chosen = tags
+        chosen = SearchLists.toggledTag(tag, chosen: chosen, offered: offered)
     }
 
-    private func addDraft() {
-        guard let clean = TagName.clean(draft) else { return }
-        if !isOn(clean) { toggle(clean) }
-        draft = ""
+    private func addNew(_ typed: String) {
+        guard let clean = TagName.clean(typed), !isOn(clean) else { return }
+        // "#travel" typed where "Travel" exists is that tag, in its own spelling.
+        toggle(clean)
     }
 }

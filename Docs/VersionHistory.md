@@ -1,6 +1,32 @@
 # Version history
 
-The version is shown as 1.0 (432) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+The version is shown as 1.0 (433) in Settings › About, at the foot of the Mac sidebar and at the foot of Browse on the iPhone. Newest first.
+
+## Build 433 · 1 January 2027
+
+**A search field in every long list.** Before, some long lists could only be scrolled. Now you type a few letters and the name is there.
+
+### New: Search… on top of a long menu
+With more than 6 names, **Search…** is the first row. It opens a small page with the field ready to type in.
+- **Move to** in a task's menu: all your projects and areas, and the Inbox.
+- **File N lines** in the Inbox, when you have ticked several lines.
+- **In area** on a project, **Part of** on an area, **Serves** on a project, an area or a goal, and **Give it an aspiration**: in the menus of the lists and on the buttons of the page.
+- **Snippet** on a note.
+
+### New: a field in the list itself
+- **Where things go** (the right column of the Inbox on the Mac and the iPad): a field above the projects and areas. Return files the picked line to the first one shown.
+- **Save to** in Quick Capture on the Mac: a list with a search field, no longer one long menu.
+- **Tags on a note, a new note or a capture:** what you type now narrows your tags. Before, the field only made a new tag. **Add** under the field still makes one. On the iPhone the list is now a page from below.
+- **The New screen:** the field in **Serves**, **In area**, **Part of** and **Template** narrows the list. Return makes the new one as before, or takes the one with exactly that name. **Add goal**, **Add aspiration** and **Add area** work as before.
+- **Who is it about?** and **People in this note:** what you type narrows the people you already use. Before, only the first 12 could be seen.
+- **Tags in the filters of Search and All actions:** with more than 10 tags, **Choose tags…** opens a list with a search field, and the ticked tags stand beside it. Before, every tag was a box.
+- **Calendars** (time blocks and Settings): with more than 10 calendars, the list has a search field.
+
+### Fixed
+- **Move a task:** when it cannot be moved because the place or the note is gone, PARAGON says so. Before, nothing happened and nothing was said.
+
+### Not changed
+- Short menus look as before, and every list has the same choices in the same order.
 
 ## Build 432 · 1 January 2027
 

@@ -28,6 +28,8 @@ struct NoteEditorView: View {
     @State private var showLinks = false
     @State private var confirmTrash = false
     @State private var snippetToFill: Snippet?
+    /// Build 433: the snippet list with a search field is up.
+    @State private var searchingSnippet = false
     @State private var renamingNote = false
     /// Build 343: the **Link a notebook…** window is up, and what is typed in it.
     @State private var linkingNotebook = false
@@ -1324,6 +1326,9 @@ struct NoteEditorView: View {
 
     private func snippetMenu(iconOnly: Bool) -> some View {
         Menu {
+            if model.offersSearch(model.snippets.count) {
+                MenuSearchRow(id: "note.snippet.search") { searchingSnippet = true }
+            }
             ForEach(model.snippets) { snippet in
                 Button(snippet.name) { start(snippet) }
             }
@@ -1339,6 +1344,13 @@ struct NoteEditorView: View {
         .fixedSize()
         .disabled(model.snippets.isEmpty)
         .help("Add a ready-made block of tasks. Edit them in Templates › Snippets.")
+        .accessibilityIdentifier("note.snippet")
+        .searchPick(isPresented: $searchingSnippet,
+                    items: SearchLists.snippets(model.snippets),
+                    // The questions are a sheet: it comes once the list is gone.
+                    tint: SidebarSection.templates.tint.ink, key: "note.snippet", afterClose: true) { picked in
+            start(picked.snippet)
+        }
     }
 
     /// A snippet with nothing to ask goes straight in; otherwise the sheet collects the
@@ -2346,6 +2358,8 @@ struct TaskRow: View {
     @Environment(\.phoneLook) private var phoneLook
     /// **Who?** (build 279), opened by **Waiting for…** on the task menu.
     @State private var askingWho = false
+    /// Build 433: **Move to › Search…** is up.
+    @State private var searchingPlace = false
     /// Round 350: the place or person window of the task menu.
     @State private var linking: TaskLinkWindow?
     @State private var renaming = false
@@ -2551,6 +2565,14 @@ struct TaskRow: View {
             .popover(isPresented: $askingWho) {
                 WaitingWhoView(ref: ref, isPresented: $askingWho)
             }
+            // Build 433: on a view of its own behind the title, for the same reason.
+            .background {
+                Color.clear.sheet(isPresented: $searchingPlace) {
+                    FilingSearchPage(refs: [ref], places: TaskContextMenu.places(for: ref, model: model),
+                                     title: "Move to", allTitle: "All places")
+                        .environmentObject(model)
+                }
+            }
             Spacer()
                 // Round 350: **Remind me at a place…** and **Person…** from the task menu. On the
                 // Spacer, because the title and the row already carry a window each (build 44).
@@ -2674,7 +2696,7 @@ struct TaskRow: View {
         .draggable(TaskTransfer(ref))
         .contextMenu {
             TaskContextMenu(ref: ref, showNote: showNote, pickingDate: $pickingDate,
-                            askingWho: $askingWho, linking: $linking,
+                            askingWho: $askingWho, linking: $linking, searchingPlace: $searchingPlace,
                             onAddSubtask: onAddSubtask, onRename: startRenaming,
                             offersFocus: focusBarShown)
         }

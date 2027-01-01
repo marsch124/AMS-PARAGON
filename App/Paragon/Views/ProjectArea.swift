@@ -79,8 +79,10 @@ struct ProjectAreaOptions: View {
     private var current: Note? { model.index.area(of: live) }
 
     /// Every area that is not put away, each sub-area straight after its own area.
-    private var areas: [Note] {
-        model.index.areasInFamilyOrder().filter { !$0.isArchived }
+    private var areas: [Note] { Self.areas(in: model.index) }
+
+    static func areas(in index: NoteIndex) -> [Note] {
+        index.areasInFamilyOrder().filter { !$0.isArchived }
     }
 
     private func label(for area: Note) -> String {
@@ -107,6 +109,9 @@ struct ProjectAreaOptions: View {
     }
 
     var body: some View {
+        if model.offersSearch(areas.count) {
+            MenuSearchRow(id: "area.search.open") { model.listSearch = .area(live) }
+        }
         if let current {
             Button("Open \(current.displayTitle)") { model.show(current) }
             Divider()

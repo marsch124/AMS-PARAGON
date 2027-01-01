@@ -583,6 +583,11 @@ struct PersonChooserView: View {
                             .accessibilityIdentifier("\(idPrefix).choice.\(name)")
                     }
                 }
+                if typed.isEmpty, known.count > picked.count + others.count {
+                    Text("Type a few letters to find the others.")
+                        .font(Txt.label)
+                        .foregroundStyle(.soft)
+                }
             }
             Text("Nobody chosen and Save takes the link away.")
                 .font(Txt.label)
@@ -601,7 +606,12 @@ struct PersonChooserView: View {
     /// The people already used that are not chosen yet. A dozen is plenty; anyone else is typed.
     private var others: [String] {
         let taken = Set(picked.map { PersonName.key($0) })
-        return Array(known.filter { !taken.contains(PersonName.key($0)) }.prefix(12))
+        return Array(matching.filter { !taken.contains(PersonName.key($0)) }.prefix(12))
+    }
+
+    /// Build 433: what is typed in **Name** narrows the people, so anyone past the dozen is found.
+    private var matching: [String] {
+        PickSearch.hits(typed, in: known.map { PickItem(id: $0, name: $0) }).map(\.name)
     }
 
     @ViewBuilder

@@ -25,6 +25,14 @@ struct SettingsView: View {
     @Environment(\.phoneLook) private var phoneLook
     /// Build 393 (pick 20): the words typed in Search settings.
     @State private var query = ""
+    /// Build 433: what is typed above **Calendars to show**, when there are many.
+    @State private var calendarQuery = ""
+    private var shownCalendars: [CalendarInfo] {
+        guard model.calendars.count > AppModel.longList else { return model.calendars }
+        let all = model.calendars
+        return PickSearch.hits(calendarQuery, in: all.enumerated().map { PickItem(id: $0.offset, name: $0.element.title, detail: $0.element.sourceTitle) })
+            .map { all[$0.id] }
+    }
 
     private func shows(_ id: String) -> Bool { SettingsFinder.shows(id, query: query) }
 
@@ -371,7 +379,20 @@ struct SettingsView: View {
                 }
                 if model.calendarAccessGranted == true, !model.calendars.isEmpty {
                     DisclosureGroup("Calendars to show") {
-                        ForEach(model.calendars) { calendar in
+                        // Build 433: the ticks keep their colours, so the field narrows this list.
+                        if model.calendars.count > AppModel.longList {
+                            TextField("Search calendars", text: $calendarQuery, prompt: Text("Search calendars"))
+                                .labelsHidden()
+                                .textFieldStyle(.seen)
+                                .autocorrectionDisabled()
+                                .accessibilityIdentifier("settings.calendars.search")
+                            if shownCalendars.isEmpty {
+                                Text("No calendar with these words.")
+                                    .font(Txt.label)
+                                    .foregroundStyle(.soft)
+                            }
+                        }
+                        ForEach(shownCalendars) { calendar in
                             Toggle(isOn: Binding(
                                 get: { model.isCalendarVisible(calendar.id) },
                                 set: { model.setCalendar(calendar.id, visible: $0) }
@@ -384,14 +405,10 @@ struct SettingsView: View {
                             }
                         }
                     }
-                    Picker("Time blocks go to", selection: Binding(
-                        get: { model.timeBlockCalendarID },
-                        set: { model.timeBlockCalendarID = $0 }
-                    )) {
-                        ForEach(model.calendars.filter(\.isWritable)) { calendar in
-                            Text(calendar.title).tag(Optional(calendar.id))
-                        }
-                    }
+                    CalendarPick(title: "Time blocks go to", calendars: model.calendars.filter(\.isWritable),
+                                 key: "settings.timeBlockCalendar",
+                                 calendarID: Binding(get: { model.timeBlockCalendarID },
+                                                     set: { model.timeBlockCalendarID = $0 }))
                 } else if model.calendarAccessGranted == nil {
                     Button("Connect Apple Calendar…") {
                         Task { await model.ensureCalendarAccess() }

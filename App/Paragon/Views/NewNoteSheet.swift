@@ -128,6 +128,8 @@ struct NewNoteSheet: View {
     @State private var problem: String?
     /// What is typed under **Capture**, kept here so another tile does not throw it away.
     @State private var captureDraft = ""
+    /// Build 433: a list is open over this screen, so Escape and Return wait for it.
+    @State private var listOpen = false
     /// Build 425: the note made while words under **Capture** were still waiting: those stay.
     @State private var madeFirst: String?
 
@@ -151,6 +153,7 @@ struct NewNoteSheet: View {
                 notePane
             }
         }
+        .hearsOpenLists($listOpen)
         .padding(isPhone ? 14 : 20)
         .frame(minWidth: sheetMinWidth)
         // The phone's sheet is the whole screen, so the content is pinned to the top and the
@@ -162,7 +165,7 @@ struct NewNoteSheet: View {
         // pale). Pressed with no name it saves nothing and puts the cursor in **Name**.
         .sheetChrome(title: "New", tint: tint(for: thing), actionTitle: "Save",
                      canAct: true, showsAction: !thing.isCapture,
-                     cancel: { dismiss() }, act: create)
+                     cancel: { if !listOpen { dismiss() } }, act: create)
         // A swipe down is easily made by accident; with words in it, only Cancel closes this.
         .interactiveDismissDisabled(hasWords)
         .onChange(of: title) { _, _ in problem = nil }
@@ -382,7 +385,7 @@ struct NewNoteSheet: View {
                                 empty: "Serves an aspiration\u{2026}",
                                 options: aspirationOptions(grouped: false),
                                 makes: [.life],
-                                makePrompt: "New aspiration",
+                                makePrompt: "Search or name a new aspiration",
                                 makeHint: GoalWording.aspirationRule)
         case .project:
             // **Two headings, the goals with a date first** (build 204, his question about
@@ -393,7 +396,7 @@ struct NewNoteSheet: View {
                                 empty: "Serves a goal\u{2026}",
                                 options: datedGoalOptions() + aspirationOptions(grouped: true),
                                 makes: [.year, .life],
-                                makePrompt: "Name a new goal or aspiration",
+                                makePrompt: "Search or name a new one",
                                 makeHint: "A new goal has no target date yet; set one on the goal itself.")
         // An area holds an aspiration — the other half of "no project or area serves this",
         // which the sheet has never been able to answer (build 134).
@@ -402,7 +405,7 @@ struct NewNoteSheet: View {
                                 empty: "Serves an aspiration\u{2026}",
                                 options: aspirationOptions(grouped: false),
                                 makes: [.life],
-                                makePrompt: "New aspiration",
+                                makePrompt: "Search or name a new aspiration",
                                 makeHint: GoalWording.aspirationRule)
         default:
             return nil
@@ -525,7 +528,7 @@ struct NewNoteSheet: View {
     /// One button, **Add area**: a list that lets you choose an area has to let you make one.
     /// A plain function, like `makeOption(_:)` above (builds 152 and 154).
     private func makeAreaOption() -> PickerChip.MakeOption {
-        PickerChip.MakeOption(prompt: "Name a new area", hint: nil, actions: [makeAreaAction()])
+        PickerChip.MakeOption(prompt: "Search or name a new area", hint: nil, actions: [makeAreaAction()])
     }
 
     private func makeAreaAction() -> PickerChip.MakeAction {
@@ -602,7 +605,7 @@ struct NewNoteSheet: View {
     }
 
     private func create() {
-        guard !thing.isCapture else { return }
+        guard !thing.isCapture, !listOpen else { return }
         let trimmed = title.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else {
             // Nothing to save yet: the cursor goes to the name, and the field says what is missing.
@@ -778,6 +781,48 @@ private struct PickerChip: View {
     @State private var notice: String? = nil
 
     private var chosen: ChipOption? { options.first { $0.value == choice } }
+    @FocusState private var searching: Bool
+
+    /// Build 433: a list with more than six names, and every list one can add to, has one field on
+    /// top that narrows the list as he types.
+    private var hasField: Bool { make != nil || options.count > FilingOrder.shortList }
+    private var typed: Bool { !PickSearch.fold(draft).isEmpty }
+    /// Worked out when the words change, never once per row.
+    @State private var hits: [PickItem<String>] = []
+    /// The value of the row Return takes: never its place, which changes when the options do.
+    @State private var marked: String?
+
+    /// The options shown.
+    private var matches: [ChipOption] {
+        guard typed else { return options }
+        let byValue = Dictionary(options.map { ($0.value, $0) }, uniquingKeysWith: { first, _ in first })
+        return hits.compactMap { byValue[$0.id] }
+    }
+
+    private func find() {
+        hits = typed ? PickSearch.hits(draft, in: options.map { PickItem(id: $0.value, name: $0.label) }) : []
+        marked = typed ? SearchLists.forReturn(draft, hits: hits, canMake: make != nil) : nil
+    }
+
+    private func move(_ step: Int) -> KeyPress.Result {
+        let shown = matches.map(\.value)
+        guard !shown.isEmpty else { return .ignored }
+        let now = shown.firstIndex { $0 == marked }
+        marked = shown[now.map { min(max($0 + step, 0), shown.count - 1) } ?? (step > 0 ? 0 : shown.count - 1)]
+        return .handled
+    }
+
+    /// Return takes the marked row: the very name typed, or one reached with an arrow key.
+    /// Otherwise it makes the kind this list is for, as it always did.
+    private func pressReturn() {
+        if let marked, matches.contains(where: { $0.value == marked }) {
+            choice = marked
+            draft = ""
+            showing = false
+        } else if typed, let first = make?.actions.first {
+            commitDraft(first)
+        }
+    }
 
     /// What the buttons under the field do. A struct rather than loose parameters, so a list
     /// that cannot be added to passes nothing at all.
@@ -820,8 +865,8 @@ private struct PickerChip: View {
         // name inside it is how build 150 lost an afternoon.
         var order: [String] = []
         var byHeading: [String: [ChipOption]] = [:]
-        for option in options {
-            let heading = option.group ?? ""
+        for option in matches {
+            let heading = typed ? "" : option.group ?? ""
             if byHeading[heading] == nil { order.append(heading) }
             byHeading[heading, default: []].append(option)
         }
@@ -856,6 +901,7 @@ private struct PickerChip: View {
         // The words on the chip, set explicitly so both platforms read the same sentence.
         .accessibilityLabel(chosen?.label ?? emptyLabel)
         .accessibilityIdentifier(identifier ?? "")
+        .reportsOpenList(showing)
         .popover(isPresented: $showing) { list }
     }
 
@@ -863,18 +909,25 @@ private struct PickerChip: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(name)
                 .font(Txt.label.weight(.semibold))
+            if hasField {
+                TextField(make?.prompt ?? "Search by name", text: $draft)
+                    .textFieldStyle(.seen)
+                    .autocorrectionDisabled()
+                    .focused($searching)
+                    .onSubmit(pressReturn)
+                    .submitScope()
+                    .onKeyPress(.downArrow) { move(1) }
+                    .onKeyPress(.upArrow) { move(-1) }
+                    // A reason belongs to the name it was given for.
+                    .onChange(of: draft) { _, _ in notice = nil; find() }
+                    .accessibilityIdentifier("new.pick.search")
+            }
             if let make = make {
                 // The same shape the tag list has had since build 145: a field at the top for
                 // the one you have not made yet. His ask — *"Would it be possible to add a
                 // Goal from this picker?"* — and leaving the sheet to make it was the only
                 // answer before, which is this project's oldest recurring fault (132, 134,
                 // 140, 144, 165, 167): the answer belongs where the question is asked.
-                TextField(make.prompt, text: $draft)
-                    .textFieldStyle(.seen)
-                    // Return makes the kind this list is for — the first button.
-                    .onSubmit { if let first = make.actions.first { commitDraft(first) } }
-                    // A reason belongs to the name it was given for.
-                    .onChange(of: draft) { _, _ in notice = nil }
                 HStack(spacing: 6) {
                     ForEach(make.actions) { action in
                         Button { commitDraft(action) } label: {
@@ -904,9 +957,15 @@ private struct PickerChip: View {
                 }
                 Divider()
             }
+            if typed, matches.isEmpty {
+                Text("Nothing has \u{201C}\(draft.trimmingCharacters(in: .whitespaces))\u{201D} in it.")
+                    .font(Txt.label)
+                    .foregroundStyle(.soft)
+                    .accessibilityIdentifier("new.pick.none")
+            }
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
-                    if let noneLabel {
+                    if let noneLabel, !typed {
                         row(ChipOption(value: "", label: noneLabel))
                     }
                     ForEach(grouped) { group in
@@ -927,7 +986,15 @@ private struct PickerChip: View {
         .padding(14)
         // 320, not 290: his goal titles were cut at "Be open, curious and flexible…".
         .frame(width: 320)
-        .onAppear { notice = nil }
+        .onAppear {
+            notice = nil
+            draft = ""
+            find()
+            // A long list is ready to type in; a short one leaves the keyboard down.
+            if options.count > FilingOrder.shortList { DispatchQueue.main.async { searching = true } }
+        }
+        // The notes can change under an open list (iCloud, another window).
+        .onChange(of: options.map { [$0.value, $0.label] }) { _, _ in find() }
         .presentationCompactAdaptation(.popover)
         // **The gold line under the first row was macOS, not us (build 202).** A plain
         // Button inside a popover takes keyboard focus the moment it opens, and the ring is
@@ -954,6 +1021,10 @@ private struct PickerChip: View {
         }
     }
 
+    private func isMarked(_ option: ChipOption) -> Bool {
+        marked == option.value
+    }
+
     private func row(_ option: ChipOption) -> some View {
         Button {
             choice = option.value
@@ -970,9 +1041,11 @@ private struct PickerChip: View {
                     .lineLimit(2)
                 Spacer(minLength: 0)
             }
+            .background(isMarked(option) ? tint.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 5))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("new.pick.row.\(option.label)")
     }
 }
 
@@ -999,6 +1072,7 @@ private struct NewNoteTagsChip: View {
                 .helpWhenClosed("Tags for this note", open: showing)
         }
         .buttonStyle(.plain)
+        .reportsOpenList(showing)
         .popover(isPresented: $showing) {
             TagChoices(model: model, title: "Tags for this note", chosen: $tags)
         }

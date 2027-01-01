@@ -13,34 +13,61 @@ import ParagonCore
 struct FilingSearchPage: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
-    let ref: TaskRef
-    let places: [Note]
+    /// The lines to file: one, or the ticked ones (build 433).
+    let refs: [TaskRef]
+    let places: [FilingOrder.Place]
+    /// "File it" from the Inbox, "Move to" from a task's menu (build 433).
+    var title = "File it"
+    var allTitle = "All projects and areas"
+    /// What a tap does; nil moves the one line.
+    var fileAll: ((FilingOrder.Place) -> Void)?
     var focusAtOnce = true
 
+    init(ref: TaskRef, places: [Note]) {
+        self.init(refs: [ref], places: places.map { FilingOrder.Place(path: $0.relativePath, title: $0.displayTitle) })
+    }
+
+    init(refs: [TaskRef], places: [FilingOrder.Place], title: String = "File it",
+         allTitle: String = "All projects and areas", fileAll: ((FilingOrder.Place) -> Void)? = nil) {
+        self.refs = refs
+        self.places = places
+        self.title = title
+        self.allTitle = allTitle
+        self.fileAll = fileAll
+    }
+
     @State private var query = ""
+    /// The filing, done once the page is gone: a line that could not be moved is said in an alert
+    /// of the window, which cannot come up behind a sheet.
+    @State private var waiting: (() -> Void)?
     @FocusState private var focused: Bool
 
     private var tint: Color { SidebarSection.inbox.tint }
-    private var allPlaces: [FilingOrder.Place] {
-        places.map { FilingOrder.Place(path: $0.relativePath, title: $0.displayTitle) }
+    /// Suggested goes by the words of one line, so several lines have Recent only, as in their menu.
+    private var wholeOffer: FilingOrder.Offer {
+        guard let first = refs.first else { return FilingOrder.Offer() }
+        let offer = model.filingOffer(for: first, among: places)
+        return refs.count == 1 ? offer : FilingOrder.Offer(recent: offer.recent)
     }
-    private var offer: FilingOrder.Offer {
-        model.filingOffer(for: ref, among: places).matching(query)
-    }
-    private var whole: [FilingOrder.Place] { FilingOrder.matching(allPlaces, query) }
+    private var offer: FilingOrder.Offer { wholeOffer.matching(query) }
+    private var whole: [FilingOrder.Place] { FilingOrder.matching(places, query) }
     /// Whether the groups have headings: not when there is nothing to group (the menu's rule).
     private var grouped: Bool {
-        !model.filingOffer(for: ref, among: places).isEmpty
+        !wholeOffer.isEmpty
     }
     private var firstPlace: FilingOrder.Place? {
         offer.suggested.first ?? offer.recent.first ?? whole.first
     }
-    private var taskTitle: String { Note.removingTag(Note.nextActionTag, from: ref.task.title) }
+    private var taskTitle: String {
+        guard refs.count == 1, let ref = refs.first else { return "\(refs.count) lines" }
+        return Note.removingTag(Note.nextActionTag, from: ref.task.title)
+    }
 
     var body: some View {
         content
             .tint(tint)
             .onAppear { if focusAtOnce { focused = true } }
+            .onDisappear { if let act = waiting { waiting = nil; DispatchQueue.main.async(execute: act) } }
         #if os(macOS)
             .frame(minWidth: 420, minHeight: 460)
         #endif
@@ -51,7 +78,7 @@ struct FilingSearchPage: View {
         #if os(macOS)
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                Text("File it")
+                Text(title)
                     .font(Txt.sectionTitle)
                     .foregroundStyle(tint.ink)
                     .lineLimit(1)
@@ -70,7 +97,7 @@ struct FilingSearchPage: View {
         #else
         NavigationStack {
             page
-                .navigationTitle("File it")
+                .navigationTitle(title)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
@@ -137,7 +164,7 @@ struct FilingSearchPage: View {
             }
             if !whole.isEmpty {
                 if grouped {
-                    Section("All projects and areas") {
+                    Section(allTitle) {
                         ForEach(whole, id: \.path) { row($0, "file.search.row.") }
                     }
                 } else {
@@ -167,7 +194,13 @@ struct FilingSearchPage: View {
     }
 
     private func file(_ place: FilingOrder.Place) {
-        model.moveTask(ref, to: place.path)
+        // A second tap while the page closes changes nothing.
+        guard waiting == nil else { return }
+        if let fileAll {
+            waiting = { fileAll(place) }
+        } else if let ref = refs.first {
+            waiting = { [model] in model.moveTask(ref, to: place.path) }
+        }
         dismiss()
     }
 }

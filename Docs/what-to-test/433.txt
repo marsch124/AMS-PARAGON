@@ -1,0 +1,8 @@
+Build 433 (1 Jan 2027) — a search field in every long list.
+iPhone and iPad:
+1. Hold a task, Move to, Search…: type a few letters of a project and tap it.
+2. Open a project, In area…, Search…: type and tap an area.
+3. Tags… on a note: type a few letters. Your tags get fewer as you type.
+Mac:
+1. Quick Capture: "Save to" opens a list you can type in.
+2. Inbox: type above the projects and areas on the right, then press Return.

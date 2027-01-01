@@ -259,6 +259,13 @@ enum TestVault {
             }
         }
         _ = try vault.createNote(kind: .area, title: area, extraFrontmatter: [("goal", aspiration)])
+        // Build 433: tags with capitals and accents, and three more areas, for the lists with a search field.
+        if ProcessInfo.processInfo.arguments.contains(listsSampleArgument) {
+            for name in ["Garden", "Family", "Home"] { _ = try vault.createNote(kind: .area, title: name) }
+            var tagged = try vault.createNote(kind: .resource, title: "Ideas for the summer")
+            tagged.frontmatter.set("tags", list: ["Travel", "Trains", "\u{C5}re-Ski", "garden", "Books"])
+            _ = try vault.save(tagged)
+        }
         _ = try vault.createNote(kind: .resource, title: resource)
         // Through `capture`, the same path the capture screens use, so the line is exactly
         // what a real capture would have written.
@@ -391,6 +398,8 @@ enum TestVault {
     /// Build 422, pictures only: a recorded thought and its line in the Inbox.
     static let voiceIdeaSampleArgument = "-paragon-voice-idea-sample"
     static let voiceIdeaSample = "Garden shed idea"
+    /// Build 433: a note with five tags, and three more areas.
+    static let listsSampleArgument = "-paragon-lists-sample"
     /// Build 421: one kept hand-over line of a kind this build does not know.
     static let unreadSampleArgument = "-paragon-unread-sample"
     static let unreadSampleWords = "Route ideas for the summer"

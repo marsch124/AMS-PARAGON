@@ -266,12 +266,16 @@ struct AllActionsView: View {
             })
             let tags = ActionFilter.tagChoices(among: all, including: model.actionFilter.tags)
             if !tags.isEmpty {
-                row("Tags", choices: tags.map { tag in
+                // Build 433: with many tags, a list with a search field and boxes for the ticked ones.
+                let long = tags.count > AppModel.longList
+                row("Tags", choices: (long ? tags.filter(model.actionFilter.tags.contains) : tags).map { tag in
                     Choice(id: tag, title: "#\(tag)",
                            isOn: model.actionFilter.tags.contains(tag)) {
                         toggle(&model.actionFilter.tags, tag)
                     }
-                })
+                }, before: long ? AnyView(TagFilterButton(tags: tags, ticked: Array(model.actionFilter.tags), key: "actions.tags") {
+                    toggle(&model.actionFilter.tags, $0)
+                }) : nil)
             }
             // Build 362 (his ask): "Mine" — only the actions he does. Shown once he has a name
             // (set when a project is first shared); without it no task can be told apart.
@@ -317,7 +321,7 @@ struct AllActionsView: View {
 
     /// One titled row. A `WrappingHStack`, so a narrow column moves whole boxes to the next
     /// line rather than squeezing every one of them thinner (build 138).
-    private func row(_ title: String, choices: [Choice]) -> some View {
+    private func row(_ title: String, choices: [Choice], before: AnyView? = nil) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             // Build 301 (his ask): small grey capitals, not a green heading — the chips carry
             // the colour.
@@ -326,6 +330,7 @@ struct AllActionsView: View {
                 .tracking(0.6)
                 .foregroundStyle(.soft)
             WrappingHStack(spacing: 5, lineSpacing: 5) {
+                if let before { before }
                 ForEach(choices) { choice in
                     FilterBox(title: choice.title, isOn: choice.isOn, tint: tint, chip: true, spoken: choice.spoken, action: choice.action)
                         .accessibilityIdentifier("actions.box.\(choice.id)")

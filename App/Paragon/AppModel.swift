@@ -176,7 +176,7 @@ enum AppSheet: String, Identifiable {
 
 /// Bumped on every push so the running build can be told apart from an older one.
 enum BuildStamp {
-    static let number = 432
+    static let number = 433
 }
 
 @MainActor
@@ -4244,7 +4244,20 @@ final class AppModel: ObservableObject {
     func moveTask(_ ref: TaskRef, to path: String) -> Bool {
         guard path != ref.notePath else { return false }
         flushPendingEdits()
-        guard let vault, let source = note(at: ref.notePath), let target = note(at: path) else { return false }
+        guard let vault else {
+            errorMessage = "\u{201C}\(ref.task.title)\u{201D} was not moved: no folder of notes is open."
+            return false
+        }
+        // Build 433: said in words. A note can go between opening the list and the tap (another
+        // device, iCloud).
+        guard let source = note(at: ref.notePath) else {
+            errorMessage = "\u{201C}\(ref.task.title)\u{201D} was not moved: the note it was in is no longer there."
+            return false
+        }
+        guard let target = note(at: path) else {
+            errorMessage = "\u{201C}\(ref.task.title)\u{201D} was not moved: that place is no longer there. Choose another one."
+            return false
+        }
         do {
             // The target is written first, so a failure can leave the task in two places but
             // never in none. See Vault.move.
@@ -4281,18 +4294,23 @@ final class AppModel: ObservableObject {
 
     /// What **File it** offers before the whole list, for this line.
     func filingOffer(for ref: TaskRef, among places: [Note]) -> FilingOrder.Offer {
+        filingOffer(for: ref, among: places.map { FilingOrder.Place(path: $0.relativePath, title: $0.displayTitle) })
+    }
+
+    func filingOffer(for ref: TaskRef, among places: [FilingOrder.Place]) -> FilingOrder.Offer {
         var shortList = FilingOrder.shortList
         #if DEBUG
         // The screen tests' notes have two places only; they must still see the groups.
         if TestVault.isWanted { shortList = 0 }
         #endif
-        return FilingOrder.offer(for: ref.task.title,
-                                 places: places.map { FilingOrder.Place(path: $0.relativePath, title: $0.displayTitle) },
+        return FilingOrder.offer(for: ref.task.title, places: places,
                                  recentPaths: recentFilingPaths, shortList: shortList)
     }
 
     /// Build 332: the line **Search…** in **File it** was pressed for: the search page is up.
     @Published var filingSearch: TaskRef?
+    /// Build 433: **Search…** in **In area**, **Part of** or **Serves** was pressed: that list is up.
+    @Published var listSearch: NoteListSearch?
 
     // Round 350 (capture-inbox)
     /// The Inbox line **Snooze until…** was pressed for: the day window is up (`SnoozeSheetHost`).
@@ -4302,12 +4320,20 @@ final class AppModel: ObservableObject {
     @Published var inboxPickedIDs: Set<String> = []
 
     /// Whether **File it** offers **Search…**: with the groups, from seven places on.
-    func filingOffersSearch(among places: [Note]) -> Bool {
+    func filingOffersSearch(among places: [Note]) -> Bool { offersSearch(places.count) }
+
+    /// Build 433: lists of chips and Apple's own pickers change into a list with a search field
+    /// when they hold more than this.
+    static let longList = 10
+
+    /// Whether a menu with this many names has **Search…** on top: from seven on, one limit for
+    /// every menu (build 433).
+    func offersSearch(_ count: Int) -> Bool {
         var shortList = FilingOrder.shortList
         #if DEBUG
         if TestVault.isWanted { shortList = 0 }
         #endif
-        return places.count > shortList
+        return count > shortList
     }
 
     // MARK: One thing (build 332)

@@ -4173,6 +4173,123 @@ final class ScreenTests: XCTestCase {
                       "The project's In area… button does not say what it does. It says: \(wordsOfEvery("note.area"))")
     }
 
+    #if os(iOS)
+    /// **Build 433:** a long menu has **Search…** on top. On the **In area…** button it opens the
+    /// list with its field: type, tap the area, and the button names it. Then the same for a
+    /// task's **Move to**, whose page is the one File it has.
+    func testInAreaHasASearchListThatSetsTheArea() {
+        go(to: .projects)
+        let row = element("note.Projects/Plan the Kungsleden trip.md")
+        XCTAssertTrue(row.waitForExistence(timeout: 20), "The Projects list does not show the test project.")
+        row.press()
+        XCTAssertTrue(element("note.editor").waitForExistence(timeout: 20), "The note opened without its editor.")
+
+        let task = element("task.Book the night train")
+        XCTAssertTrue(task.waitForExistence(timeout: 10), "No row for the test task. On screen: \(visibleTexts())")
+        task.press(forDuration: 1.2)
+        let move = app.buttons["Move to"].firstMatch
+        XCTAssertTrue(move.waitForExistence(timeout: 10), "The task's menu has no Move to. On screen: \(visibleTexts())")
+        move.tap()
+        let moveSearch = app.buttons["Search\u{2026}"].firstMatch   // iOS drops the identifier in a submenu
+        XCTAssertTrue(moveSearch.waitForExistence(timeout: 10), "Move to has no Search row. On screen: \(visibleTexts())")
+        moveSearch.tap()
+        XCTAssertTrue(typingBox("file.search.field").waitForExistence(timeout: 10), "Move to › Search… opened no page.")
+        XCTAssertTrue(element("file.search.row.Inbox").exists, "The page does not offer the Inbox. On screen: \(visibleTexts())")
+        keep("433-move-to")
+        element("file.search.cancel").press()
+        XCTAssertTrue(becomes(within: 15) { !self.element("file.search.field").exists }, "Cancel left the page open.")
+
+        if element("page.more").waitForExistence(timeout: 10) { element("page.more").press() }
+        let button = app.buttons.matching(identifier: "note.area").firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 10), "The project has no In area… button. On screen: \(visibleTexts())")
+        button.tap()
+        let search = app.buttons["Search\u{2026}"].firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 10), "The menu has no Search row. On screen: \(visibleTexts())")
+        search.tap()
+        let field = typingBox("search.area-search")
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "Search… opened no list. On screen: \(visibleTexts())")
+        XCTAssertTrue(element("search.area-row-In no area").waitForExistence(timeout: 5), "The list does not offer In no area.")
+        keep("433-in-area")
+        // The cursor is in the field already: no tap before typing.
+        app.typeText("heal")
+        XCTAssertTrue(becomes(within: 10) { !self.element("search.area-row-In no area").exists }, "Typing did not narrow the list.")
+        let area = element("search.area-row-Health")
+        XCTAssertTrue(area.exists, "The area is not in the narrowed list. On screen: \(visibleTexts())")
+        keep("433-in-area-typed")
+        area.tap()
+        XCTAssertTrue(becomes(within: 15) { self.wordsOfEvery("note.area").contains("In Health") },
+                      "The area was tapped and the button says: \(wordsOfEvery("note.area"))")
+    }
+
+    /// **Build 433:** a tag ticked in the list keeps its own spelling (it was written in small
+    /// letters before), and the area picked on the New screen stands on its button. By day and by night.
+    func testATickedTagKeepsItsCapitalAndTheNewScreenTakesTheArea() {
+        for light in ["day", "night"] {
+            app.terminate()
+            app.launchArguments = ["-paragon-test-vault", "-paragon-settings-block-open", "-paragon-lists-sample", "-paragon-\(light)"]
+            app.launch()
+            go(to: .projects)
+
+            // The New screen: type a part of the area's name, tap it, the button names it.
+            let newNote = element("list.newNote")
+            XCTAssertTrue(newNote.waitForExistence(timeout: 20), "The Projects list has no New note button.")
+            newNote.press()
+            XCTAssertTrue(element("new.project").waitForExistence(timeout: 20), "The New screen did not open.")
+            element("new.project").press()
+            let chip = app.buttons.matching(identifier: "new.inArea").firstMatch
+            XCTAssertTrue(chip.waitForExistence(timeout: 10), "A new project has no In area button. On screen: \(visibleTexts())")
+            chip.tap()
+            let areaField = typingBox("new.pick.search")
+            XCTAssertTrue(areaField.waitForExistence(timeout: 10), "The area list has no field. On screen: \(visibleTexts())")
+            areaField.tap()
+            areaField.typeText("heal")
+            XCTAssertTrue(becomes(within: 10) { !self.element("new.pick.row.Garden").exists }, "Typing did not narrow the areas.")
+            let health = element("new.pick.row.Health")
+            XCTAssertTrue(health.waitForExistence(timeout: 5), "Health is not in the narrowed list. On screen: \(visibleTexts())")
+            keep("433-new-area-\(light)")
+            health.tap()
+            XCTAssertTrue(becomes(within: 15) { self.wordsOfEvery("new.inArea").contains("Health") },
+                          "Health was tapped and the button says: \(wordsOfEvery("new.inArea"))")
+            keep("433-new-area-picked-\(light)")
+            element("sheet.cancel").press()
+            XCTAssertTrue(becomes(within: 15) { !self.element("new.project").exists }, "Cancel left the New screen open.")
+
+            // A note's tags: type a part, tick Travel, close, and the button says #Travel.
+            let row = element("note.Projects/Plan the Kungsleden trip.md")
+            XCTAssertTrue(row.waitForExistence(timeout: 20), "The Projects list does not show the test project.")
+            row.press()
+            XCTAssertTrue(element("note.editor").waitForExistence(timeout: 20), "The note opened without its editor.")
+            if element("page.more").waitForExistence(timeout: 10) { element("page.more").press() }
+            let tags = app.buttons.matching(identifier: "note.tags").firstMatch
+            XCTAssertTrue(tags.waitForExistence(timeout: 10), "The note has no Tags button. On screen: \(visibleTexts())")
+            tags.tap()
+            let field = typingBox("tags.pick-search")
+            XCTAssertTrue(field.waitForExistence(timeout: 10), "The tags list has no field. On screen: \(visibleTexts())")
+            XCTAssertTrue(element("tags.pick-row-Books").waitForExistence(timeout: 5), "The list does not show the tags. On screen: \(visibleTexts())")
+            keep("433-tags-\(light)")
+            field.tap()
+            field.typeText("trav")
+            XCTAssertTrue(becomes(within: 10) { !self.element("tags.pick-row-Books").exists }, "Typing did not narrow the tags.")
+            let travel = element("tags.pick-row-Travel")
+            XCTAssertTrue(travel.exists, "Travel is not in the narrowed list. On screen: \(visibleTexts())")
+            keep("433-tags-typed-\(light)")
+            travel.tap()
+            element("tags.pick-cancel").tap()
+            XCTAssertTrue(becomes(within: 15) { !self.element("tags.pick-search").exists }, "Done left the tags list open.")
+            XCTAssertTrue(becomes(within: 15) { self.wordsOfEvery("note.tags").contains("#Travel") },
+                          "Travel was ticked and the button says: \(wordsOfEvery("note.tags"))")
+            keep("433-tags-picked-\(light)")
+        }
+    }
+
+    private func keep(_ name: String) {
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+    #endif
+
     /// The words of every element carrying this name, joined: one of them is the control
     /// itself, whatever kind of element SwiftUI made it.
     private func wordsOfEvery(_ identifier: String) -> String {

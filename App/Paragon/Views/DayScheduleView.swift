@@ -453,6 +453,8 @@ struct TimeBlockSheet: View {
     @State private var notes = ""
     @State private var calendarID: String?
     @State private var saving = false
+    /// Build 433: the calendars' list is open, so Escape and Return wait for it.
+    @State private var listOpen = false
     /// Why the last press of Save wrote nothing.
     @State private var problem: String?
 
@@ -474,12 +476,8 @@ struct TimeBlockSheet: View {
                         Text(lengthLabel(value)).tag(value)
                     }
                 }
-                Picker("Calendar", selection: $calendarID) {
-                    Text("Default").tag(String?.none)
-                    ForEach(model.calendars.filter(\.isWritable)) { calendar in
-                        Text(calendar.title).tag(String?.some(calendar.id))
-                    }
-                }
+                CalendarPick(title: "Calendar", calendars: model.calendars.filter(\.isWritable),
+                             noneLabel: "Default", key: "timeblock.calendar", calendarID: $calendarID)
                 LabeledContent("Notes") {
                     TextField("Notes", text: $notes, prompt: Text("Anything to remember"), axis: .vertical)
                         .lineLimit(2...4)
@@ -508,16 +506,17 @@ struct TimeBlockSheet: View {
                     .disabled(saving)
                 }
                 Spacer()
-                Button("Cancel") { finish() }
+                Button("Cancel") { if !listOpen { finish() } }
                     .keyboardShortcut(.cancelAction)
                     .quietSheetButton()
                     .disabled(saving)
-                Button(block == nil ? "Add" : "Save") { save() }
+                Button(block == nil ? "Add" : "Save") { if !listOpen { save() } }
                     .buttonStyle(.filled(Theme.planBlockTint))
                     .keyboardShortcut(.defaultAction)
                     .disabled(title.trimmingCharacters(in: .whitespaces).isEmpty || saving)
             }
         }
+        .hearsOpenLists($listOpen)
         .padding(16)
         .frame(minWidth: 380, minHeight: 380)
         // With words in it, only Cancel closes this.

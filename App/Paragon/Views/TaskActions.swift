@@ -70,6 +70,8 @@ struct TaskContextMenu: View {
     @Binding var askingWho: Bool
     /// Round 350: **Remind me at a place…** and **Person…**. The row owns the windows.
     @Binding var linking: TaskLinkWindow?
+    /// Build 433: opens **Move to** with its search field. The row owns the window.
+    @Binding var searchingPlace: Bool
     var onAddSubtask: (() -> Void)?
     var onRename: (() -> Void)?
     /// Handed in by the row, which can read where it is drawn; a context menu is built outside
@@ -82,11 +84,23 @@ struct TaskContextMenu: View {
 
     /// The notes a task can be moved to: the active projects, then the areas with their
     /// sub-areas under them, in the same order as the sidebar lists.
-    private func destinations(_ kind: ParaKind) -> [Note] {
+    private func destinations(_ kind: ParaKind) -> [Note] { Self.destinations(kind, for: ref, model: model) }
+
+    static func destinations(_ kind: ParaKind, for ref: TaskRef, model: AppModel) -> [Note] {
         let listed = kind == .area ? model.index.areasInFamilyOrder() : model.notes.filter { $0.kind == kind }
         return listed.filter {
             !$0.isArchived && !$0.isEnded && $0.relativePath != ref.notePath
         }
+    }
+
+    /// Build 433: every place of the **Move to** menu, in its order and its words, for the search page.
+    static func places(for ref: TaskRef, model: AppModel) -> [FilingOrder.Place] {
+        let inbox = model.vault?.config.inboxFile ?? "Inbox.md"
+        return (ref.notePath == inbox ? [] : [FilingOrder.Place(path: inbox, title: "Inbox")])
+            + destinations(.project, for: ref, model: model).map { FilingOrder.Place(path: $0.relativePath, title: $0.displayTitle) }
+            + destinations(.area, for: ref, model: model).map {
+                FilingOrder.Place(path: $0.relativePath, title: SearchLists.familyName($0, in: model.index))
+            }
     }
 
     /// Sub-areas read as "Mobility \u{203A} Yoga", so the menu is not a flat list of words.
@@ -277,6 +291,9 @@ struct TaskContextMenu: View {
         }
         if !ref.task.isSubtask {
             Menu {
+                if model.offersSearch(destinations(.project).count + destinations(.area).count) {
+                    MenuSearchRow(id: "task.menu.move.search") { searchingPlace = true }
+                }
                 if ref.notePath != inboxPath {
                     Button("Inbox") { model.moveTask(ref, to: inboxPath) }
                     Divider()
@@ -293,6 +310,7 @@ struct TaskContextMenu: View {
             } label: {
                 MarkLabel("Move to", "folder")
             }
+            .accessibilityIdentifier("task.menu.move")
         }
         // Round 350 (pick 48): a task moved to a later day five times is asked about first.
         if ref.task.movedOften, let words = ref.task.movedText {

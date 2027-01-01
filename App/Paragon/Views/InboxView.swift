@@ -839,6 +839,37 @@ struct InboxFileItView: View {
     @AppStorage("inboxAreasFolded") private var areasFolded = false
     /// The quadrant's **Pick a date**. This column's one and only sheet (build 44).
     @State private var pickingDate: TaskRef?
+    /// Build 433: the words in the column's search field. While there are any, the list is flat.
+    @State private var query = ""
+
+    private var searching: Bool { !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    private var matches: [Note] {
+        let all = destinations
+        let found = FilingOrder.matching(all.map { FilingOrder.Place(path: $0.relativePath, title: $0.displayTitle) }, query)
+        let byPath = Dictionary(all.map { ($0.relativePath, $0) }, uniquingKeysWith: { first, _ in first })
+        return found.compactMap { byPath[$0.path] }
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 6) {
+            TextField("Search projects and areas", text: $query, prompt: Text("Search projects and areas"))
+                .textFieldStyle(.seen)
+                .autocorrectionDisabled()
+                .onSubmit {
+                    if searching, let ref = selected, let first = matches.first {
+                        InboxItems.file(ref, into: first.relativePath, model: model)
+                    }
+                }
+                .accessibilityIdentifier("inbox.places.search")
+            if !query.isEmpty {
+                Button("Clear") { query = "" }
+                    .buttonStyle(.borderless)
+                    .font(Txt.label)
+                    .accessibilityIdentifier("inbox.places.clear")
+            }
+        }
+    }
 
     private var selected: TaskRef? { InboxItems.selected(model) }
     private var destinations: [Note] { InboxItems.destinations(model) }
@@ -877,9 +908,26 @@ struct InboxFileItView: View {
                     .padding(.horizontal, 16)
                     .padding(.top, 6)
             }
+            if model.filingOffersSearch(among: destinations) {
+                searchField
+                    .padding(.horizontal, 16)
+                    .padding(.top, 6)
+            }
             ScrollView {
                 VStack(alignment: .leading, spacing: 6) {
-                    if !projects.isEmpty {
+                    if searching {
+                        let found = matches
+                        if found.isEmpty {
+                            Text("No project or area with these words.")
+                                .font(Txt.label)
+                                .foregroundStyle(.soft)
+                                .accessibilityIdentifier("inbox.places.none")
+                        }
+                        ForEach(found) { note in
+                            DestinationRow(note: note, selected: selected)
+                        }
+                    }
+                    if !projects.isEmpty, !searching {
                         foldLabel("Projects", count: projects.count, tint: ParaKind.project.tint,
                                   open: Binding(get: { !projectsFolded }, set: { projectsFolded = !$0 }))
                         if !projectsFolded {
@@ -888,7 +936,7 @@ struct InboxFileItView: View {
                             }
                         }
                     }
-                    if !branches.isEmpty {
+                    if !branches.isEmpty, !searching {
                         foldLabel("Areas", count: branches.count, tint: ParaKind.area.tint,
                                   open: Binding(get: { !areasFolded }, set: { areasFolded = !$0 }))
                             .padding(.top, projects.isEmpty ? 0 : 8)
@@ -908,6 +956,8 @@ struct InboxFileItView: View {
             footer
                 .padding(16)
         }
+        // The line was filed or another one picked: the next one starts with the whole list.
+        .onChange(of: selected?.triageID) { was, _ in if was != nil { query = "" } }
         .sheet(item: $pickingDate) { ref in
             TaskDatePicker(ref: ref, isPresented: Binding(get: { pickingDate != nil },
                                                          set: { if !$0 { pickingDate = nil } }))

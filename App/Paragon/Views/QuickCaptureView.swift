@@ -49,6 +49,10 @@ struct QuickCaptureView: View {
 
     @State private var text = ""
     @State private var target: CaptureTarget = .inbox
+    /// Build 433: the **Save to** list is open.
+    @State private var choosingTarget = false
+    /// Save to or the tags are open, so Return and Escape wait.
+    @State private var listOpen = false
     @State private var asNote = false
     @State private var confirmation: String?
     @State private var showingSyntax = false
@@ -103,6 +107,7 @@ struct QuickCaptureView: View {
         Group {
             if isPhone { phoneBodyChromed } else { deskBodyChromed }
         }
+        .hearsOpenLists($listOpen)
         .onAppear {
             focused = true
             greeting = Self.greetings.randomElement() ?? Self.greetings[0]
@@ -208,7 +213,7 @@ struct QuickCaptureView: View {
             phoneBody
                 .sheetChrome(title: "Quick capture", tint: SidebarSection.inbox.tint,
                              actionTitle: "Save", showsAction: false,
-                             cancel: { if let onCancel { onCancel() } else { dismiss() } }, act: save)
+                             cancel: { if listOpen { return } else if let onCancel { onCancel() } else { dismiss() } }, act: save)
                 // A swipe down is easily made by accident; with words in the field only Cancel
                 // closes this. Inside the New screen that screen decides.
                 .interactiveDismissDisabled(canSave)
@@ -244,13 +249,13 @@ struct QuickCaptureView: View {
             duplicateNote
             addRow
             HStack {
-                Picker("Save to", selection: $target) {
-                    ForEach(model.captureTargets, id: \.self) { t in
-                        Text(model.captureTargetLabel(t)).tag(t)
-                    }
-                }
-                .labelsHidden()
-                .frame(maxWidth: 220)
+                SearchPickButton(items: SearchLists.captureTargets(model.captureTargets, chosen: target,
+                                                                   label: model.captureTargetLabel),
+                                 chosen: [target], tint: SidebarSection.inbox.tint.ink,
+                                 key: "capture.saveTo", isOpen: $choosingTarget) { target = $0 }
+                    .reportsOpenList(choosingTarget)
+                    .help("Save to")
+                    .frame(maxWidth: 220, alignment: .leading)
                 asRow
                 Spacer()
                 if embedded {
@@ -285,7 +290,7 @@ struct QuickCaptureView: View {
             deskBody
                 .sheetChrome(title: "Quick capture", tint: SidebarSection.inbox.tint,
                              actionTitle: "Save", canAct: canSave, actionIdentifier: "capture.save",
-                             cancel: { if let onCancel { onCancel() } else { dismiss() } }, act: save)
+                             cancel: { if listOpen { return } else if let onCancel { onCancel() } else { dismiss() } }, act: save)
                 .interactiveDismissDisabled(canSave)
         }
     }
@@ -477,6 +482,7 @@ struct QuickCaptureView: View {
     }
 
     private func save() {
+        guard !listOpen else { return }
         let trimmed = lineToSave.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         commit([trimmed])
@@ -637,6 +643,7 @@ struct CaptureTagsChip: View {
                 .helpWhenClosed("Put a tag on this, from the ones you already have", open: showing)
         }
         .buttonStyle(.plain)
+        .reportsOpenList(showing)
         .popover(isPresented: $showing) {
             TagChoices(model: model,
                        title: "Tags for this capture",

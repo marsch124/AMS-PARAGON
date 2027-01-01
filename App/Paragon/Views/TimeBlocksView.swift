@@ -18,12 +18,16 @@ struct TimeBlocksView: View {
 
     private static let durations = [15, 30, 45, 60, 90, 120, 180, 240]
 
+    /// Build 433: the calendars' list is open, so Return waits for it.
+    @State private var listOpen = false
+
     var body: some View {
         VStack(spacing: 0) {
             form
             Divider()
             list
         }
+        .hearsOpenLists($listOpen)
         .task { await model.loadTimeBlocks() }
         .onAppear {
             if calendarID == nil { calendarID = model.timeBlockCalendarID }
@@ -72,20 +76,12 @@ struct TimeBlocksView: View {
                 Spacer(minLength: 0)
             }
             HStack(spacing: 10) {
-                Picker("Calendar", selection: $calendarID) {
-                    ForEach(model.calendars.filter(\.isWritable)) { calendar in
-                        Label {
-                            Text(calendar.title)
-                        } icon: {
-                            MarkImage("circle.fill").foregroundStyle(calendar.color)
-                        }
-                        .tag(Optional(calendar.id))
-                    }
-                }
+                CalendarPick(title: "Calendar", calendars: model.calendars.filter(\.isWritable),
+                             showsTitle: false, key: "timeblocks.calendar", calendarID: $calendarID)
                 .labelsHidden()
                 .frame(maxWidth: 220)
                 Spacer(minLength: 0)
-                Button(editing == nil ? "Add" : "Save", action: save)
+                Button(editing == nil ? "Add" : "Save") { if !listOpen { save() } }
                     .keyboardShortcut(.defaultAction)
                     .disabled(title.trimmingCharacters(in: .whitespaces).isEmpty)
             }

@@ -316,7 +316,11 @@ struct SearchView: View {
     private func tagGroup(_ query: SearchQuery) -> some View {
         let tags = model.allTagNames
         group("Tags", tint: SidebarSection.tags.tint, note: tags.isEmpty ? "No tags in your notes yet" : nil) {
-            ForEach(tags, id: \.self) { tag in
+            let long = tags.count > AppModel.longList
+            if long {
+                TagFilterButton(tags: tags, ticked: Array(query.tags), key: "search.tags") { toggle("#\($0)") }
+            }
+            ForEach(long ? tags.filter { query.tags.contains($0.lowercased()) } : tags, id: \.self) { tag in
                 FilterBox(title: "#\(tag)",
                           isOn: query.tags.contains(tag.lowercased()),
                           tint: SidebarSection.tags.tint,

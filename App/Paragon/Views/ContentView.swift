@@ -257,6 +257,8 @@ struct ContentView: View {
             FilingSearchPage(ref: ref, places: InboxItems.destinations(model))
                 .environmentObject(model)
         }
+        // Build 433: **Search…** in In area, Part of and Serves.
+        .modifier(ListSearchHost())
         // Review round 4: the iPhone layout, and every sheet over it, knows it is one — its
         // lists draw the app's page and cards (`phonePage`, `phoneCard`). After `.sheet`, so
         // the sheets read it too.
@@ -1478,13 +1480,15 @@ struct AreaParentOptions: View {
     let note: Note
 
     private var parent: Note? { model.index.parentArea(of: note) }
-    private var children: [Note] { model.index.subAreas(of: note) }
 
     /// Every other area, its own sub-areas apart: they cannot hold their own parent.
     /// Picking one that is itself a sub-area lifts it out first, which is what asking for
     /// "Yoga under Mobility" means when Mobility sits under Health.
-    private var candidates: [Note] {
-        model.index.areasInFamilyOrder().filter { area in
+    private var candidates: [Note] { Self.candidates(for: note, in: model.index) }
+
+    static func candidates(for note: Note, in index: NoteIndex) -> [Note] {
+        let children = index.subAreas(of: note)
+        return index.areasInFamilyOrder().filter { area in
             area.relativePath != note.relativePath &&
             !children.contains { $0.relativePath == area.relativePath }
         }
@@ -1496,6 +1500,9 @@ struct AreaParentOptions: View {
     }
 
     var body: some View {
+        if model.offersSearch(candidates.count) {
+            MenuSearchRow(id: "parent.search.open") { model.listSearch = .parent(note) }
+        }
         if let parent {
             Button("Open \(parent.displayTitle)") { model.show(parent) }
             Divider()
@@ -1542,6 +1549,9 @@ struct NoteGoalOptions: View {
     }
 
     var body: some View {
+        if model.offersSearch(first.count + second.count) {
+            MenuSearchRow(id: "goal.search.open") { model.listSearch = .goal(note) }
+        }
         if let current {
             Button("Open \(current.displayTitle)") { model.show(current) }
             Divider()

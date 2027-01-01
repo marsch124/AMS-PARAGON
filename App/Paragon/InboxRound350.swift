@@ -192,6 +192,8 @@ struct FilingPlacesMany: View {
     @EnvironmentObject private var model: AppModel
     let refs: [TaskRef]
     let places: [Note]
+    /// Build 433: opens the page with the search field.
+    let search: () -> Void
 
     private var recent: [FilingOrder.Place] {
         guard let first = refs.first else { return [] }
@@ -204,6 +206,9 @@ struct FilingPlacesMany: View {
         } else if places.isEmpty {
             Text("No project or area yet")
         } else {
+            if model.filingOffersSearch(among: places) {
+                MenuSearchRow(id: "inbox.select.search", action: search)
+            }
             if !recent.isEmpty {
                 Section("Recent") {
                     ForEach(recent, id: \.path) { place in
@@ -230,8 +235,24 @@ struct InboxSelectBar: View {
 
     private var picked: [TaskRef] { items.filter { model.inboxPickedIDs.contains($0.triageID) } }
     private var tint: Color { SidebarSection.inbox.tint }
+    /// Build 433: **Search…** in **File N lines** was pressed.
+    @State private var searching = false
 
     var body: some View {
+        bar
+            .sheet(isPresented: $searching) {
+                // The lines as they were ticked when the place was tapped.
+                let refs = picked
+                FilingSearchPage(refs: refs,
+                                 places: InboxItems.destinations(model).map {
+                                     FilingOrder.Place(path: $0.relativePath, title: $0.displayTitle)
+                                 }) { place in model.fileInboxLines(refs, to: place.path) }
+                    .environmentObject(model)
+            }
+    }
+
+    @ViewBuilder
+    private var bar: some View {
         if model.inboxSelecting {
             selecting
         } else if items.count > 1 {
@@ -271,7 +292,7 @@ struct InboxSelectBar: View {
             .buttonStyle(.borderless)
             .accessibilityIdentifier("inbox.select.all")
             Menu {
-                FilingPlacesMany(refs: chosen, places: InboxItems.destinations(model))
+                FilingPlacesMany(refs: chosen, places: InboxItems.destinations(model)) { searching = true }
             } label: {
                 Text(count == 0 ? "File lines" : (count == 1 ? "File 1 line" : "File \(count) lines"))
                     .font(Txt.label.weight(.semibold))
